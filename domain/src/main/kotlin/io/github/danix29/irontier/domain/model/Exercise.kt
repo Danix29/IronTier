@@ -8,6 +8,7 @@ enum class LoadType { EXTERNAL, BODYWEIGHT, DURATION }
 
 /**
  * @property stimulus share of a hard set each muscle receives: 1.0 for primary muscles, less for secondary ones.
+ * @property minExperience lowest level the generator proposes it to. Users can still add it by hand at any level.
  * @property bodyweightFraction share of body weight lifted on top of the external load (1.0 in a pull-up).
  */
 data class Exercise(
@@ -19,6 +20,7 @@ data class Exercise(
     val stimulus: Map<MuscleGroup, Double>,
     val bodyweightFraction: Double = 0.0,
     val standard: StrengthStandard? = null,
+    val minExperience: ExperienceLevel = ExperienceLevel.BEGINNER,
     val isCustom: Boolean = false,
 ) {
     init {

@@ -2,6 +2,7 @@ package io.github.danix29.irontier.domain.catalog
 
 import io.github.danix29.irontier.domain.model.BiologicalSex
 import io.github.danix29.irontier.domain.model.Equipment
+import io.github.danix29.irontier.domain.model.ExperienceLevel
 import io.github.danix29.irontier.domain.model.MuscleGroup
 import io.github.danix29.irontier.domain.model.PerformedSet
 import io.github.danix29.irontier.domain.model.LoadType
@@ -58,6 +59,21 @@ class CatalogTest {
         exercises.forEach {
             assertEquals(it.loadType == LoadType.BODYWEIGHT, it.bodyweightFraction > 0.0, it.id)
         }
+    }
+
+    @Test
+    fun `demanding exercises stay in the catalog for manual use`() {
+        val levels = exercises.associate { it.id to it.minExperience }
+
+        listOf("pull_up", "chin_up", "dip", "pike_push_up", "hanging_leg_raise", "front_squat", "bulgarian_split_squat")
+            .forEach { assertEquals(ExperienceLevel.INTERMEDIATE, levels[it], it) }
+        assertEquals(ExperienceLevel.ADVANCED, levels["nordic_curl"])
+    }
+
+    @ParameterizedTest
+    @EnumSource(MuscleGroup::class)
+    fun `beginners have an exercise for every muscle`(muscle: MuscleGroup) {
+        assertTrue(exercises.any { muscle in it.primaryMuscles && it.minExperience == ExperienceLevel.BEGINNER })
     }
 
     @Test

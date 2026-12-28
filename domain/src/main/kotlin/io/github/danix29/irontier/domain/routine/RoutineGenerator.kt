@@ -40,6 +40,7 @@ class RoutineGenerator(
         val week = WeekState(volumePlanner.weeklyTargets(request.profile, request.tiers))
         val catalog = request.exercises
             .filter { it.equipment in request.availableEquipment }
+            .filter { it.minExperience <= request.profile.experience }
             .sortedBy { it.id }
 
         val days = split.mapIndexed { index, focus ->

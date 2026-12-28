@@ -7,6 +7,10 @@ import io.github.danix29.irontier.domain.model.Equipment.CABLE
 import io.github.danix29.irontier.domain.model.Equipment.DUMBBELL
 import io.github.danix29.irontier.domain.model.Equipment.MACHINE
 import io.github.danix29.irontier.domain.model.Exercise
+import io.github.danix29.irontier.domain.model.ExperienceLevel
+import io.github.danix29.irontier.domain.model.ExperienceLevel.ADVANCED
+import io.github.danix29.irontier.domain.model.ExperienceLevel.BEGINNER
+import io.github.danix29.irontier.domain.model.ExperienceLevel.INTERMEDIATE
 import io.github.danix29.irontier.domain.model.LoadType
 import io.github.danix29.irontier.domain.model.MainLift
 import io.github.danix29.irontier.domain.model.Mechanic
@@ -42,6 +46,8 @@ import io.github.danix29.irontier.domain.model.StrengthStandard.Repetitions
  *   et al., 2017, https://pubmed.ncbi.nlm.nih.gov/28886865/), placed at GOLD. MASTER at twice that is an own estimate.
  * - EVERY OTHER proportion, repetition count and hold time is an OWN ESTIMATE, not a published norm.
  * - Machines and cables have none: pulleys and levers make their loads impossible to compare between gyms.
+ *
+ * Minimum level (own judgement): lifting most of the body weight or a demanding technique needs INTERMEDIATE.
  */
 object ExerciseCatalog {
     val exercises: List<Exercise> = listOf(
@@ -52,7 +58,7 @@ object ExerciseCatalog {
         loaded("cable_fly", "Cruce de poleas", ISOLATION, CABLE, listOf(CHEST)),
         bodyweight("push_up", "Flexiones", COMPOUND, 0.64, listOf(CHEST), listOf(TRICEPS, DELTS_ANTERIOR), Repetitions(60, 35)),
         // Back
-        bodyweight("pull_up", "Dominadas", COMPOUND, 1.0, listOf(LATS), listOf(BICEPS, FOREARMS, DELTS_POSTERIOR), bench(0.9)),
+        bodyweight("pull_up", "Dominadas", COMPOUND, 1.0, listOf(LATS), listOf(BICEPS, FOREARMS, DELTS_POSTERIOR), bench(0.9), level = INTERMEDIATE),
         bodyweight("inverted_row", "Remo invertido", COMPOUND, 0.6, listOf(LATS), listOf(TRAPS, BICEPS, DELTS_POSTERIOR), Repetitions(40, 25)),
         loaded("barbell_row", "Remo con barra", COMPOUND, BARBELL, listOf(LATS), listOf(TRAPS, BICEPS, DELTS_POSTERIOR), bench(0.9)),
         loaded("dumbbell_row", "Remo con mancuerna", COMPOUND, DUMBBELL, listOf(LATS), listOf(TRAPS, BICEPS, DELTS_POSTERIOR)),
@@ -65,17 +71,17 @@ object ExerciseCatalog {
         // Shoulders
         loaded("overhead_press", "Press militar", COMPOUND, BARBELL, listOf(DELTS_ANTERIOR), listOf(TRICEPS, DELTS_LATERAL), bench(0.62)),
         loaded("dumbbell_shoulder_press", "Press de hombros con mancuernas", COMPOUND, DUMBBELL, listOf(DELTS_ANTERIOR), listOf(TRICEPS, DELTS_LATERAL), bench(0.55)),
-        bodyweight("pike_push_up", "Flexiones en pica", COMPOUND, 0.7, listOf(DELTS_ANTERIOR), listOf(TRICEPS, DELTS_LATERAL), Repetitions(30, 18)),
+        bodyweight("pike_push_up", "Flexiones en pica", COMPOUND, 0.7, listOf(DELTS_ANTERIOR), listOf(TRICEPS, DELTS_LATERAL), Repetitions(30, 18), level = INTERMEDIATE),
         loaded("lateral_raise", "Elevaciones laterales", ISOLATION, DUMBBELL, listOf(DELTS_LATERAL), standard = bench(0.2)),
         loaded("cable_lateral_raise", "Elevaciones laterales en polea", ISOLATION, CABLE, listOf(DELTS_LATERAL)),
         loaded("reverse_fly", "Pájaros con mancuernas", ISOLATION, DUMBBELL, listOf(DELTS_POSTERIOR), standard = bench(0.2)),
         loaded("face_pull", "Face pull", ISOLATION, CABLE, listOf(DELTS_POSTERIOR), listOf(TRAPS)),
         // Arms
-        bodyweight("chin_up", "Dominadas supinas", COMPOUND, 1.0, listOf(LATS, BICEPS), listOf(FOREARMS), bench(0.95)),
+        bodyweight("chin_up", "Dominadas supinas", COMPOUND, 1.0, listOf(LATS, BICEPS), listOf(FOREARMS), bench(0.95), level = INTERMEDIATE),
         loaded("barbell_curl", "Curl con barra", ISOLATION, BARBELL, listOf(BICEPS), listOf(FOREARMS), bench(0.4)),
         loaded("dumbbell_curl", "Curl con mancuernas", ISOLATION, DUMBBELL, listOf(BICEPS), listOf(FOREARMS), bench(0.36)),
         loaded("cable_curl", "Curl en polea", ISOLATION, CABLE, listOf(BICEPS), listOf(FOREARMS)),
-        bodyweight("dip", "Fondos en paralelas", COMPOUND, 1.0, listOf(TRICEPS, CHEST), listOf(DELTS_ANTERIOR), bench(1.05)),
+        bodyweight("dip", "Fondos en paralelas", COMPOUND, 1.0, listOf(TRICEPS, CHEST), listOf(DELTS_ANTERIOR), bench(1.05), level = INTERMEDIATE),
         loaded("close_grip_bench_press", "Press de banca con agarre cerrado", COMPOUND, BARBELL, listOf(TRICEPS), listOf(CHEST, DELTS_ANTERIOR), bench(0.85)),
         loaded("overhead_triceps_extension", "Extensión de tríceps sobre la cabeza", ISOLATION, DUMBBELL, listOf(TRICEPS), standard = bench(0.3)),
         loaded("triceps_pushdown", "Extensión de tríceps en polea", ISOLATION, CABLE, listOf(TRICEPS)),
@@ -84,23 +90,23 @@ object ExerciseCatalog {
         timed("dead_hang", "Suspensión en barra", listOf(FOREARMS), HoldTime(180)),
         // Trunk
         timed("plank", "Plancha", listOf(CORE), HoldTime(300)),
-        bodyweight("hanging_leg_raise", "Elevación de piernas colgado", ISOLATION, 0.4, listOf(CORE), listOf(FOREARMS), Repetitions(25, 18)),
+        bodyweight("hanging_leg_raise", "Elevación de piernas colgado", ISOLATION, 0.4, listOf(CORE), listOf(FOREARMS), Repetitions(25, 18), level = INTERMEDIATE),
         loaded("cable_crunch", "Crunch en polea", ISOLATION, CABLE, listOf(CORE)),
         loaded("deadlift", "Peso muerto", COMPOUND, BARBELL, listOf(LOWER_BACK, HAMSTRINGS, GLUTES), listOf(QUADS, TRAPS, FOREARMS), deadlift(1.0)),
         loaded("back_extension_machine", "Extensión lumbar en máquina", ISOLATION, MACHINE, listOf(LOWER_BACK)),
         timed("superman_hold", "Superman isométrico", listOf(LOWER_BACK), HoldTime(180)),
         // Legs
         loaded("back_squat", "Sentadilla trasera", COMPOUND, BARBELL, listOf(QUADS, GLUTES), listOf(LOWER_BACK), squat(1.0)),
-        loaded("front_squat", "Sentadilla frontal", COMPOUND, BARBELL, listOf(QUADS), listOf(GLUTES, CORE), squat(0.82)),
+        loaded("front_squat", "Sentadilla frontal", COMPOUND, BARBELL, listOf(QUADS), listOf(GLUTES, CORE), squat(0.82), level = INTERMEDIATE),
         loaded("goblet_squat", "Sentadilla goblet", COMPOUND, DUMBBELL, listOf(QUADS), listOf(GLUTES, CORE)),
-        loaded("bulgarian_split_squat", "Sentadilla búlgara", COMPOUND, DUMBBELL, listOf(QUADS, GLUTES)),
+        loaded("bulgarian_split_squat", "Sentadilla búlgara", COMPOUND, DUMBBELL, listOf(QUADS, GLUTES), level = INTERMEDIATE),
         loaded("leg_press", "Prensa de piernas", COMPOUND, MACHINE, listOf(QUADS), listOf(GLUTES)),
         loaded("leg_extension", "Extensión de cuádriceps", ISOLATION, MACHINE, listOf(QUADS)),
         bodyweight("split_squat", "Zancada estática", COMPOUND, 0.8, listOf(QUADS), listOf(GLUTES), Repetitions(50, 45)),
         loaded("romanian_deadlift", "Peso muerto rumano", COMPOUND, BARBELL, listOf(HAMSTRINGS), listOf(GLUTES, LOWER_BACK), deadlift(0.75)),
         loaded("dumbbell_romanian_deadlift", "Peso muerto rumano con mancuernas", COMPOUND, DUMBBELL, listOf(HAMSTRINGS), listOf(GLUTES, LOWER_BACK), deadlift(0.6)),
         loaded("leg_curl", "Curl femoral", ISOLATION, MACHINE, listOf(HAMSTRINGS)),
-        bodyweight("nordic_curl", "Curl nórdico", ISOLATION, 0.8, listOf(HAMSTRINGS), standard = Repetitions(12, 8)),
+        bodyweight("nordic_curl", "Curl nórdico", ISOLATION, 0.8, listOf(HAMSTRINGS), standard = Repetitions(12, 8), level = ADVANCED),
         loaded("hip_thrust", "Hip thrust", COMPOUND, BARBELL, listOf(GLUTES), listOf(HAMSTRINGS), squat(1.15)),
         bodyweight("single_leg_glute_bridge", "Puente de glúteo a una pierna", ISOLATION, 0.5, listOf(GLUTES), listOf(HAMSTRINGS), Repetitions(40, 40)),
         bodyweight("single_leg_calf_raise", "Elevación de talón a una pierna", ISOLATION, 1.0, listOf(CALVES), standard = Repetitions(48, 42)),
@@ -121,7 +127,8 @@ object ExerciseCatalog {
         primary: List<MuscleGroup>,
         secondary: List<MuscleGroup> = emptyList(),
         standard: StrengthStandard? = null,
-    ) = Exercise(id, name, mechanic, equipment, LoadType.EXTERNAL, stimulus(primary, secondary), standard = standard)
+        level: ExperienceLevel = BEGINNER,
+    ) = Exercise(id, name, mechanic, equipment, LoadType.EXTERNAL, stimulus(primary, secondary), standard = standard, minExperience = level)
 
     private fun bodyweight(
         id: String,
@@ -131,7 +138,8 @@ object ExerciseCatalog {
         primary: List<MuscleGroup>,
         secondary: List<MuscleGroup> = emptyList(),
         standard: StrengthStandard,
-    ) = Exercise(id, name, mechanic, BODYWEIGHT, LoadType.BODYWEIGHT, stimulus(primary, secondary), fraction, standard)
+        level: ExperienceLevel = BEGINNER,
+    ) = Exercise(id, name, mechanic, BODYWEIGHT, LoadType.BODYWEIGHT, stimulus(primary, secondary), fraction, standard, level)
 
     private fun timed(id: String, name: String, primary: List<MuscleGroup>, standard: HoldTime) =
         Exercise(id, name, ISOLATION, BODYWEIGHT, LoadType.DURATION, stimulus(primary, emptyList()), standard = standard)
