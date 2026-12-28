@@ -2,6 +2,7 @@ package io.github.danix29.irontier.domain.checkin
 
 import java.time.Duration
 import java.time.Instant
+import kotlin.math.PI
 import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.sin
@@ -15,16 +16,17 @@ data class GeoPoint(val latitude: Double, val longitude: Double) {
 
     /** Great-circle distance (haversine). */
     fun distanceMetersTo(other: GeoPoint): Double {
-        val lat1 = Math.toRadians(latitude)
-        val lat2 = Math.toRadians(other.latitude)
+        val lat1 = latitude * RADIANS
+        val lat2 = other.latitude * RADIANS
         val halfLat = sin((lat2 - lat1) / 2)
-        val halfLon = sin(Math.toRadians(other.longitude - longitude) / 2)
+        val halfLon = sin((other.longitude - longitude) * RADIANS / 2)
         val a = halfLat * halfLat + cos(lat1) * cos(lat2) * halfLon * halfLon
         return 2 * EARTH_RADIUS_METERS * asin(sqrt(a.coerceAtMost(1.0)))
     }
 
     private companion object {
         const val EARTH_RADIUS_METERS = 6_371_008.8
+        const val RADIANS = PI / 180
     }
 }
 
