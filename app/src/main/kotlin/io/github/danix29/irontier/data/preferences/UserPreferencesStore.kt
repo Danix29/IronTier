@@ -19,6 +19,7 @@ import io.github.danix29.irontier.domain.model.ActivityLevel
 import io.github.danix29.irontier.domain.model.BiologicalSex
 import io.github.danix29.irontier.domain.model.Equipment
 import io.github.danix29.irontier.domain.model.ExperienceLevel
+import io.github.danix29.irontier.domain.model.MuscleGroup
 import io.github.danix29.irontier.domain.model.TrainingGoal
 import io.github.danix29.irontier.domain.model.UserProfile
 import io.github.danix29.irontier.domain.nutrition.HydrationPlanner
@@ -27,6 +28,9 @@ import io.github.danix29.irontier.domain.repository.GymRepository
 import io.github.danix29.irontier.domain.repository.ProfileRepository
 import io.github.danix29.irontier.domain.repository.SettingsRepository
 import io.github.danix29.irontier.domain.settings.TrainingSettings
+import io.github.danix29.irontier.domain.tier.BestRanks
+import io.github.danix29.irontier.domain.tier.RankMemory
+import io.github.danix29.irontier.domain.tier.Tier
 import java.io.IOException
 import java.time.DateTimeException
 import java.time.LocalDate
@@ -41,7 +45,7 @@ import kotlinx.coroutines.flow.map
 @Singleton
 internal class UserPreferencesStore @Inject constructor(
     private val dataStore: DataStore<Preferences>,
-) : ProfileRepository, GymRepository, SettingsRepository, CoachRepository {
+) : ProfileRepository, GymRepository, SettingsRepository, CoachRepository, RankMemory {
     private val preferences: Flow<Preferences> = dataStore.data.catch { error ->
         if (error !is IOException) throw error
         Log.w(TAG, "preferences could not be read", error)
@@ -60,6 +64,16 @@ internal class UserPreferencesStore @Inject constructor(
     val activeGymId: Flow<String?> = preferences.map { it[ACTIVE_GYM] }.distinctUntilChanged()
 
     val waterAdjustmentMl: Flow<Int> = preferences.map { it[WATER_ADJUSTMENT] ?: 0 }.distinctUntilChanged()
+
+    /** The celebrated tiers are not in backups: after importing one, they start again from what it brings. */
+    override val ranks: Flow<BestRanks?> = preferences.map(::readRanks).distinctUntilChanged()
+
+    override suspend fun save(ranks: BestRanks) {
+        dataStore.edit {
+            it[GLOBAL_TIER] = ranks.global.name
+            it[BEST_TIERS] = ranks.muscles.mapTo(mutableSetOf()) { (muscle, tier) -> "${muscle.name}=${tier.name}" }
+        }
+    }
 
     override suspend fun save(settings: CoachSettings) {
         dataStore.edit { it.write(settings) }
@@ -176,6 +190,16 @@ internal class UserPreferencesStore @Inject constructor(
         )
     }
 
+    /** What a newer version wrote and this one does not know is ignored. */
+    private fun readRanks(preferences: Preferences): BestRanks? {
+        fun tier(name: String?) = Tier.entries.firstOrNull { it.name == name }
+        val best = preferences[BEST_TIERS].orEmpty().associate { it.substringBefore('=') to tier(it.substringAfter('=')) }
+        return BestRanks(
+            muscles = MuscleGroup.entries.mapNotNull { muscle -> best[muscle.name]?.let { muscle to it } }.toMap(),
+            global = tier(preferences[GLOBAL_TIER]) ?: return null,
+        )
+    }
+
     /** Unknown equipment names, for example from a newer version, are ignored. */
     private fun readSettings(preferences: Preferences): TrainingSettings {
         val default = TrainingSettings()
@@ -223,9 +247,12 @@ internal class UserPreferencesStore @Inject constructor(
         private val SESSION_MINUTES = intPreferencesKey("session_minutes")
         private val ACTIVE_GYM = stringPreferencesKey("active_gym")
         private val WATER_ADJUSTMENT = intPreferencesKey("water_adjustment_ml")
+        private val GLOBAL_TIER = stringPreferencesKey("global_tier")
+        private val BEST_TIERS = stringSetPreferencesKey("best_tiers")
         private val USER_KEYS = listOf(
             SEX, BIRTH_DATE, WEIGHT_KG, HEIGHT_CM, EXPERIENCE, GOAL, ACTIVITY, TRAINING_DAYS, GYM_LATITUDE, GYM_LONGITUDE,
             BODY_FAT, NECK_CM, WAIST_CM, HIP_CM, DISCOMFORT, SESSION_MINUTES, ACTIVE_GYM, WATER_ADJUSTMENT,
+            GLOBAL_TIER, BEST_TIERS,
         )
         private val REST_SOUND = booleanPreferencesKey("rest_sound")
         private val REST_VIBRATION = booleanPreferencesKey("rest_vibration")

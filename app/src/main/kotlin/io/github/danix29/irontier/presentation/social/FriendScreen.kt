@@ -64,6 +64,7 @@ import io.github.danix29.irontier.presentation.components.Segmented
 import io.github.danix29.irontier.presentation.components.formatDecimal
 import io.github.danix29.irontier.presentation.components.label
 import io.github.danix29.irontier.presentation.components.points
+import io.github.danix29.irontier.presentation.motion.TiltedLight
 import io.github.danix29.irontier.presentation.nav.FriendDestination
 import io.github.danix29.irontier.presentation.theme.IronColors
 import io.github.danix29.irontier.presentation.theme.color
@@ -149,6 +150,7 @@ fun FriendScreen(state: FriendState.Ready, onBack: () -> Unit, onRemove: () -> U
                 snapshot.bodyWeightKg?.let { Hint(stringResource(R.string.friend_weight, formatDecimal(it))) }
             }
         }
+        TiltedLight()
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             val figure = Modifier.width(minOf(maxWidth / 2, maxHeight * (BodyFigure.WIDTH / BodyFigure.HEIGHT)))
             Row {

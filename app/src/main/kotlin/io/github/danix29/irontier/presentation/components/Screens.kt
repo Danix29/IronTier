@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.danix29.irontier.R
@@ -46,6 +49,7 @@ fun IronScreen(
     title: String? = null,
     onBack: (() -> Unit)? = null,
     isTopLevel: Boolean = false,
+    listState: LazyListState = rememberLazyListState(),
     headerAction: @Composable () -> Unit = {},
     actions: (@Composable ColumnScope.() -> Unit)? = null,
     content: LazyListScope.() -> Unit,
@@ -56,6 +60,7 @@ fun IronScreen(
         if (title != null) ScreenHeader(title, onBack, headerAction)
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth(),
+            listState,
             contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding, top = 8.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             content = content,
@@ -120,8 +125,8 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun Hint(text: String, modifier: Modifier = Modifier, color: Color = IronColors.ChalkMuted) {
-    Text(text, modifier, style = MaterialTheme.typography.bodyMedium, color = color)
+fun Hint(text: String, modifier: Modifier = Modifier, color: Color = IronColors.ChalkMuted, textAlign: TextAlign? = null) {
+    Text(text, modifier, style = MaterialTheme.typography.bodyMedium, color = color, textAlign = textAlign)
 }
 
 @Composable
