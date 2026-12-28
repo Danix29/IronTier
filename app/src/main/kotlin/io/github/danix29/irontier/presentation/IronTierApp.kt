@@ -76,6 +76,7 @@ import io.github.danix29.irontier.presentation.nav.CheckInsDestination
 import io.github.danix29.irontier.presentation.nav.CircleDestination
 import io.github.danix29.irontier.presentation.nav.CustomExercisesDestination
 import io.github.danix29.irontier.presentation.nav.ExerciseEditorDestination
+import io.github.danix29.irontier.presentation.nav.FoodDestination
 import io.github.danix29.irontier.presentation.nav.FriendDestination
 import io.github.danix29.irontier.presentation.nav.GymDestination
 import io.github.danix29.irontier.presentation.nav.MarksDestination
@@ -83,13 +84,17 @@ import io.github.danix29.irontier.presentation.nav.NutritionDestination
 import io.github.danix29.irontier.presentation.nav.OnlineDestination
 import io.github.danix29.irontier.presentation.nav.PlanCodec
 import io.github.danix29.irontier.presentation.nav.ProfileDestination
+import io.github.danix29.irontier.presentation.nav.RecipesDestination
 import io.github.danix29.irontier.presentation.nav.RoomDestination
 import io.github.danix29.irontier.presentation.nav.RoutineDestination
 import io.github.danix29.irontier.presentation.nav.RoutineEditorDestination
 import io.github.danix29.irontier.presentation.nav.SessionDestination
 import io.github.danix29.irontier.presentation.nav.SettingsDestination
 import io.github.danix29.irontier.presentation.nav.TrainDestination
+import io.github.danix29.irontier.presentation.nutrition.AddFoodRoute
+import io.github.danix29.irontier.presentation.nutrition.NutritionNavigation
 import io.github.danix29.irontier.presentation.nutrition.NutritionRoute
+import io.github.danix29.irontier.presentation.nutrition.RecipesRoute
 import io.github.danix29.irontier.presentation.profile.ProfileRoute
 import io.github.danix29.irontier.presentation.routines.RoutineEditorRoute
 import io.github.danix29.irontier.presentation.session.SessionRoute
@@ -201,7 +206,20 @@ private fun AppNavHost(controller: NavHostController, hasSession: Boolean, modif
                 ),
             )
         }
-        composable<NutritionDestination> { NutritionRoute({ controller.navigate(ProfileDestination) }) }
+        composable<NutritionDestination> {
+            NutritionRoute(
+                NutritionNavigation(
+                    profile = { controller.navigate(ProfileDestination) },
+                    addFood = { date, slot -> controller.navigate(FoodDestination(date.toEpochDay(), slot.name)) },
+                    recipes = { date, slot -> controller.navigate(RecipesDestination(date.toEpochDay(), slot.name)) },
+                ),
+            )
+        }
+        composable<FoodDestination> { entry ->
+            val destination = entry.toRoute<FoodDestination>()
+            AddFoodRoute({ controller.navigate(RecipesDestination(destination.epochDay, destination.slot)) }, back)
+        }
+        composable<RecipesDestination> { RecipesRoute(back) }
         composable<SettingsDestination> {
             SettingsRoute(
                 SettingsNavigation(

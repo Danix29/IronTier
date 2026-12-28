@@ -29,6 +29,7 @@ import io.github.danix29.irontier.data.PROFILE
 import io.github.danix29.irontier.data.WORKOUT
 import io.github.danix29.irontier.domain.repository.BaselineRepository
 import io.github.danix29.irontier.domain.repository.CheckInRepository
+import io.github.danix29.irontier.domain.repository.DiaryRepository
 import io.github.danix29.irontier.domain.repository.ProfileRepository
 import io.github.danix29.irontier.domain.repository.RoutineRepository
 import io.github.danix29.irontier.domain.repository.WorkoutRepository
@@ -36,6 +37,8 @@ import io.github.danix29.irontier.domain.routine.Routine
 import io.github.danix29.irontier.domain.routine.RoutineExercise
 import io.github.danix29.irontier.domain.routine.SetTarget
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import javax.inject.Inject
 import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertEquals
@@ -64,6 +67,7 @@ class AppFlowTest {
     @Inject lateinit var checkIns: CheckInRepository
     @Inject lateinit var workouts: WorkoutRepository
     @Inject lateinit var baselines: BaselineRepository
+    @Inject lateinit var diary: DiaryRepository
     @Inject lateinit var routines: RoutineRepository
 
     @Before
@@ -212,6 +216,27 @@ class AppFlowTest {
         waitFor("¿Borrar $name?")
         compose.onAllNodesWithText("Borrar")[1].performClick()
         compose.eventually { compose.inBackground { routines.routines.first() }.map { it.name } == listOf("Copia de $name") }
+    }
+
+    @Test
+    fun `food is searched, logged and joined by a recipe`() {
+        compose.inBackground { profiles.save(PROFILE) }
+        val today = LocalDate.now(ZoneId.systemDefault())
+        tap("Nutrición")
+        tap("Añadir comida")
+        waitFor("Buscar alimento")
+        compose.onNodeWithText("Buscar alimento").performTextInput("arroz coci")
+        tap("Arroz blanco cocido")
+        waitFor("Raciones")
+        compose.onNodeWithText("Añadir").performScrollTo().performClick()
+        compose.eventually { compose.inBackground { diary.entriesOn(today).first() }.map { it.foodId } == listOf("rice_cooked") }
+
+        tap("Recetas")
+        compose.waitUntil(TIMEOUT) { compose.onAllNodes(hasText(" min, ", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodes(hasText(" min, ", substring = true))[0].performClick()
+        waitFor("Registrar esta comida")
+        compose.onNodeWithText("Registrar esta comida").performScrollTo().performClick()
+        compose.eventually { compose.inBackground { diary.entriesOn(today).first() }.size == 2 }
     }
 
     @Test
