@@ -1,5 +1,8 @@
 package io.github.danix29.irontier.data.backup
 
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
 import io.github.danix29.irontier.data.CUSTOM_EXERCISE
 import io.github.danix29.irontier.data.GYM
 import io.github.danix29.irontier.data.NOW
@@ -19,10 +22,12 @@ import io.github.danix29.irontier.domain.routine.Routine
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.time.Clock
 import java.time.ZoneOffset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -113,6 +118,26 @@ class LocalBackupRepositoryTest {
 
         assertTrue(device.import(broken) is ImportResult.InvalidFile)
         assertTrue(device.import("no es json".encodeToByteArray()) is ImportResult.InvalidFile)
+
+        assertEquals(SNAPSHOT, BackupCodec.decode(device.export().decodeToString()))
+    }
+
+    @Test
+    fun `the database rolls back if preferences cannot be written`() = runTest {
+        val device = Device("a").also { it.import(golden) }
+        val fullDisk = object : DataStore<Preferences> {
+            override val data = flowOf(emptyPreferences())
+
+            override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences =
+                throw IOException("disk full")
+        }
+        val failing = LocalBackupRepository(
+            device.database, UserPreferencesStore(fullDisk), Clock.fixed(NOW, ZoneOffset.UTC), Dispatchers.IO,
+        )
+        val empty = BackupSnapshot(null, null, emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
+        val content = BackupCodec.encode(empty, NOW).encodeToByteArray()
+
+        assertTrue(runCatching { failing.import(ByteArrayInputStream(content)) }.exceptionOrNull() is IOException)
 
         assertEquals(SNAPSHOT, BackupCodec.decode(device.export().decodeToString()))
     }
