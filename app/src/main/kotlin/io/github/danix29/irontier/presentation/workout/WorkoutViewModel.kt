@@ -91,6 +91,8 @@ class WorkoutViewModel @Inject constructor(
 
     fun setPeakMode(isPeakMode: Boolean) = request.update { it.copy(today = it.today.copy(isPeakMode = isPeakMode)) }
 
+    fun setShort(isShort: Boolean) = request.update { it.copy(today = it.today.copy(isShort = isShort)) }
+
     fun swap(item: CoachItem, other: CoachItem) = request.update { it.copy(swaps = it.swaps + (item.exercise.id to other.exercise.id)) }
 
     /** Brings back what the user had replaced with [item]. */

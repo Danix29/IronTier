@@ -3,6 +3,7 @@ package io.github.danix29.irontier.domain.coach
 import io.github.danix29.irontier.domain.NOW
 import io.github.danix29.irontier.domain.body.BaselineMark
 import io.github.danix29.irontier.domain.body.CalisthenicsVariant
+import io.github.danix29.irontier.domain.model.Equipment
 import io.github.danix29.irontier.domain.model.ExperienceLevel
 import io.github.danix29.irontier.domain.profile
 import io.github.danix29.irontier.domain.routine.SetTarget
@@ -91,5 +92,59 @@ class CalisthenicsLadderTest {
         val order = BalanceEngine.order(items("deadlift", "pull_up"), mark("pull_up", 4))
         assertEquals("pull_up", order.first().exercise.id)
         assertEquals("deadlift", BalanceEngine.order(items("deadlift", "pull_up"), mark("pull_up", 12)).first().exercise.id)
+    }
+
+    @Test
+    fun `R081 a mark of any step counts`() {
+        assertEquals("incline_push_up", step("push_up", mark("knee_push_up", 22)).exercise.id)
+        assertEquals("pull_up", step("pull_up", mark("assisted_pull_up", 8, kg = 80.0)).exercise.id)
+    }
+
+    @Test
+    fun `R082 the assisted machine needs machines`() {
+        val dumbbells = mark("pull_up", 5, CalisthenicsVariant.PULL_UP_ASSISTED, 40.0).let {
+            CoachContext(it.profile, it.age, it.now, it.hour, it.history, it.catalog, marks = it.marks, gym = it.gym, equipment = setOf(Equipment.BODYWEIGHT, Equipment.CABLE))
+        }
+        assertEquals("lat_pulldown", step("pull_up", dumbbells).exercise.id)
+    }
+
+    @Test
+    fun `R085 the last step of a ladder takes weight too`() {
+        fun extra(id: String, reps: Int, context: CoachContext = mark(id, reps)) = CalisthenicsLadder.extraLoadKg(item(id, target = SetTarget(8..20, 2)), context)
+        assertTrue(extra("inverted_row", 30) in 2.5..20.0, "${extra("inverted_row", 30)}")
+        assertTrue(extra("pike_push_up", 26) > 0)
+        assertEquals(0.0, extra("push_up", 30), "there is a harder step")
+        assertEquals(0.0, extra("prone_y_raise", 40))
+    }
+
+    @Test
+    fun `R086 the seventy percent is of the step that is done, and no wave takes it over`() {
+        val first = step("push_up", mark("push_up", 11), SetTarget(12..20, 2))
+        assertEquals("push_up", first.exercise.id)
+        assertTrue(step("split_squat", mark("split_squat", 34), SetTarget(8..20, 2)).let { it.exercise.id == "pistol_squat" && it.target.range.last <= 4 })
+        val low = step("pull_up", mark("pull_up", 5))
+        val waved = Periodizer.apply(listOf(low), BlockPhase(2, 4, 0, false, NOW), context(advanced, occurrence = 1)).single()
+        assertEquals(low.target.range, waved.target.range)
+    }
+
+    @Test
+    fun `R087 the pistol weighs the same everywhere`() {
+        assertEquals(CalisthenicsVariant.PISTOL_SQUAT.bodyweightFactor, CATALOG.getValue("pistol_squat").bodyweightFraction)
+    }
+
+    @Test
+    fun `R088 five kilos also when little is lifted, and no help is said as such`() {
+        val context = context(history = session("assisted_pull_up", 3, 30.0, 10))
+        val next = LoadMath.assign(item("assisted_pull_up", target = SetTarget(6..10, 2)), context)
+        assertEquals(35.0, next.loadKg)
+        assertEquals("Sin ayuda", LoadText.of(CATALOG.getValue("assisted_pull_up"), 85.0, 80.0))
+    }
+
+    @Test
+    fun `R089 the seconds stop growing at ninety`() {
+        val context = context(history = session("plank", 3, seconds = 95))
+        assertEquals(90, LoadMath.assign(item("plank"), context).targetAmount)
+        val marked = CalisthenicsLadder.step(item("plank"), context(marks = listOf(BaselineMark("plank", NOW, durationSeconds = 120))))
+        assertTrue(marked.notes.any { it.rule == "R089" })
     }
 }

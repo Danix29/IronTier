@@ -4,8 +4,10 @@ import io.github.danix29.irontier.domain.NOW
 import io.github.danix29.irontier.domain.daysAgo
 import io.github.danix29.irontier.domain.model.Mechanic
 import io.github.danix29.irontier.domain.model.MuscleGroup
+import io.github.danix29.irontier.domain.model.PerformedSet
 import io.github.danix29.irontier.domain.recovery.MuscleRecovery
 import io.github.danix29.irontier.domain.recovery.RecoveryStatus
+import io.github.danix29.irontier.domain.routine.SetTarget
 import io.github.danix29.irontier.domain.tier.MuscleTier
 import io.github.danix29.irontier.domain.tier.TierRank
 import io.github.danix29.irontier.domain.tier.TierReport
@@ -32,7 +34,7 @@ class AdherenceCoachTest {
 
     @Test
     fun `R072 what the user already does stays during the block`() {
-        val phase = BlockPhase(2, 5, block = 0, isReturn = false)
+        val phase = BlockPhase(2, 5, block = 0, isReturn = false, startedAt = daysAgo(8))
         val practised = context(history = session("machine_chest_press", 3, 50.0) + session("machine_chest_press", 6, 50.0))
         assertEquals(listOf("machine_chest_press"), AdherenceCoach.stabilize(items("dumbbell_bench_press"), phase, practised).ids())
         val both = context(history = practised.history + session("dumbbell_bench_press", 3, 50.0))
@@ -41,7 +43,7 @@ class AdherenceCoachTest {
 
     @Test
     fun `R073 a new block changes the accessories and keeps the compounds`() {
-        val second = BlockPhase(1, 5, block = 1, isReturn = false)
+        val second = BlockPhase(1, 5, block = 1, isReturn = false, startedAt = daysAgo(1))
         val rotated = AdherenceCoach.stabilize(items("bench_press", "dumbbell_curl"), second, context())
         assertEquals("bench_press", rotated[0].exercise.id)
         assertNotEquals("dumbbell_curl", rotated[1].exercise.id)
@@ -104,5 +106,43 @@ class AdherenceCoachTest {
         val fitted = GymLogistics.fit(long, null, 600, context())
         assertTrue(fitted.size <= 8)
         assertTrue(GymLogistics.time(fitted, 600, context()).totalSeconds <= 90 * 60)
+    }
+
+    @Test
+    fun `R073 the deload week does not hold the accessories back`() {
+        val history = block("bench_press", weeks = 6, lastDaysAgo = 0) + block("dumbbell_curl", weeks = 6, lastDaysAgo = 6)
+        val context = context(history = history)
+        val phase = Periodizer.phase(context)
+        assertEquals(1 to 1, phase.block to phase.week, "$phase")
+        val rotated = AdherenceCoach.stabilize(items("dumbbell_bench_press", "dumbbell_curl"), phase, context)
+        assertEquals("bench_press", rotated[0].exercise.id, "the compounds stay")
+        assertNotEquals("dumbbell_curl", rotated[1].exercise.id)
+        // And the new one stays for the whole block.
+        val later = context(history = history + session(rotated[1].exercise.id, 0))
+        assertEquals(rotated[1].exercise.id, AdherenceCoach.stabilize(items("dumbbell_curl"), phase, later).single().exercise.id)
+    }
+
+    @Test
+    fun `R074 more repetitions are progress, and holds get stuck too`() {
+        fun isStuck(id: String, history: List<PerformedSet>) = AdherenceCoach.encourage(item(id), context(history = history)).notes.any { it.rule == "R074" }
+        assertFalse(isStuck("lat_pulldown", (0..5).flatMap { session("lat_pulldown", 20 - it * 3, 50.0, 12 + it) }))
+        assertTrue(isStuck("plank", (1..5).flatMap { session("plank", it * 3, seconds = 60) }))
+    }
+
+    @Test
+    fun `R076 an easy day does not ask for a record`() {
+        val context = context(history = session("pull_up", 3, reps = 9))
+        val deload = item("pull_up", target = SetTarget(6..10, 4)).copy(loadFactor = 0.9)
+        val note = AdherenceCoach.encourage(LoadMath.assign(deload, context), context).notes.single { it.rule == "R076" }.text
+        assertTrue("Hoy, 6" in note, note)
+        val normal = AdherenceCoach.encourage(LoadMath.assign(item("pull_up", target = SetTarget(6..10, 2)), context), context)
+        assertEquals(10, normal.targetAmount)
+    }
+
+    @Test
+    fun `R077 the favourite goes first even against the hardest`() {
+        val history = (1..4).flatMap { session("dumbbell_curl", it * 3, 20.0) } + session("pull_up", 5, reps = 3, rir = 0)
+        val order = BalanceEngine.order(items("deadlift", "pull_up", "dumbbell_curl", "lateral_raise"), context(history = history, today = low))
+        assertEquals("dumbbell_curl", order.first().exercise.id)
     }
 }

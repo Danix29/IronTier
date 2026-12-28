@@ -13,10 +13,11 @@ class RoutineCoach {
         val phase = Periodizer.phase(context)
         var items = AdherenceCoach.stabilize(exercises, phase, context)
         items = GymLogistics.replaceMissing(items, context)
-        items = items.map { CalisthenicsLadder.step(it, context) }
+        items = CalisthenicsLadder.steps(items, context)
         items = JointGuard.protect(items, context)
         items = JointGuard.limitAxial(items, context)
         items = GymLogistics.avoidQueues(items, context)
+        items = BalanceEngine.order(items, context) // R006 needs to know which compound really goes first.
         items = Periodizer.apply(items, phase, context)
         items = items.map { item ->
             item.let { BiometricAdapter.adaptVolume(it, context) }
@@ -28,12 +29,12 @@ class RoutineCoach {
                 .let { BiometricAdapter.protectYouth(it, context) }
         }
         items = JointGuard.limitSpike(items, context)
-        items = Autoregulator.capWeeklyVolume(items, context)
-        items = BalanceEngine.order(items, context)
+        val capped = Autoregulator.capWeeklyVolume(items, context)
+        items = if (capped.size == items.size) capped else BalanceEngine.order(capped, context)
         items = items.map { it.copy(restSeconds = BiometricAdapter.restSeconds(it, context)) }
         items = items.map { detail(it, context) }
 
-        val minutes = context.settings.sessionMinutes
+        val minutes = minutesOf(context)
         if (minutes != null && minutes <= MINIMUM_SESSION_MINUTES) items = AdherenceCoach.minimum(items)
         items = GymLogistics.fit(items, minutes, WarmUpDesigner.design(items, context).seconds, context)
         return finish(items, context, advice(phase, context))
@@ -46,7 +47,7 @@ class RoutineCoach {
     /** Up to three equivalents for a busy station, with their load already calculated. */
     fun substitutes(item: CoachItem, taken: Set<String>, context: CoachContext): List<CoachItem> =
         SubstituteFinder.find(item.exercise, context, taken) { _, traits ->
-            traits.station != item.traits.station && traits.stressed.none { it in context.settings.discomfort }
+            traits.station != item.traits.station && JointGuard.allows(item, traits, context)
         }
             .filter { it.id != item.replaces?.id }
             .take(MAX_SUBSTITUTES)
@@ -71,6 +72,12 @@ class RoutineCoach {
         return CoachedDay(items, warmUp, GymLogistics.time(items, warmUp.seconds, context), advice)
     }
 
+    /** R071: the short session of a bad day does not change the usual length. */
+    private fun minutesOf(context: CoachContext): Int? {
+        val usual = context.settings.sessionMinutes
+        return if (context.today.isShort) minOf(usual ?: MINIMUM_SESSION_MINUTES, MINIMUM_SESSION_MINUTES) else usual
+    }
+
     private fun advice(phase: BlockPhase, context: CoachContext): List<CoachNote> = buildList {
         when {
             Autoregulator.needsDeload(context) ->
@@ -79,9 +86,9 @@ class RoutineCoach {
             phase.isDeload -> add(CoachNote("R003", "Semana de descarga: sal con ganas de más."))
             else -> add(CoachNote("R001", "Semana ${phase.week} de ${phase.length} del bloque."))
         }
-        val isLong = (context.settings.sessionMinutes ?: Int.MAX_VALUE) > MINIMUM_SESSION_MINUTES
+        val isLong = (minutesOf(context) ?: Int.MAX_VALUE) > MINIMUM_SESSION_MINUTES
         if (isLong && AdherenceCoach.suggestsMinimum(context)) {
-            add(CoachNote("R071", "Si hoy cuesta, elige 25 minutos: tres básicos y a casa."))
+            add(CoachNote("R071", "Si hoy cuesta, activa la sesión corta: tres básicos y a casa."))
         }
     }
 

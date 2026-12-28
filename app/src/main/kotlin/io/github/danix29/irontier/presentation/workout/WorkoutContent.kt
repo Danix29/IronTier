@@ -33,10 +33,12 @@ import io.github.danix29.irontier.domain.coach.LoadText
 import io.github.danix29.irontier.domain.coach.Readiness
 import io.github.danix29.irontier.domain.coach.SessionTime
 import io.github.danix29.irontier.domain.coach.Tempo
+import io.github.danix29.irontier.domain.usecase.WorkoutSource
 import io.github.danix29.irontier.presentation.components.Hint
 import io.github.danix29.irontier.presentation.components.Panel
 import io.github.danix29.irontier.presentation.components.QuietButton
 import io.github.danix29.irontier.presentation.components.Segmented
+import io.github.danix29.irontier.presentation.components.ToggleRow
 import io.github.danix29.irontier.presentation.components.amountText
 import io.github.danix29.irontier.presentation.components.formatCountdown
 import io.github.danix29.irontier.presentation.components.formatDecimal
@@ -47,6 +49,7 @@ import java.time.Duration
 class WorkoutActions(
     val setReadiness: (Readiness) -> Unit = {},
     val setPeakMode: (Boolean) -> Unit = {},
+    val setShort: (Boolean) -> Unit = {},
     val swap: (CoachItem, CoachItem) -> Unit = { _, _ -> },
     val restore: (CoachItem) -> Unit = {},
 )
@@ -61,13 +64,17 @@ fun LazyListScope.workoutDetail(state: WorkoutState, actions: WorkoutActions) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Hint(stringResource(R.string.readiness_question))
             Segmented(Readiness.entries, state.today.readiness, { stringResource(it.label) }, actions.setReadiness)
+            // A routine written by the user is done as it is.
+            if (state.source is WorkoutSource.PlanDay) {
+                ToggleRow(stringResource(R.string.short_session), stringResource(R.string.short_session_detail), state.today.isShort, actions.setShort)
+            }
         }
     }
     if (day.advice.isNotEmpty()) {
         item(key = "advice") { Hint(day.advice.joinToString(separator = " ") { it.text }) }
     }
     item(key = "warm_up") { WarmUpPanel(day.warmUp, day.items.associate { it.exercise.id to it.exercise.name }) }
-    itemsIndexed(day.items, key = { _, item -> item.exercise.id }) { position, item ->
+    itemsIndexed(day.items, key = { index, item -> "$index:${item.exercise.id}" }) { position, item ->
         ExerciseCard(
             item = item,
             state = state,
@@ -75,6 +82,15 @@ fun LazyListScope.workoutDetail(state: WorkoutState, actions: WorkoutActions) {
             onSwap = { actions.swap(item, it) },
             onRestore = if (item.exercise.id in state.swapped) ({ actions.restore(item) }) else null,
         )
+    }
+    if (day.warmUp.coolDown.isNotEmpty()) item(key = "cool_down") { CoolDownPanel(day.warmUp.coolDown) }
+}
+
+@Composable
+internal fun CoolDownPanel(stretches: List<String>) {
+    Panel {
+        Text(stringResource(R.string.cool_down), style = MaterialTheme.typography.titleMedium)
+        stretches.forEach { Hint(it) }
     }
 }
 
@@ -125,10 +141,6 @@ private fun WarmUpPanel(warmUp: CoachedWarmUp, names: Map<String, String>) {
                     }
                     Text(stringResource(R.string.ramp_of, names[id].orEmpty()), style = MaterialTheme.typography.bodyMedium)
                     Hint(loads.joinToString(separator = ",  "))
-                }
-                if (warmUp.coolDown.isNotEmpty()) {
-                    Text(stringResource(R.string.cool_down), style = MaterialTheme.typography.bodyMedium)
-                    Hint(warmUp.coolDown.joinToString(separator = " "))
                 }
             }
         }

@@ -98,4 +98,18 @@ class BiometricAdapterTest {
         assertEquals(SetTarget(6..8, 2), young)
         assertEquals(SetTarget(3..5, 0), BiometricAdapter.protectYouth(item("back_squat", target = SetTarget(3..5, 0)), context(age = 18)).target)
     }
+
+    @Test
+    fun `R091 no exercise rests less than a minute`() {
+        val woman = context(profile(sex = BiologicalSex.FEMALE, goal = TrainingGoal.RECOMPOSITION))
+        assertTrue(CATALOG.keys.all { BiometricAdapter.restSeconds(item(it), woman) in 60..240 })
+    }
+
+    @Test
+    fun `R096 it also applies to who has never trained here`() {
+        val heavy = context(profile().copy(bodyFatPercent = 35.0))
+        assertEquals("incline_push_up", CalisthenicsLadder.step(item("push_up"), heavy).exercise.id)
+        assertEquals("assisted_pull_up", CalisthenicsLadder.step(item("pull_up"), heavy).exercise.id)
+        assertEquals("push_up", CalisthenicsLadder.step(item("push_up"), context()).exercise.id)
+    }
 }

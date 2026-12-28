@@ -42,4 +42,4 @@ fun RoutineRoute(
     }
 }
 
-internal fun WorkoutViewModel.actions() = WorkoutActions(::setReadiness, ::setPeakMode, ::swap, ::restore)
+internal fun WorkoutViewModel.actions() = WorkoutActions(::setReadiness, ::setPeakMode, ::setShort, ::swap, ::restore)

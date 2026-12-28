@@ -3,6 +3,7 @@ package io.github.danix29.irontier.web
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import io.github.danix29.irontier.R
+import io.github.danix29.irontier.domain.coach.AdherenceCoach
 import io.github.danix29.irontier.domain.model.MuscleGroup
 import io.github.danix29.irontier.domain.recovery.MuscleRecovery
 import io.github.danix29.irontier.domain.tier.MuscleTier
@@ -38,6 +39,9 @@ internal fun Ui.bodyScreen(graph: Graph) = scope("body") {
             val rank = map.tiers.global
             el("h1", "display", "style" to "color:${(if (rank.tier == Tier.UNRANKED) IronColors.Chalk else rank.tier.color).css}") { +t(rank.tier.label) }
             hint(progressOf(rank))
+            AdherenceCoach.closestPromotion(map.tiers)?.let { muscle ->
+                hint(t(R.string.closest_promotion, t(muscle.label), progressOf(map.tiers.muscles.getValue(muscle).rank)))
+            }
         }
         el("div", "figures") {
             BodyView.entries.forEach { view -> bodyMap(view, materials, selected) { selected = if (it == selected) null else it } }

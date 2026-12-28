@@ -38,9 +38,9 @@ object Autoregulator {
             if (item.exercise.mechanic == Mechanic.ISOLATION) item.withRir(maxOf(item.target.rir - 1, 0)) else item
     }
 
-    /** Best estimated maximum of each session, oldest first. */
+    /** Best estimated maximum of each session, oldest first. Only to compare sessions with each other. */
     fun maxesBySession(exercise: Exercise, context: CoachContext): List<Double> =
-        context.sessionsOf(exercise).mapNotNull { session -> session.mapNotNull { LoadMath.oneRepMaxKg(it, exercise) }.maxOrNull() }
+        context.sessionsOf(exercise).mapNotNull { session -> session.mapNotNull { LoadMath.effortKg(it, exercise) }.maxOrNull() }
 
     /** R013: compares the last session with the best of the two before. */
     fun applyTrend(item: CoachItem, context: CoachContext): CoachItem {
@@ -86,20 +86,24 @@ object Autoregulator {
         return NextSet(draft.copy(weightKg = weight), if (isDropping) EXTRA_REST_SECONDS else 0)
     }
 
-    /** R019: trims what would take a muscle over the weekly maximum. */
+    /**
+     * R019: trims what would take a muscle over the weekly maximum. Helping counts as half a set, like in the plan, but
+     * nobody stops pressing because of tired triceps: only the main muscles of an exercise can trim it.
+     */
     fun capWeeklyVolume(items: List<CoachItem>, context: CoachContext): List<CoachItem> {
-        val volume = MuscleGroup.entries.associateWithTo(mutableMapOf()) { 0 }
+        val volume = MuscleGroup.entries.associateWithTo(mutableMapOf()) { 0.0 }
+        fun add(exercise: Exercise, sets: Int) = exercise.stimulus.forEach { (muscle, share) -> volume[muscle] = volume.getValue(muscle) + share * sets }
         context.history
             .filter { it.isEffective && Duration.between(it.completedAt, context.now) < REST_OF_WEEK }
-            .forEach { set -> context.catalog[set.exerciseId]?.primaryMuscles?.forEach { volume[it] = volume.getValue(it) + 1 } }
+            .forEach { set -> context.catalog[set.exerciseId]?.let { add(it, 1) } }
+        fun trim(item: CoachItem, sets: Int) = item.withSets(sets).note("R019", "Recortado: este músculo ya llega a 20 series esta semana.")
         return items.mapNotNull { item ->
-            val muscles = item.exercise.primaryMuscles
-            val room = muscles.minOf { VolumePlanner.MAX_WEEKLY_SETS - volume.getValue(it) }
+            val room = item.exercise.primaryMuscles.minOf { VolumePlanner.MAX_WEEKLY_SETS - volume.getValue(it) }.toInt()
             val sets = minOf(item.sets, room)
-            if (sets < 1) return@mapNotNull null
-            muscles.forEach { volume[it] = volume.getValue(it) + sets }
-            if (sets == item.sets) item else item.withSets(sets).note("R019", "Recortado: este músculo ya llega a 20 series esta semana.")
-        }
+            if (sets < minOf(item.sets, MIN_SETS)) return@mapNotNull null
+            add(item.exercise, sets)
+            if (sets == item.sets) item else trim(item, sets)
+        }.ifEmpty { items.take(1).map { trim(it, minOf(it.sets, MIN_SETS)) } }
     }
 
     /** R020. */

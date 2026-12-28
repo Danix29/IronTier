@@ -10,6 +10,7 @@ import io.github.danix29.irontier.domain.gym.OccupancyReport
 import io.github.danix29.irontier.domain.gym.SharedOccupancy
 import io.github.danix29.irontier.domain.model.Equipment
 import io.github.danix29.irontier.domain.model.Exercise
+import io.github.danix29.irontier.domain.model.LoadType
 import io.github.danix29.irontier.domain.model.MuscleGroup
 import io.github.danix29.irontier.domain.model.PerformedSet
 import io.github.danix29.irontier.domain.model.UserProfile
@@ -37,8 +38,12 @@ data class CoachSettings(val discomfort: Set<Joint> = emptySet(), val sessionMin
     }
 }
 
-/** What is only true today. */
-data class TodayState(val readiness: Readiness = Readiness.NORMAL, val isPeakMode: Boolean = false)
+/**
+ * What is only true today.
+ *
+ * @property isShort only the minimum session, R071, whatever the usual length is.
+ */
+data class TodayState(val readiness: Readiness = Readiness.NORMAL, val isPeakMode: Boolean = false, val isShort: Boolean = false)
 
 /** Seconds of each part of a repetition: lowering, pause at the bottom, lifting and pause at the top. */
 data class Tempo(val eccentric: Int, val bottom: Int, val concentric: Int, val top: Int) {
@@ -60,7 +65,17 @@ data class Tempo(val eccentric: Int, val bottom: Int, val concentric: Int, val t
     }
 }
 
-enum class Breathing { VALSALVA, EXHALE_ON_EFFORT, STEADY }
+enum class Breathing {
+    VALSALVA,
+    EXHALE_ON_EFFORT,
+    STEADY,
+    ;
+
+    companion object {
+        /** Without knowing how heavy it will be. */
+        fun usual(exercise: Exercise): Breathing = if (exercise.loadType == LoadType.DURATION) STEADY else EXHALE_ON_EFFORT
+    }
+}
 
 /**
  * Why the coach changed something, or something worth knowing.
@@ -76,6 +91,7 @@ data class CoachNote(val rule: String, val text: String)
  * @property loadKg external load; null while it is unknown or when there is none.
  * @property loadFactor accumulated reductions, applied when the load is calculated.
  * @property isShifted today's repetition range is not the usual one, so usual days are not comparable.
+ * @property isAtLimit few repetitions are possible, so no rule may ask for more, R086.
  * @property backOffKg load after the first set, when it is lower.
  * @property superset exercises with the same number are done in turns.
  * @property replaces what was planned before a substitution.
@@ -90,6 +106,7 @@ data class CoachItem(
     val decision: ProgressionDecision = ProgressionDecision.CALIBRATE,
     val loadFactor: Double = 1.0,
     val isShifted: Boolean = false,
+    val isAtLimit: Boolean = false,
     val backOffKg: Double? = null,
     val tempo: Tempo? = null,
     val breathing: Breathing = Breathing.EXHALE_ON_EFFORT,
@@ -105,6 +122,13 @@ data class CoachItem(
     /** The same work with another exercise. Its load has to be calculated again. */
     fun swap(other: Exercise, rule: String, reason: String): CoachItem =
         copy(exercise = other, loadKg = null, backOffKg = null, replaces = replaces ?: exercise).note(rule, reason)
+
+    /** Moves the range of repetitions. Seconds stay, and so do the few repetitions of who cannot do more. */
+    fun shiftReps(by: Int): CoachItem {
+        if (exercise.loadType == LoadType.DURATION || by > 0 && isAtLimit) return this
+        val range = (target.range.first + by).coerceAtLeast(1)..(target.range.last + by).coerceAtLeast(1)
+        return copy(target = target.copy(range = range), isShifted = true)
+    }
 
     fun withSets(count: Int): CoachItem = copy(sets = count.coerceIn(RoutineExercise.SETS_RANGE))
 
@@ -144,6 +168,9 @@ class CoachContext(
     val reports: List<OccupancyReport> = emptyList(),
     val sharedOccupancy: List<SharedOccupancy> = emptyList(),
 ) {
+    /** Occupancy to plan for. Whoever turns the rush hour mode on sees more people than any forecast. */
+    val expectedOccupancy: Int get() = if (today.isPeakMode) maxOf(occupancy ?: 0, RUSH_OCCUPANCY) else occupancy ?: 0
+
     val trainingDates: List<Instant> = (trainingDates ?: history.map { it.completedAt }).sorted()
 
     /** Sets of an exercise by session, oldest first. */
@@ -157,6 +184,10 @@ class CoachContext(
     val maxes: Map<String, Double> by lazy { LoadMath.knownMaxes(this) }
 
     fun sessionsOf(exercise: Exercise): List<List<PerformedSet>> = sessions[exercise.id].orEmpty()
+
+    private companion object {
+        const val RUSH_OCCUPANCY = 90
+    }
 }
 
 /** @property seconds estimated length of everything above. */

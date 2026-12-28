@@ -37,8 +37,8 @@ object BalanceEngine {
     ): List<RoutineDay> {
         val week = days.map { it.exercises.toMutableList() }
         coverBothPulls(week, exercises, profile)
-        grow(week, limits, { it.isPull }, { it.isPush }) { sets { pattern -> pattern.isPull } < sets { pattern -> pattern.isPush } } // R021
-        grow(week, limits, { it in HAMSTRING_PATTERNS }, { it in QUAD_PATTERNS }) { // R022
+        level(week, limits, { it.isPull }, { it.isPush }) { sets { pattern -> pattern.isPull } < sets { pattern -> pattern.isPush } } // R021
+        level(week, limits, { it in HAMSTRING_PATTERNS }, { it in QUAD_PATTERNS }) { // R022
             sets { it in QUAD_PATTERNS } > sets { it in HAMSTRING_PATTERNS } * MAX_QUAD_RATIO
         }
         return days.zip(week) { day, planned -> day.copy(exercises = planned) }
@@ -49,8 +49,11 @@ object BalanceEngine {
 
     private val PlannedExercise.pattern get() = ExerciseTraits.of(exercise).pattern
 
-    /** Adds one set at a time to the shortest exercise of a kind while [isNeeded], never over the weekly maximum. */
-    private fun grow(
+    /**
+     * While [isNeeded], adds one set at a time to the shortest exercise of a kind, never over the weekly maximum. When
+     * there is no room left, it takes them from the [excess], never under the weekly minimum.
+     */
+    private fun level(
         week: List<MutableList<PlannedExercise>>,
         limits: SetLimits,
         filter: (MovementPattern) -> Boolean,
@@ -59,11 +62,18 @@ object BalanceEngine {
     ) {
         while (week.isNeeded()) {
             val volume = weeklySets(week)
-            val (day, index) = week
+            val shortest = week
                 .flatMapIndexed { day, list -> list.indices.map { day to it } }
                 .filter { (day, index) -> week[day][index].let { filter(it.pattern) && it.sets < limits.exercise && it.fits(volume) } }
                 .filter { (day, _) -> week[day].sumOf { it.sets } < limits.day || donor(week[day], excess, volume) != null }
-                .minByOrNull { (day, index) -> week[day][index].sets } ?: return
+                .minByOrNull { (day, index) -> week[day][index].sets }
+            if (shortest == null) {
+                val (day, index) = week.indices.mapNotNull { day -> donor(week[day], excess, volume)?.let { day to it } }
+                    .maxByOrNull { (day, index) -> week[day][index].sets } ?: return
+                week[day][index] = week[day][index].let { it.copy(sets = it.sets - 1) }
+                continue
+            }
+            val (day, index) = shortest
             if (week[day].sumOf { it.sets } >= limits.day) {
                 val donor = donor(week[day], excess, volume)!!
                 week[day][donor] = week[day][donor].let { it.copy(sets = it.sets - 1) }
@@ -123,8 +133,9 @@ object BalanceEngine {
         val remaining = items.toMutableList()
         val ordered = mutableListOf<CoachItem>()
         val favourite = if (context.today.readiness == Readiness.LOW) mostPractised(items, context) else null
+        val hard = items.filter { CalisthenicsLadder.isHard(it, context) }
         while (remaining.isNotEmpty()) {
-            val next = remaining.maxBy { score(it, ordered, remaining, context, favourite) }
+            val next = remaining.maxBy { score(it, ordered, remaining, context, favourite, hard) }
             remaining.remove(next)
             ordered += next
         }
@@ -137,14 +148,16 @@ object BalanceEngine {
         remaining: List<CoachItem>,
         context: CoachContext,
         favourite: CoachItem?,
+        hard: List<CoachItem>,
     ): Double {
         val traits = item.traits
         val previous = ordered.lastOrNull()
         val others = remaining.filter { it !== item }
         var score = traits.neuralDemand * 10.0 // R024
         if (previous != null) {
-            if (previous.exercise.primaryMuscles.any { it in item.exercise.primaryMuscles }) score -= 15 // R025
-            if (previous.traits.isAxial && traits.isAxial) score -= 25 // R028
+            // More than the whole range of demand: they only go together when nothing else is left.
+            if (previous.exercise.primaryMuscles.any { it in item.exercise.primaryMuscles }) score -= 45 // R025
+            if (previous.traits.isAxial && traits.isAxial) score -= 60 // R028
             if (previous.traits.station.zone == traits.station.zone) score += 3 // R045
         }
         val isShorter = others.any { it.exercise.primaryMuscles == item.exercise.primaryMuscles && it.traits.profile < traits.profile }
@@ -152,22 +165,23 @@ object BalanceEngine {
         val needsGripLater = others.any { it.traits.pattern.isPull || it.traits.pattern == MovementPattern.HINGE }
         if (traits.pattern == MovementPattern.GRIP && needsGripLater) score -= 100 // R029
         if (traits.pattern == MovementPattern.TRUNK_FLEXION && others.any { it.traits.isAxial }) score -= 100 // R030
-        if (CalisthenicsLadder.isHard(item, context)) score += 30 // R090
-        if (context.today.isPeakMode) { // R046
-            score -= 30 * TrainingTimeAdvisor.wait(context.gym, traits.station, context.occupancy ?: 100)
-        }
-        if (previous == null && item === favourite) score += 40 // R077
+        if (hard.any { it === item }) score += 30 // R090
+        if (context.today.isPeakMode) score -= 30 * TrainingTimeAdvisor.wait(context.gym, traits.station, context.expectedOccupancy) // R046
+        if (previous == null && item === favourite) score += 100 // R077
         return score
     }
 
     private fun mostPractised(items: List<CoachItem>, context: CoachContext): CoachItem? =
         items.maxByOrNull { context.sessionsOf(it.exercise).size }?.takeIf { context.sessionsOf(it.exercise).isNotEmpty() }
 
-    /** R079. */
+    /** R079, unless that brings together two exercises that load the spine. */
     private fun List<CoachItem>.endWithAccessory(): List<CoachItem> {
         if (isEmpty() || last().exercise.mechanic == Mechanic.ISOLATION) return this
-        val accessory = lastOrNull { it.exercise.mechanic == Mechanic.ISOLATION } ?: return this
-        return filter { it !== accessory } + accessory
+        val index = indices.lastOrNull { index ->
+            this[index].exercise.mechanic == Mechanic.ISOLATION &&
+                !(index > 0 && this[index - 1].traits.isAxial && this[index + 1].traits.isAxial)
+        } ?: return this
+        return filterIndexed { position, _ -> position != index } + this[index]
     }
 
     /** R027. */

@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,7 +22,6 @@ import io.github.danix29.irontier.domain.coach.Breathing
 import io.github.danix29.irontier.domain.coach.CoachItem
 import io.github.danix29.irontier.domain.coach.LoadText
 import io.github.danix29.irontier.domain.model.Exercise
-import io.github.danix29.irontier.domain.model.LoadType
 import io.github.danix29.irontier.presentation.components.ButtonShape
 import io.github.danix29.irontier.presentation.components.Hint
 import io.github.danix29.irontier.presentation.components.IronSheet
@@ -71,7 +69,7 @@ fun SubstituteSheet(
 fun TechniqueSheet(
     exercise: Exercise,
     onDismiss: () -> Unit,
-    breathing: Breathing = if (exercise.loadType == LoadType.DURATION) Breathing.STEADY else Breathing.EXHALE_ON_EFFORT,
+    breathing: Breathing = Breathing.usual(exercise),
 ) {
     val technique = remember(exercise.id) { TechniqueCatalog.of(exercise) }
     IronSheet(onDismiss) {

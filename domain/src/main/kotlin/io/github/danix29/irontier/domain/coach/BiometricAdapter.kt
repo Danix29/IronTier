@@ -1,17 +1,20 @@
 package io.github.danix29.irontier.domain.coach
 
 import io.github.danix29.irontier.domain.body.BodyComposition
+import io.github.danix29.irontier.domain.catalog.ExerciseTraits
 import io.github.danix29.irontier.domain.catalog.ResistanceProfile
 import io.github.danix29.irontier.domain.model.BiologicalSex
+import io.github.danix29.irontier.domain.model.Exercise
 import io.github.danix29.irontier.domain.model.LoadType
 import io.github.danix29.irontier.domain.model.Mechanic
 import io.github.danix29.irontier.domain.model.TrainingGoal
+import io.github.danix29.irontier.domain.routine.SetTarget
 import kotlin.math.roundToInt
 
 /** Rest, tempo, breathing and volume for this body. Rules R091-R100. */
 object BiometricAdapter {
     private val REST_BY_DEMAND = listOf(60, 90, 120, 150, 180)
-    private val REST_RANGE = 45..240
+    private val REST_RANGE = 60..240
     private const val HEAVY_EFFORT = 7
     private const val HEAVY_DEMAND = 4
     private const val FEMALE_REST = 0.85
@@ -34,7 +37,7 @@ object BiometricAdapter {
             context.profile.goal == TrainingGoal.RECOMPOSITION -> -15
             else -> 0
         }
-        val intensity = if (isHeavy(item)) 30 else 0
+        val intensity = if (isHeavy(item.exercise, item.target)) 30 else 0
         var seconds = (REST_BY_DEMAND[item.traits.neuralDemand - 1] + goal + intensity).toDouble()
         if (context.profile.sex == BiologicalSex.FEMALE) seconds *= FEMALE_REST
         if (context.age >= OLDER_AGE) seconds *= OLDER_REST
@@ -70,16 +73,18 @@ object BiometricAdapter {
     }
 
     /** R099. */
-    fun breathing(item: CoachItem, context: CoachContext): Breathing = when {
-        item.exercise.loadType == LoadType.DURATION -> Breathing.STEADY
-        isHeavy(item) && item.exercise.loadType == LoadType.EXTERNAL && item.traits.neuralDemand >= HEAVY_DEMAND &&
-            !JointGuard.avoidsBreathHolding(context) -> Breathing.VALSALVA
+    fun breathing(item: CoachItem, context: CoachContext): Breathing = breathing(item.exercise, item.target, context.age)
+
+    fun breathing(exercise: Exercise, target: SetTarget, age: Int): Breathing = when {
+        exercise.loadType == LoadType.DURATION -> Breathing.STEADY
+        isHeavy(exercise, target) && exercise.loadType == LoadType.EXTERNAL && ExerciseTraits.of(exercise).neuralDemand >= HEAVY_DEMAND &&
+            !JointGuard.avoidsBreathHolding(age) -> Breathing.VALSALVA
         else -> Breathing.EXHALE_ON_EFFORT
     }
 
     /** Seven repetitions to failure are about 80 % of the maximum. */
-    private fun isHeavy(item: CoachItem): Boolean =
-        item.exercise.loadType != LoadType.DURATION && item.target.range.first + item.target.rir <= HEAVY_EFFORT
+    private fun isHeavy(exercise: Exercise, target: SetTarget): Boolean =
+        exercise.loadType != LoadType.DURATION && target.range.first + target.rir <= HEAVY_EFFORT
 
     /** R100. */
     fun protectYouth(item: CoachItem, context: CoachContext): CoachItem {

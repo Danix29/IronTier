@@ -29,6 +29,8 @@ object LoadMath {
     private const val MARK_MARGIN = 0.9
     private const val RELATED_MARGIN = 0.9
     private const val RECENT_SESSIONS = 4
+    private const val RELIABLE_REPS = 12
+    private const val MOST_COMPARABLE_REPS = 50
     private const val PLATE_LOADED_STEP_KG = 5.0
     private val ONE_DUMBBELL = setOf("dumbbell_row", "goblet_squat", "overhead_triceps_extension")
     private val progression = ProgressionEngine()
@@ -95,6 +97,18 @@ object LoadMath {
     fun oneRepMaxKg(set: PerformedSet, exercise: Exercise): Double? =
         if (set.reps == 0) null else OneRepMax.epley(CalisthenicsLadder.effectiveLoadKg(exercise, set.bodyWeightKg, set.weightKg), set.reps, set.rir)
 
+    /**
+     * What a set would be worth as a single repetition, crediting every repetition up to [mostReps]. Beyond a dozen it says
+     * little about the real maximum, but it still tells whether one set was better than another.
+     */
+    fun effortKg(set: PerformedSet, exercise: Exercise, mostReps: Int = MOST_COMPARABLE_REPS): Double? =
+        if (set.reps == 0) {
+            null
+        } else {
+            CalisthenicsLadder.effectiveLoadKg(exercise, set.bodyWeightKg, set.weightKg) *
+                (1 + (set.reps + set.rir).coerceAtMost(mostReps) / EPLEY_REPS)
+        }
+
     /** What the last sessions and the marks say. Training wins over a mark of the same exercise. */
     internal fun knownMaxes(context: CoachContext): Map<String, Double> {
         val fromMarks = context.marks
@@ -136,12 +150,16 @@ object LoadMath {
     fun assign(item: CoachItem, context: CoachContext): CoachItem = when (item.exercise.loadType) {
         LoadType.DURATION -> {
             val suggestion = progression.suggest(item.exercise, item.target, context.history, context.now)
-            item.copy(loadKg = null, targetAmount = suggestion.targetAmount, decision = suggestion.decision)
+            // R089: past a minute and a half, more seconds are no longer more strength.
+            val seconds = (suggestion.targetAmount * item.loadFactor).toInt().coerceAtMost(CalisthenicsLadder.LONG_HOLD_SECONDS)
+            item.copy(loadKg = null, targetAmount = seconds, decision = suggestion.decision)
         }
         LoadType.BODYWEIGHT -> {
             val suggestion = progression.suggest(item.exercise, item.target, context.history, context.now)
             val extra = CalisthenicsLadder.extraLoadKg(item, context)
-            val amount = if (extra > 0) item.target.range.first else suggestion.targetAmount.coerceIn(item.target.range)
+            // Body weight cannot be reduced, so an easy day is one with fewer repetitions.
+            val isEasy = item.loadFactor < 1.0
+            val amount = if (extra > 0 || isEasy) item.target.range.first else suggestion.targetAmount.coerceIn(item.target.range)
             item.copy(loadKg = extra, targetAmount = amount, decision = suggestion.decision)
         }
         LoadType.EXTERNAL -> assignExternal(item, context)
@@ -160,16 +178,28 @@ object LoadMath {
         val planned = item.copy(targetAmount = suggestion.targetAmount.coerceIn(item.target.range), decision = suggestion.decision)
         if (suggestion.decision != ProgressionDecision.INCREASE_LOAD) return planned.finish(suggestion.weightKg ?: lastKg, lastKg, context)
 
+        // R088: less help is not a jump, because the body still weighs the same.
+        if (CalisthenicsLadder.isAssisted(exercise)) return planned.finish(CalisthenicsLadder.withLessHelpKg(lastKg, exercise, loads), lastKg, context)
+
         val next = nextUp(lastKg, exercise, loads)
         val isBigJump = next == null || (next - lastKg) / lastKg > BIG_JUMP + TOLERANCE
         if (isBigJump && (next == null || lastReps < item.target.range.last + EXTRA_REPS)) {
             // R055 and R060: the material has no smaller jump, so repetitions grow first.
             val range = item.target.range.first..maxOf(item.target.range.last + EXTRA_REPS, lastReps + 1)
             return planned.copy(target = item.target.copy(range = range), targetAmount = lastReps + 1, decision = ProgressionDecision.ADD_REPS)
-                .note("R055", "El siguiente peso supone un salto grande: antes, más repeticiones.")
+                .let {
+                    if (next == null) {
+                        it.note("R060", "Ya usas lo más pesado que hay: ahora crecen las repeticiones.")
+                    } else {
+                        it.note("R055", "El siguiente peso supone un salto grande: antes, más repeticiones.")
+                    }
+                }
                 .finish(lastKg, lastKg, context)
         }
-        return planned.finish(maxOf(roundDown(suggestion.weightKg ?: next!!, exercise, loads), next!!), lastKg, context)
+        // R056 and R039: a second step when the exercise takes it and it is still within ten percent.
+        val second = next!!.takeIf { progression.stepsUp(exercise) > 1 }?.let { nextUp(it, exercise, loads) }
+        val increased = second?.takeIf { it <= JointGuard.capIncrease(lastKg, it) + TOLERANCE } ?: next
+        return planned.finish(increased, lastKg, context)
     }
 
     /** Light days and deloads are not a step back: next to a recent heavier session they do not count. */
@@ -193,7 +223,10 @@ object LoadMath {
 
     private fun calculated(item: CoachItem, context: CoachContext): CoachItem {
         val lastKg = context.sessionsOf(item.exercise).lastOrNull()?.maxOf { it.weightKg }?.takeIf { it > 0 }
-        val own = context.maxes[item.exercise.id]
+        // R057: with long sets on both sides, as many repetitions are credited as will be asked for.
+        val toFailure = item.target.range.first + item.target.rir
+        val own = context.sessionsOf(item.exercise).takeLast(RECENT_SESSIONS).flatten()
+            .mapNotNull { effortKg(it, item.exercise, maxOf(RELIABLE_REPS, toFailure)) }.maxOrNull()
         if (lastKg != null && own != null) {
             val working = workingWeightKg(own, item.target.range.first, item.target.rir)
             return item.copy(targetAmount = item.target.range.first, decision = ProgressionDecision.ADD_REPS)

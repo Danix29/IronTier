@@ -1,5 +1,7 @@
 package io.github.danix29.irontier.domain.coach
 
+import io.github.danix29.irontier.domain.catalog.ExerciseTraits
+import io.github.danix29.irontier.domain.catalog.Joint
 import io.github.danix29.irontier.domain.gym.GymCatalog
 import io.github.danix29.irontier.domain.gym.Station
 import io.github.danix29.irontier.domain.model.Mechanic
@@ -100,5 +102,38 @@ class GymLogisticsTest {
         assertEquals(3 * 8 * 5, time.workSeconds)
         assertEquals(2 * 120, time.restSeconds)
         assertEquals(300 + 120 + 240 + 90, time.totalSeconds)
+    }
+
+    @Test
+    fun `R043 a superset has the same sets on both sides and its changes take time`() {
+        assertFalse(GymLogistics.canPair(item("cable_fly", 3), item("dumbbell_curl", 2), context()))
+        val pair = fit(57).filter { it.superset != null }
+        assertEquals(pair[0].sets, pair[1].sets)
+        val rest = GymLogistics.time(pair, 0, context()).restSeconds
+        assertEquals(pair[0].sets * 15 + (pair[1].sets - 1) * pair[1].restSeconds, rest)
+    }
+
+    @Test
+    fun `R044 a gym that is really full counts without the switch`() {
+        assertFalse(GymLogistics.canPair(item("cable_fly"), item("dumbbell_curl"), context(occupancy = 95)))
+        assertTrue(GymLogistics.canPair(item("cable_fly"), item("dumbbell_curl"), context(occupancy = 20)))
+    }
+
+    @Test
+    fun `R046 the switch orders the day even if the forecast was calm`() {
+        val peak = context(occupancy = 10, today = TodayState(isPeakMode = true))
+        assertEquals("dumbbell_shoulder_press", BalanceEngine.order(items("bench_press", "dumbbell_shoulder_press"), peak).ids().first())
+    }
+
+    @Test
+    fun `R047 avoiding a queue never brings back what hurts`() {
+        for (joint in Joint.entries) {
+            val peak = context(occupancy = 100, today = TodayState(isPeakMode = true), settings = CoachSettings(setOf(joint)), age = 60)
+            val changed = GymLogistics.avoidQueues(CATALOG.keys.map { item(it) }.take(20), peak)
+            changed.filter { it.replaces != null }.forEach { item ->
+                assertFalse(joint in item.traits.stressed, "$joint ${item.replaces?.id} -> ${item.exercise.id}")
+                assertTrue(!item.traits.isAxial || ExerciseTraits.of(item.replaces!!).isAxial)
+            }
+        }
     }
 }

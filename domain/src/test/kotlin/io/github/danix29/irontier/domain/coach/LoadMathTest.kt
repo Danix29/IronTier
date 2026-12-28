@@ -149,4 +149,27 @@ class LoadMathTest {
         assertNull(plank.loadKg)
         assertEquals(50, plank.targetAmount)
     }
+
+    @Test
+    fun `R056 the steps are those of the gym`() {
+        val context = context(history = session("back_squat", 3, 100.0, 10) + session("dumbbell_lunge", 3, 60.0, 10))
+        assertEquals(105.0, assign("back_squat", context).loadKg)
+        assertEquals(64.0, assign("dumbbell_lunge", context).loadKg) // Two steps would be over ten percent.
+    }
+
+    @Test
+    fun `R057 going there and back gives the same weight, also with many repetitions`() {
+        val context = context(history = session("lat_pulldown", 3, 60.0, 25, rir = 2))
+        val target = SetTarget(14..16, 2)
+        assertEquals(60.0 * (1 + 16 / 30.0) / (1 + 16 / 30.0), LoadMath.workingWeightKg(60.0 * (1 + 16 / 30.0), 14, 2), 1e-9)
+        // 25 repetitions with 60 kg are credited as the 16 that are asked for, not as 12.
+        assertEquals(60.0, assign("lat_pulldown", context, target).loadKg)
+    }
+
+    @Test
+    fun `R060 the note of the heaviest dumbbell says so`() {
+        val top = assign("dumbbell_row", context(history = session("dumbbell_row", 3, 40.0, 10)))
+        assertTrue(top.notes.any { it.rule == "R060" }, "${top.notes}")
+        assertTrue(top.notes.none { it.rule == "R055" })
+    }
 }

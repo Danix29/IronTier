@@ -97,4 +97,14 @@ class WorkoutViewModelTest {
         val after = waitFor { it.prepared.context.gym == small }
         assertNotEquals(gym, after.prepared.context.gym)
     }
+
+    @Test
+    fun `the short session is only for today and leaves the settings alone`() {
+        viewModel.open(WorkoutSource.PlanDay(0))
+        val usual = waitFor { it.source == WorkoutSource.PlanDay(0) }
+        viewModel.setShort(true)
+        val short = waitFor { it.today.isShort }
+        assertTrue(short.prepared.day.time.totalMinutes <= 25 && usual.ids.size > short.ids.size)
+        assertEquals(null, store.coachSettings.value.sessionMinutes)
+    }
 }

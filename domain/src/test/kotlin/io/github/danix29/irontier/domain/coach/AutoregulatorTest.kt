@@ -88,4 +88,21 @@ class AutoregulatorTest {
         assertEquals(3, Autoregulator.applyFailureHabit(item("bench_press"), context(history = failing)).target.rir)
         assertEquals(2, Autoregulator.applyFailureHabit(item("bench_press"), context(history = failing.drop(3))).target.rir)
     }
+
+    @Test
+    fun `R013 and R014 more repetitions with less weight are not a drop`() {
+        val light = session("lat_pulldown", 6, 60.0, 12, rir = 0) + session("lat_pulldown", 2, 50.0, 20, rir = 0)
+        assertEquals(3, Autoregulator.applyTrend(item("lat_pulldown", 3), context(history = light)).sets)
+    }
+
+    @Test
+    fun `R019 half of the work of helping muscles counts, and one lonely set is not worth it`() {
+        val pulls = (1..5).flatMap { session("lat_pulldown", it, 50.0, sets = 4) } // 20 for the lats, 10 for the biceps
+        val curls = (1..3).flatMap { session("dumbbell_curl", it, 20.0, sets = 3) } // 19 for the biceps
+        val day = Autoregulator.capWeeklyVolume(listOf(item("bench_press", 3), item("barbell_curl", 3)), context(history = pulls + curls))
+        assertEquals(listOf("bench_press"), day.ids())
+        val full = (1..5).flatMap { session("bench_press", it, 50.0, sets = 4) }
+        val only = Autoregulator.capWeeklyVolume(items("dumbbell_bench_press", "machine_chest_press"), context(history = full))
+        assertEquals(listOf(2), only.map { it.sets }, "there is always something to do")
+    }
 }
