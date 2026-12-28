@@ -2,7 +2,7 @@
 
 App Android nativa de entrenamiento de fuerza, con versión web para iPhone: mapa anatómico con rangos por músculo, rutinas adaptativas, afluencia del gimnasio y nutrición. Funciona 100 % sin conexión; competir con amigos es opcional y está apagado por defecto.
 
-**Estado:** v0.2.0 terminada, pendiente de auditoría y firma. La v0.1.0 es la última versión firmada.
+**Estado:** v0.2.0 terminada y con la primera pasada de la auditoría corregida, pendiente de firma. La v0.1.0 es la última versión firmada.
 
 - [docs/dominio.md](docs/dominio.md): modelo de cálculo y fuentes
 - [docs/datos.md](docs/datos.md): almacenamiento, migraciones y copia de seguridad
