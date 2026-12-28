@@ -45,7 +45,9 @@ class RoutineCoach {
 
     /** Up to three equivalents for a busy station, with their load already calculated. */
     fun substitutes(item: CoachItem, taken: Set<String>, context: CoachContext): List<CoachItem> =
-        SubstituteFinder.find(item.exercise, context, taken) { _, traits -> traits.stressed.none { it in context.settings.discomfort } }
+        SubstituteFinder.find(item.exercise, context, taken) { _, traits ->
+            traits.station != item.traits.station && traits.stressed.none { it in context.settings.discomfort }
+        }
             .filter { it.id != item.replaces?.id }
             .take(MAX_SUBSTITUTES)
             .map { swap(item, it, context) }

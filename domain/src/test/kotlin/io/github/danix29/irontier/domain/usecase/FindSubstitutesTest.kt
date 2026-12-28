@@ -5,6 +5,7 @@ import io.github.danix29.irontier.domain.NOW
 import io.github.danix29.irontier.domain.body.BaselineMark
 import io.github.danix29.irontier.domain.catalog.ExerciseCatalog
 import io.github.danix29.irontier.domain.catalog.ExerciseTraits
+import io.github.danix29.irontier.domain.gym.Station
 import io.github.danix29.irontier.domain.profile
 import io.github.danix29.irontier.domain.recovery.RecoveryCalculator
 import io.github.danix29.irontier.domain.routine.RoutineExercise
@@ -39,6 +40,15 @@ class FindSubstitutesTest {
         val pattern = ExerciseTraits.of(ExerciseCatalog.exercises.single { it.id == "bench_press" }).pattern
         assertTrue(found.all { it.traits.pattern == pattern && it.sets == 4 })
         assertNotNull(found.first { it.traits.ratio != null }.loadKg)
+    }
+
+    @Test
+    fun `an equivalent on the same busy station is no help`() = runTest {
+        val squat = RoutineExercise("back_squat", 3, SetTarget(6..8, 2), 180)
+        val found = find(InMemoryStore(profile(), ExerciseCatalog.exercises))(squat, listOf(squat))
+
+        assertTrue(found.isNotEmpty())
+        assertTrue(found.none { it.traits.station == Station.RACK })
     }
 
     @Test
