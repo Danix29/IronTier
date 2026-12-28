@@ -90,6 +90,7 @@ import io.github.danix29.irontier.presentation.nav.RoutineDestination
 import io.github.danix29.irontier.presentation.nav.RoutineEditorDestination
 import io.github.danix29.irontier.presentation.nav.SessionDestination
 import io.github.danix29.irontier.presentation.nav.SettingsDestination
+import io.github.danix29.irontier.presentation.nav.ShareAppDestination
 import io.github.danix29.irontier.presentation.nav.TrainDestination
 import io.github.danix29.irontier.presentation.nutrition.AddFoodRoute
 import io.github.danix29.irontier.presentation.nutrition.NutritionNavigation
@@ -100,6 +101,7 @@ import io.github.danix29.irontier.presentation.routines.RoutineEditorRoute
 import io.github.danix29.irontier.presentation.session.SessionRoute
 import io.github.danix29.irontier.presentation.settings.SettingsNavigation
 import io.github.danix29.irontier.presentation.settings.SettingsRoute
+import io.github.danix29.irontier.presentation.settings.ShareAppScreen
 import io.github.danix29.irontier.presentation.social.AddFriendRoute
 import io.github.danix29.irontier.presentation.social.CircleNavigation
 import io.github.danix29.irontier.presentation.social.CircleRoute
@@ -225,6 +227,7 @@ private fun AppNavHost(controller: NavHostController, hasSession: Boolean, modif
                 SettingsNavigation(
                     marks = { controller.navigate(MarksDestination) },
                     gym = { controller.navigate(GymDestination) },
+                    shareApp = { controller.navigate(ShareAppDestination) },
                     profile = { controller.navigate(ProfileDestination) },
                     customExercises = { controller.navigate(CustomExercisesDestination) },
                     checkIns = { controller.navigate(CheckInsDestination) },
@@ -258,6 +261,7 @@ private fun AppNavHost(controller: NavHostController, hasSession: Boolean, modif
         }
         composable<ProfileDestination> { ProfileRoute(back) }
         composable<MarksDestination> { MarksRoute(back) }
+        composable<ShareAppDestination> { ShareAppScreen(back) }
         composable<GymDestination> { GymRoute(back) }
         composable<CheckInsDestination> { CheckInsRoute(back) }
         composable<CircleDestination> {

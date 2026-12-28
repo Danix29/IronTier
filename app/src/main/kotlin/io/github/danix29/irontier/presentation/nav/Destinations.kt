@@ -61,6 +61,9 @@ data object ProfileDestination
 data object MarksDestination
 
 @Serializable
+data object ShareAppDestination
+
+@Serializable
 data object GymDestination
 
 @Serializable

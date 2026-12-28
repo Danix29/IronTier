@@ -314,7 +314,7 @@
     <!-- Circle -->
     <string name="circle_join_title">Entrena con tu gente</string>
     <string name="circle_join_text">Compara tus músculos con los de tus amigos, compite contra sus sesiones y entrenad juntos en directo.</string>
-    <string name="circle_join_shared">Tus amigos verán tus rangos, tu racha y tus series. Tu peso corporal, tu ubicación y tus fotos no se comparten si no lo cambias en Ajustes.</string>
+    <string name="circle_join_shared">Tus amigos verán tus rangos, tu racha y tus series. Tu peso corporal, tu ubicación y tus fotos no se comparten si no lo cambias en Ajustes. Si al llegar dices cómo está de lleno el gimnasio, se suma sin tu nombre a lo que dicen los demás.</string>
     <string name="circle_join_offline">La app sigue funcionando entera sin conexión. Puedes borrar tu cuenta cuando quieras.</string>
     <string name="circle_name">Cómo te verán</string>
     <string name="circle_join">Activar modo online</string>
@@ -468,6 +468,15 @@
     <string name="error_room_full">La sala está llena: caben 8 personas.</string>
     <string name="error_identity_lost">El servidor no reconoce este móvil. Borra la cuenta en Ajustes y recupérala con tu clave.</string>
     <string name="error_rejected">El servidor no ha aceptado la petición. Comprueba si hay una versión nueva de la app.</string>
+
+    <!-- Share the app -->
+    <string name="share_app">Compartir IronTier</string>
+    <string name="share_app_row">Con un código QR o un enlace</string>
+    <string name="share_app_text">Que escaneen este código con la cámara del móvil.</string>
+    <string name="share_app_qr">Código QR para instalar IronTier</string>
+    <string name="share_app_detail">En Android se descarga la app. En iPhone se abre la versión web, que se añade a la pantalla de inicio.</string>
+    <string name="share_app_link">Enviar enlace</string>
+    <string name="share_app_message">Entreno con IronTier: te dice qué músculos tienes flojos y te prepara la rutina. Es gratis: %1$s</string>
 
     <!-- Profile -->
     <string name="profile">Perfil</string>
