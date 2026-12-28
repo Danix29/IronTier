@@ -39,7 +39,7 @@ gh release create v0.3.0 dist\irontier.apk dist\irontier.json --title "IronTier 
 
 ## Cómo se actualiza la app
 
-Desde la v0.2.0, la app instalada se actualiza sola. La v0.1.0 no sabe hacerlo: el paso a la v0.2.0 es a mano.
+Desde la v0.3.0, la app instalada se actualiza sola. La v0.1.0 no sabe hacerlo: el paso a la v0.3.0 es a mano.
 
 1. **Busca** al abrirse, como mucho cada 12 horas, en `GET /android/version`, que lleva a `irontier.json`. No hay nada programado en segundo plano ni viaja ningún dato del usuario.
 2. **Descarga** el APK a la caché, también con datos móviles (unos 4 MB por versión), y comprueba tamaño y SHA-256.
