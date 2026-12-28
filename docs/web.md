@@ -12,6 +12,7 @@ La misma app, instalable desde Safari y sin tienda: <https://irontier-api.dani-d
 | Los `ViewModel` de `:app` y sus etiquetas | Dibujo de las gemas en Canvas 2D, con la misma geometría |
 | `strings.xml` | `Storage`, sobre IndexedDB |
 | Formato de la copia de seguridad | Aviso de descanso, con WebAudio |
+| Cálculo de la roca, la tiza y la subida de rango | Su dibujo, más ligero: ver [Movimiento](movimiento.md) |
 
 `web/src/core/kotlin/standin` sustituye lo mínimo de Android que usan los `ViewModel`, y `web/src/shim`, lo que falta de `java.time`. `EngineReportTest` ejecuta el mismo escenario en la JVM y en JavaScript y exige un resultado idéntico, byte a byte.
 

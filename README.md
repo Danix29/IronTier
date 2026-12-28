@@ -30,7 +30,7 @@ Mapa anatómico de gemas por rango, entrenador determinista de 100 reglas, previ
 
 </div>
 
-> **Estado actual:** **v0.2.0 terminada** y con la primera pasada de la auditoría corregida, pendiente de firma. La **v0.1.0** es la última versión firmada.<br />
+> **Estado actual:** **v0.3.0**, con fondo vivo y movimiento, pendiente de firma igual que la v0.2.0. La **v0.1.0** es la última versión firmada.<br />
 > Funciona **100 % sin conexión**, sin cuenta, sin anuncios y sin suscripciones. Competir con amigos es opcional y viene **apagado por defecto**.
 
 ---
@@ -171,7 +171,7 @@ Cualquier cambio —humano o de un agente— debe respetar estos 12 invariantes 
 | **Sin pérdida de datos** | Migraciones de Room explícitas, nunca destructivas ([ver guía](docs/datos.md#cambiar-el-esquema)) |
 | **Dominio sin Android** | `:domain` es un módulo Kotlin/JVM puro; `DomainPurityTest` lo comprueba |
 | **La web calcula lo mismo que Android** | `EngineReportTest` compara el motor en la JVM y en JavaScript byte a byte |
-| **Nada se redibuja en reposo** | Gemas en capa reutilizada, sin animaciones en bucle; en la web lo mide una prueba |
+| **Nada se redibuja en reposo** | Gemas en capa reutilizada, sin animaciones en bucle; la luz y la tiza paran solas. En la web lo mide una prueba |
 | **Las 100 reglas existen y se prueban** | `TraceabilityTest` valida las tablas de `docs/rutinas-100-mejoras.md` |
 | **Fondo `#000000` y contraste de rangos** | `AmoledColorSchemeTest`, `TierColorTest` |
 | **GPS de disparo único** | Solo `getCurrentLocation()`. Prohibido `requestLocationUpdates()` |
@@ -346,6 +346,7 @@ Para apuntar la app de debug al servidor local, añade `irontier.apiUrl=http://1
 | [`docs/rutinas-100-mejoras.md`](docs/rutinas-100-mejoras.md) | Especificación y trazabilidad de las 100 reglas del entrenador |
 | [`docs/gimnasio.md`](docs/gimnasio.md) | Gimnasio precargado (`Basic-Fit Calle Hilados`) y modelo de afluencia |
 | [`docs/interfaz.md`](docs/interfaz.md) | Sistema visual, mapa anatómico de gemas, check-in y temporizador |
+| [`docs/movimiento.md`](docs/movimiento.md) | Fondo de veta, tiza, momentos animados y sus límites |
 | [`docs/datos.md`](docs/datos.md) | Room, migraciones no destructivas, copias JSON y exportación CSV |
 | [`docs/social.md`](docs/social.md) | Identidad Ed25519, sincronización, privacidad, duelos, fantasmas y salas |
 | [`docs/backend.md`](docs/backend.md) | API del Worker de Cloudflare, límites y despliegue |
