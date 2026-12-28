@@ -123,10 +123,14 @@ class SessionViewModel @Inject constructor(
     /** Equivalents of the exercise on screen; null while nobody has asked for them. */
     val substitutes: StateFlow<List<CoachItem>?> = mutableSubstitutes.asStateFlow()
 
-    fun findSubstitutes(exercise: SessionExercise) = exclusively { active ->
+    /** It saves nothing, so meanwhile sets can still be logged. */
+    fun findSubstitutes(exercise: SessionExercise) {
+        val active = state.value as? SessionState.Active ?: return
         choose(exercise.position)
-        mutableSubstitutes.value = withContext(Dispatchers.Default) {
-            findSubstitutes(exercise.plan, active.workout.session.exercises)
+        viewModelScope.launch {
+            mutableSubstitutes.value = withContext(Dispatchers.Default) {
+                findSubstitutes(exercise.plan, active.workout.session.exercises)
+            }
         }
     }
 
