@@ -5,14 +5,16 @@ import io.github.danix29.irontier.data.backup.BackupSnapshot
 import kotlinx.browser.document
 import kotlinx.browser.window
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 
-/** Writes every change as it happens. Those that come together, as when moving a stepper, are written once. */
+/**
+ * Writes every change at once: WebKit drops what is written while the page closes, so nothing can be left for later.
+ * The changes that arrive during a write go together in the next one.
+ */
 internal class Saver(private val graph: Graph, private val storage: Storage, private val onFailure: () -> Unit) {
     private var settings = Preferences()
     private var savedData: BackupSnapshot? = null
@@ -27,10 +29,7 @@ internal class Saver(private val graph: Graph, private val storage: Storage, pri
                 .drop(1)
                 .onEach { settings = it }
                 .conflate()
-                .collect {
-                    save()
-                    delay(PAUSE_MS)
-                }
+                .collect { save() }
         }
         document.addEventListener("visibilitychange", { if (document.asDynamic().hidden) saveNow() })
         window.addEventListener("pagehide", { saveNow() })
@@ -65,6 +64,5 @@ internal class Saver(private val graph: Graph, private val storage: Storage, pri
     companion object {
         const val DATA = "data"
         const val PREFERENCES = "preferences"
-        private const val PAUSE_MS = 100L
     }
 }
