@@ -15,6 +15,7 @@ import io.github.danix29.irontier.domain.catalog.MobilityDrill
 import io.github.danix29.irontier.domain.checkin.CheckIn
 import io.github.danix29.irontier.domain.checkin.LocationFix
 import io.github.danix29.irontier.domain.model.Exercise
+import io.github.danix29.irontier.domain.model.FinishedSession
 import io.github.danix29.irontier.domain.model.PerformedSet
 import io.github.danix29.irontier.domain.model.WorkoutSession
 import io.github.danix29.irontier.domain.repository.CheckInRepository
@@ -67,6 +68,12 @@ internal class RoomWorkoutRepository @Inject constructor(private val dao: Workou
 
     override fun setsSince(since: Instant): Flow<List<PerformedSet>> =
         dao.observeSetsSince(since).distinctUntilChanged().map { rows -> rows.map { it.toDomain() } }
+
+    override val verifiedStarts: Flow<List<Instant>> = dao.observeVerifiedStarts().distinctUntilChanged()
+
+    override suspend fun setsOf(exerciseId: String): List<PerformedSet> = dao.getSetsOf(exerciseId).map { it.toDomain() }
+
+    override suspend fun finishedSession(id: Long): FinishedSession? = dao.getFinishedSession(id)?.toDomain()
 
     override suspend fun startSession(startedAt: Instant, checkInId: Long?, workout: Workout): Long = dao.startSession(
         WorkoutSessionEntity(id = 0, startedAt = startedAt, endedAt = null, checkInId = checkInId, title = workout.title),

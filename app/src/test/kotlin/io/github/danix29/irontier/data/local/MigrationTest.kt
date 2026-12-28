@@ -59,4 +59,20 @@ class MigrationTest {
         assertEquals(100.0, database.workouts().getSets().single().weightKg, 0.0)
         database.close()
     }
+
+    @Test
+    fun `version 2 keeps its data and gains the tables of the online mode`() = runTest {
+        createDatabase(version = 2) {
+            execSQL("INSERT INTO workout_sessions (id, started_at, ended_at, check_in_id, title) VALUES (3, 1000, 5000, NULL, 'Torso')")
+        }
+
+        val database = Room.databaseBuilder(context, AppDatabase::class.java, AppDatabase.FILE_NAME).build()
+        database.social().enqueue(SocialOutboxEntity(3))
+
+        assertEquals("Torso", database.workouts().getSessions().single().toDomain().title)
+        assertEquals(listOf(3L), database.social().pending())
+        database.workouts().deleteSession(3)
+        assertEquals("a deleted session is never sent", emptyList<Long>(), database.social().pending())
+        database.close()
+    }
 }

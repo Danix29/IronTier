@@ -56,6 +56,7 @@ class SettingsNavigation(
     val profile: () -> Unit = {},
     val customExercises: () -> Unit = {},
     val checkIns: () -> Unit = {},
+    val online: () -> Unit = {},
 )
 
 @Composable
@@ -134,6 +135,7 @@ fun SettingsScreen(
             )
         }
         item { LinkRow(stringResource(R.string.check_ins), stringResource(R.string.check_ins_detail), navigation.checkIns) }
+        item { LinkRow(stringResource(R.string.online), stringResource(R.string.online_detail), navigation.online) }
 
         item { SectionTitle(stringResource(R.string.usual_gym)) }
         item { Hint(stringResource(if (state.hasGym) R.string.gym_saved else R.string.gym_missing)) }

@@ -17,6 +17,15 @@ import io.github.danix29.irontier.domain.session.RestPeriod
 import io.github.danix29.irontier.domain.session.RestTimer
 import io.github.danix29.irontier.domain.session.SessionExercise
 import io.github.danix29.irontier.domain.session.SetDraft
+import io.github.danix29.irontier.domain.social.CircleRepository
+import io.github.danix29.irontier.domain.social.GhostDelta
+import io.github.danix29.irontier.domain.social.GhostRepository
+import io.github.danix29.irontier.domain.social.GhostRival
+import io.github.danix29.irontier.domain.social.GhostSet
+import io.github.danix29.irontier.domain.social.LiveRooms
+import io.github.danix29.irontier.domain.social.LiveSet
+import io.github.danix29.irontier.domain.social.RoomState
+import io.github.danix29.irontier.domain.social.isPersonalRecord
 import io.github.danix29.irontier.presentation.components.Loading
 import java.time.Clock
 import java.time.Duration
@@ -39,12 +48,29 @@ sealed interface SessionState {
     /** There is no session in progress: it was finished or discarded. */
     data object Ended : SessionState
 
-    /** @property current null when the session has no exercises yet. */
-    data class Active(val workout: ActiveWorkout, val current: SessionExercise?, val draft: SetDraft?) : SessionState {
+    /**
+     * @property current null when the session has no exercises yet.
+     * @property race null without a ghost.
+     */
+    data class Active(
+        val workout: ActiveWorkout,
+        val current: SessionExercise?,
+        val draft: SetDraft?,
+        val race: GhostRace? = null,
+    ) : SessionState {
         val totalSets: Int get() = workout.exercises.sumOf { it.done.size }
         val isComplete: Boolean get() = workout.exercises.isNotEmpty() && workout.exercises.all { it.isComplete }
     }
 }
+
+/**
+ * How the exercise on screen goes against the ghost.
+ *
+ * @property reference the ghost's version of the next set; null when it did fewer or skipped the exercise.
+ * @property next what the next set would win or lose as it is written now.
+ * @property done one per set already done; null where the ghost has none.
+ */
+data class GhostRace(val name: String, val reference: GhostSet?, val next: GhostDelta?, val done: List<GhostDelta?>)
 
 @HiltViewModel
 class SessionViewModel @Inject constructor(
@@ -52,6 +78,9 @@ class SessionViewModel @Inject constructor(
     private val workouts: WorkoutRepository,
     private val profiles: ProfileRepository,
     private val restTimer: RestTimer,
+    private val ghosts: GhostRepository,
+    private val rooms: LiveRooms,
+    private val circle: CircleRepository,
     private val clock: Clock,
 ) : ViewModel() {
     /** Exercise picked by hand; null follows the plan. */
@@ -60,15 +89,19 @@ class SessionViewModel @Inject constructor(
     private val saving = Mutex()
 
     val state: StateFlow<SessionState> =
-        combine(flow { emitAll(observeActiveWorkout()) }, chosen, edited) { workout, position, draft ->
+        combine(flow { emitAll(observeActiveWorkout()) }, chosen, edited, ghosts.rival) { workout, position, edit, rival ->
             if (workout == null) return@combine SessionState.Ended
             val current = workout.exercises.firstOrNull { it.position == position }
                 ?: workout.exercises.firstOrNull { !it.isComplete }
                 ?: workout.exercises.lastOrNull()
-            SessionState.Active(workout, current, draft ?: current?.nextSet())
+            val draft = edit ?: current?.nextSet()
+            val race = if (rival == null || current == null || draft == null) null else rival.race(workout, current, draft)
+            SessionState.Active(workout, current, draft, race)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SessionState.Loading)
 
     val rest: StateFlow<RestPeriod?> = restTimer.rest.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val room: StateFlow<RoomState> = rooms.state
 
     fun now(): Instant = clock.instant()
 
@@ -84,26 +117,46 @@ class SessionViewModel @Inject constructor(
     fun logSet() = exclusively { active ->
         val current = active.current ?: return@exclusively
         val draft = active.draft ?: return@exclusively
-        val isTimed = current.exercise.loadType == LoadType.DURATION
-        workouts.add(
-            listOf(
-                PerformedSet(
-                    sessionId = active.workout.session.id,
-                    exerciseId = current.exercise.id,
-                    completedAt = clock.instant(),
-                    bodyWeightKg = active.workout.bodyWeightKg,
-                    rir = draft.rir,
-                    weightKg = draft.weightKg,
-                    reps = if (isTimed) 0 else draft.amount,
-                    durationSeconds = if (isTimed) draft.amount else 0,
-                ),
-            ),
-        )
+        val set = draft.toSet(active.workout, current.exercise)
+        val isInRoom = rooms.state.value is RoomState.Open
+        val isRecord = isInRoom && isPersonalRecord(set, workouts.setsOf(set.exerciseId), current.exercise)
+        workouts.add(listOf(set))
+        if (isInRoom) rooms.announce(LiveSet(set.exerciseId, set.weightKg, draft.amount, set.rir, isRecord))
         edited.value = null
         if (current.done.size + 1 >= current.plan.sets) chosen.value = null
         val pending = active.workout.exercises.sumOf { (it.plan.sets - it.done.size).coerceAtLeast(0) }
         val wasExtra = current.isComplete
-        if (pending > (if (wasExtra) 0 else 1)) restTimer.start(Duration.ofSeconds(current.plan.restSeconds.toLong()))
+        if (pending > (if (wasExtra) 0 else 1)) {
+            restTimer.start(Duration.ofSeconds(current.plan.restSeconds.toLong()))
+            rooms.announceRest(current.plan.restSeconds)
+        }
+    }
+
+    private fun SetDraft.toSet(workout: ActiveWorkout, exercise: Exercise): PerformedSet {
+        val isTimed = exercise.loadType == LoadType.DURATION
+        return PerformedSet(
+            sessionId = workout.session.id,
+            exerciseId = exercise.id,
+            completedAt = clock.instant(),
+            bodyWeightKg = workout.bodyWeightKg,
+            rir = rir,
+            weightKg = weightKg,
+            reps = if (isTimed) 0 else amount,
+            durationSeconds = if (isTimed) amount else 0,
+        )
+    }
+
+    private fun GhostRival.race(session: ActiveWorkout, current: SessionExercise, draft: SetDraft): GhostRace {
+        val id = current.exercise.id
+        // The same exercise may appear in two blocks of the plan; the ghost keeps all its sets together.
+        val earlier = session.exercises.filter { it.position < current.position && it.exercise.id == id }.sumOf { it.done.size }
+        val next = earlier + current.done.size
+        return GhostRace(
+            name = name,
+            reference = workout.reference(id, next),
+            next = workout.race(id, next, draft.toSet(session, current.exercise)),
+            done = current.done.mapIndexed { index, set -> workout.race(id, earlier + index, set) },
+        )
     }
 
     /** Removes the last set of the exercise on screen. */
@@ -149,12 +202,24 @@ class SessionViewModel @Inject constructor(
     fun finish() = exclusively { active ->
         restTimer.stop()
         val id = active.workout.session.id
-        if (active.totalSets == 0) workouts.discardSession(id) else workouts.finishSession(id, clock.instant())
+        if (active.totalSets == 0) {
+            workouts.discardSession(id)
+        } else {
+            workouts.finishSession(id, clock.instant())
+            circle.share(id)
+        }
+        endSocial()
     }
 
     fun discard() = exclusively { active ->
         restTimer.stop()
         workouts.discardSession(active.workout.session.id)
+        endSocial()
+    }
+
+    private suspend fun endSocial() {
+        rooms.leave()
+        ghosts.dismiss()
     }
 
     /** Ignores taps that arrive while the previous one is still being saved. */

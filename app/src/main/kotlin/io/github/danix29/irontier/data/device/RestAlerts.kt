@@ -11,14 +11,9 @@ import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Build
-import android.os.VibrationAttributes
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import androidx.core.content.getSystemService
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.danix29.irontier.MainActivity
 import io.github.danix29.irontier.R
@@ -34,6 +29,7 @@ internal class RestAlerts @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val settings: SettingsRepository,
     private val visibility: AppVisibility,
+    private val vibrations: Vibrations,
 ) {
     private var lastAlerted = 0L
 
@@ -43,7 +39,7 @@ internal class RestAlerts @Inject constructor(
         lastAlerted = endsAt
         val current = settings.settings.first()
         if (!visibility.isVisible) notifyFinished()
-        if (current.restVibration) vibrate()
+        vibrations.restFinished()
         if (current.restSound) playSound()
     }
 
@@ -84,23 +80,6 @@ internal class RestAlerts @Inject constructor(
         )
     }
 
-    /** Alarm usage: other kinds are muted in the background or in silent mode, which is how phones go to the gym. */
-    private fun vibrate() {
-        val effect = VibrationEffect.createWaveform(VIBRATION_PATTERN, -1)
-        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            context.getSystemService<VibratorManager>()?.defaultVibrator
-        } else {
-            context.getSystemService<Vibrator>()
-        } ?: return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM))
-        } else {
-            val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()
-            @Suppress("DEPRECATION")
-            vibrator.vibrate(effect, attributes)
-        }
-    }
-
     /** Notification usage, so silent mode is respected. */
     private suspend fun playSound() {
         val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION) ?: return
@@ -119,6 +98,5 @@ internal class RestAlerts @Inject constructor(
         const val NOTIFICATION_ID = 1
         const val NOTIFICATION_TIMEOUT_MILLIS = 5 * 60 * 1000L
         const val SOUND_MILLIS = 2_000L
-        val VIBRATION_PATTERN = longArrayOf(0, 350, 150, 350, 150, 600)
     }
 }

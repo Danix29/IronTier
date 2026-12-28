@@ -2,6 +2,8 @@ package io.github.danix29.irontier.presentation.theme
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import io.github.danix29.irontier.domain.social.GhostLead
+import io.github.danix29.irontier.domain.social.Standing
 import io.github.danix29.irontier.domain.tier.Tier
 
 /**
@@ -23,6 +25,7 @@ object IronColors {
     val Fatigued = Color(0xFFF0563C)
     val Recovering = Color(0xFFE9A93C)
     val Recovered = Color(0xFF3E9C86)
+    val Ahead = Color(0xFF55C271)
 }
 
 val Tier.color: Color
@@ -36,6 +39,23 @@ val Tier.color: Color
         Tier.RUBY -> Color(0xFFEA5273)
         Tier.MASTER -> Color(0xFFAC84F0)
         Tier.LEGEND -> Color(0xFFCBF25A)
+    }
+
+/** Who wins a muscle. The names of the muscles closest to conquer are also written, for those who cannot tell the colors. */
+val Standing.color: Color
+    get() = when (this) {
+        Standing.AHEAD -> IronColors.Ahead
+        Standing.TIED -> IronColors.ChalkMuted
+        Standing.WITHIN_REACH -> IronColors.Recovering
+        Standing.BEHIND -> IronColors.Fatigued
+        Standing.UNKNOWN -> IronColors.Untrained
+    }
+
+val GhostLead.color: Color
+    get() = when (this) {
+        GhostLead.AHEAD -> IronColors.Ahead
+        GhostLead.LEVEL -> IronColors.ChalkMuted
+        GhostLead.BEHIND -> IronColors.Recovering
     }
 
 /** Continuous heat scale: from recovered through recovering to fatigued. */

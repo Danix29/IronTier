@@ -4,6 +4,7 @@ import io.github.danix29.irontier.domain.catalog.MobilityDrill
 import io.github.danix29.irontier.domain.checkin.CheckIn
 import io.github.danix29.irontier.domain.checkin.GeoPoint
 import io.github.danix29.irontier.domain.model.Exercise
+import io.github.danix29.irontier.domain.model.FinishedSession
 import io.github.danix29.irontier.domain.model.PerformedSet
 import io.github.danix29.irontier.domain.model.WorkoutSession
 import io.github.danix29.irontier.domain.routine.Routine
@@ -64,6 +65,12 @@ internal fun SessionWithExercises.toDomain() = WorkoutSession(
     checkInId = session.checkInId,
     title = session.title,
     exercises = exercises.sortedBy { it.position }.map { it.planned.toDomain() },
+)
+
+internal fun FinishedSessionRow.toDomain() = FinishedSession(
+    session = SessionWithExercises(session, exercises = emptyList()).toDomain(),
+    sets = sets.sortedWith(compareBy({ it.completedAt }, { it.id })).map { it.toDomain() },
+    checkIn = checkIn?.toDomain(),
 )
 
 internal fun List<RoutineExercise>.toSessionEntities(sessionId: Long): List<SessionExerciseEntity> =

@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,6 +51,7 @@ import io.github.danix29.irontier.domain.routine.WeightStepper
 import io.github.danix29.irontier.domain.session.RestPeriod
 import io.github.danix29.irontier.domain.session.SessionExercise
 import io.github.danix29.irontier.domain.session.SetDraft
+import io.github.danix29.irontier.domain.social.RoomState
 import io.github.danix29.irontier.presentation.components.ButtonShape
 import io.github.danix29.irontier.presentation.components.Choice
 import io.github.danix29.irontier.presentation.components.ConfirmDialog
@@ -71,6 +73,7 @@ import io.github.danix29.irontier.presentation.components.formatDecimal
 import io.github.danix29.irontier.presentation.components.setText
 import io.github.danix29.irontier.presentation.exercises.ExercisePicker
 import io.github.danix29.irontier.presentation.theme.IronColors
+import io.github.danix29.irontier.presentation.theme.color
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.delay
@@ -81,10 +84,12 @@ fun SessionRoute(
     onBack: () -> Unit,
     onEnded: () -> Unit,
     onCreateExercise: () -> Unit,
+    onOpenRoom: () -> Unit,
     viewModel: SessionViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val rest by viewModel.rest.collectAsStateWithLifecycle()
+    val room by viewModel.room.collectAsStateWithLifecycle()
     var isPicking by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(state) { if (state == SessionState.Ended) onEnded() }
 
@@ -101,6 +106,7 @@ fun SessionRoute(
         )
         return
     }
+    val currentOnOpenRoom by rememberUpdatedState(onOpenRoom)
     val actions = remember(viewModel) {
         SessionActions(
             choose = viewModel::choose,
@@ -114,9 +120,10 @@ fun SessionRoute(
             removeExercise = viewModel::removeExercise,
             finish = viewModel::finish,
             discard = viewModel::discard,
+            openRoom = { currentOnOpenRoom() },
         )
     }
-    SessionScreen(active, rest, viewModel::now, actions, onBack)
+    SessionScreen(active, rest, viewModel::now, actions, onBack, room = room)
 }
 
 class SessionActions(
@@ -131,6 +138,7 @@ class SessionActions(
     val removeExercise: (SessionExercise) -> Unit = {},
     val finish: () -> Unit = {},
     val discard: () -> Unit = {},
+    val openRoom: () -> Unit = {},
 )
 
 @Composable
@@ -141,6 +149,7 @@ fun SessionScreen(
     actions: SessionActions,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    room: RoomState = RoomState.Closed(),
 ) {
     val remaining = rememberRemaining(rest, now)
     var showsList by rememberSaveable { mutableStateOf(false) }
@@ -168,10 +177,11 @@ fun SessionScreen(
             if (current != null) ExerciseSwitcher(state.workout.exercises, current, actions.choose, { showsList = true })
         },
     ) {
+        if (room is RoomState.Open) item { RoomLine(room, actions.openRoom) }
         if (current == null) {
             item { Hint(stringResource(R.string.session_empty)) }
         } else {
-            exerciseDetail(current, actions)
+            exerciseDetail(current, state.race, actions)
             item { ExactAlarmNotice() }
         }
     }
@@ -203,7 +213,7 @@ fun SessionScreen(
     }
 }
 
-private fun LazyListScope.exerciseDetail(current: SessionExercise, actions: SessionActions) {
+private fun LazyListScope.exerciseDetail(current: SessionExercise, race: GhostRace?, actions: SessionActions) {
     val exercise = current.exercise
     item {
         Text(exercise.name, style = MaterialTheme.typography.displaySmall)
@@ -217,6 +227,7 @@ private fun LazyListScope.exerciseDetail(current: SessionExercise, actions: Sess
             ),
         )
     }
+    if (race != null) item { GhostPanel(race) }
     if (current.previous.isNotEmpty()) {
         item {
             val sets = current.previous.map { setText(it) }
@@ -243,7 +254,10 @@ private fun LazyListScope.exerciseDetail(current: SessionExercise, actions: Sess
                 style = MaterialTheme.typography.titleLarge,
                 color = IronColors.ChalkMuted,
             )
-            Text(setText(set), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            Column(Modifier.weight(1f)) {
+                Text(setText(set), style = MaterialTheme.typography.titleLarge)
+                race?.done?.getOrNull(index)?.let { Hint(deltaText(it), color = it.lead.color) }
+            }
             Hint(stringResource(R.string.rir_value, set.rir))
             if (index == current.done.lastIndex) {
                 IconAction(IronIcons.Undo, stringResource(R.string.undo_set), actions.undo)

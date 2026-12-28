@@ -18,10 +18,13 @@ import io.github.danix29.irontier.domain.routine.RoutineGenerator
 import io.github.danix29.irontier.domain.routine.WarmUpPlanner
 import io.github.danix29.irontier.domain.session.ObserveActiveWorkout
 import io.github.danix29.irontier.domain.session.StartWorkout
+import io.github.danix29.irontier.domain.social.ObserveSnapshot
+import io.github.danix29.irontier.domain.social.SnapshotFactory
 import io.github.danix29.irontier.domain.tier.TierCalculator
 import io.github.danix29.irontier.domain.usecase.GenerateWeeklyPlan
 import io.github.danix29.irontier.domain.usecase.ObserveAnatomyMap
 import java.time.Clock
+import java.time.ZoneId
 
 /** The domain knows nothing about Hilt, so its classes are built here. */
 @Module
@@ -29,6 +32,18 @@ import java.time.Clock
 internal object DomainModule {
     @Provides
     fun clock(): Clock = Clock.systemUTC()
+
+    @Provides
+    fun zone(): ZoneId = ZoneId.systemDefault()
+
+    @Provides
+    fun observeSnapshot(
+        profiles: ProfileRepository,
+        exercises: ExerciseRepository,
+        workouts: WorkoutRepository,
+        clock: Clock,
+        zone: ZoneId,
+    ) = ObserveSnapshot(profiles, exercises, workouts, SnapshotFactory(TierCalculator(), zone), clock, zone)
 
     @Provides
     fun checkInVerifier() = CheckInVerifier()

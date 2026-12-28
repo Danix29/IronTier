@@ -34,6 +34,7 @@
     <string name="nav_body">Cuerpo</string>
     <string name="nav_train">Entrenar</string>
     <string name="nav_nutrition">Nutrición</string>
+    <string name="nav_circle">Círculo</string>
     <string name="nav_settings">Ajustes</string>
     <string name="session_in_progress">Sesión en curso: %1$s</string>
 
@@ -162,7 +163,7 @@
     <string name="save_gym_detail">Los próximos check-ins tendrán que ser aquí.</string>
     <string name="flip_camera">Cambiar de cámara</string>
     <string name="permission_why">Cada sesión empieza con una foto y una lectura de GPS en el gimnasio. Para eso hacen falta la cámara y la ubicación precisa.</string>
-    <string name="permission_privacy">Las fotos y las coordenadas se quedan en este móvil. La app no tiene acceso a internet.</string>
+    <string name="permission_privacy">Las fotos y las coordenadas se quedan en este móvil, salvo que actives el modo online y decidas compartirlas.</string>
     <string name="permission_request">Dar permisos</string>
     <string name="permission_denied">Falta el permiso de cámara o el de ubicación precisa. Si Android ya no te pregunta, actívalos en los ajustes de la app.</string>
     <string name="open_settings">Abrir ajustes de la app</string>
@@ -225,12 +226,187 @@
     <string name="rest_finished">Descanso terminado</string>
     <string name="rest_finished_detail">Toca para la siguiente serie</string>
 
+    <!-- Ghost and room inside a session -->
+    <string name="ghost_of">Fantasma: %1$s</string>
+    <string name="ghost_no_set">No hizo esta serie.</string>
+    <string name="ghost_effort">%1$s, 1RM estimado de %2$s kg</string>
+    <string name="ghost_level">Igual</string>
+    <plurals name="delta_reps">
+        <item quantity="one">%1$s rep</item>
+        <item quantity="many">%1$s reps</item>
+        <item quantity="other">%1$s reps</item>
+    </plurals>
+    <plurals name="room_summary">
+        <item quantity="one">Sala %1$s, de momento solo tú</item>
+        <item quantity="many">Sala %1$s, %2$d personas</item>
+        <item quantity="other">Sala %1$s, %2$d personas</item>
+    </plurals>
+    <string name="room_reconnecting">Sala %1$s, recuperando la conexión</string>
+
+    <!-- Circle -->
+    <string name="circle_join_title">Entrena con tu gente</string>
+    <string name="circle_join_text">Compara tus músculos con los de tus amigos, compite contra sus sesiones y entrenad juntos en directo.</string>
+    <string name="circle_join_shared">Tus amigos verán tus rangos, tu racha y tus series. Tu peso corporal, tu ubicación y tus fotos no se comparten si no lo cambias en Ajustes.</string>
+    <string name="circle_join_offline">La app sigue funcionando entera sin conexión. Puedes borrar tu cuenta cuando quieras.</string>
+    <string name="circle_name">Cómo te verán</string>
+    <string name="circle_join">Activar modo online</string>
+    <string name="circle_restore">Ya tengo una clave</string>
+    <string name="restore_title">Recuperar mi cuenta</string>
+    <string name="restore_text">Escribe la clave de recuperación que guardaste. Es la que muestra Ajustes en el otro móvil.</string>
+    <string name="restore_key">Clave de recuperación</string>
+    <string name="restore_invalid">La clave está incompleta o tiene algún error.</string>
+    <string name="restore">Recuperar</string>
+    <string name="sync">Sincronizar</string>
+    <string name="synced_at">Actualizado el %1$s</string>
+    <string name="synced_never">Aún sin sincronizar</string>
+    <string name="circle_invisible">Modo invisible: no se envía nada y tus amigos no te ven.</string>
+    <string name="tab_activity">Actividad</string>
+    <string name="tab_crowns">Coronas</string>
+    <string name="tab_friends">Amigos</string>
+    <string name="you">Tú</string>
+    <string name="feed_empty">Aquí aparecerán las sesiones que terminéis tú y tus amigos.</string>
+    <string name="feed_title">%1$s, %2$s</string>
+    <plurals name="feed_totals">
+        <item quantity="one">%1$d serie, %2$s kg, %3$d min</item>
+        <item quantity="many">%1$d series, %2$s kg, %3$d min</item>
+        <item quantity="other">%1$d series, %2$s kg, %3$d min</item>
+    </plurals>
+    <plurals name="feed_records">
+        <item quantity="one">%1$d récord personal</item>
+        <item quantity="many">%1$d récords personales</item>
+        <item quantity="other">%1$d récords personales</item>
+    </plurals>
+    <string name="feed_verified">Check-in verificado en el gimnasio</string>
+    <string name="feed_photo">Ver foto</string>
+    <string name="feed_photo_of">Foto del check-in de %1$s</string>
+    <string name="feed_map">Ver en el mapa</string>
+    <string name="feed_race">Usar de fantasma</string>
+    <string name="ghost_ready">Fantasma guardado. Aparecerá en tu próxima sesión.</string>
+    <string name="ghost_armed">%1$s, %2$s</string>
+    <string name="ghost_armed_detail">Compites contra esta sesión en tu próximo entrenamiento, también sin conexión.</string>
+    <string name="challenge_title">Reto de la semana: %1$s</string>
+    <string name="challenge_detail">Es el punto débil del grupo. Cada uno, a por %1$d series efectivas.</string>
+    <string name="challenge_sets">%1$s de %2$d</string>
+    <string name="crowns_empty">Registra press banca, sentadilla, peso muerto, press militar, remo o dominadas para competir por su corona.</string>
+    <string name="crowns_note">Puntos de fuerza relativa a tu peso y sexo. 100 es el nivel Maestro.</string>
+    <string name="crown_points">%1$d puntos</string>
+    <string name="crown_position">%1$d.º</string>
+    <string name="friends_empty">Añade a alguien con su código o su QR.</string>
+    <string name="friends_incoming">Quieren añadirte</string>
+    <string name="friends_outgoing">Solicitudes enviadas</string>
+    <string name="friend_waiting">Todavía no comparte datos</string>
+    <plurals name="streak_weeks">
+        <item quantity="one">Racha de %1$d semana</item>
+        <item quantity="many">Racha de %1$d semanas</item>
+        <item quantity="other">Racha de %1$d semanas</item>
+    </plurals>
+    <string name="streak_progress">%1$d de %2$d días esta semana</string>
+    <string name="friend_line">%1$s, %2$s</string>
+    <string name="accept_friend">Aceptar</string>
+    <string name="reject_friend">Rechazar</string>
+    <string name="cancel_request">Cancelar</string>
+    <string name="add_friend">Añadir amigo</string>
+    <string name="live_room">Sala en directo</string>
+
+    <!-- Versus -->
+    <string name="versus_duel">Duelo</string>
+    <string name="versus_compare">Comparar</string>
+    <string name="versus_score">Ganas en %1$d, pierdes en %2$d</string>
+    <string name="versus_closest">Lo más cerca de conquistar: %1$s</string>
+    <string name="versus_closest_item">%1$s (%2$d puntos)</string>
+    <string name="versus_all_yours">Ningún músculo por conquistar.</string>
+    <string name="versus_muscle">Tú %1$s, %2$s %3$s</string>
+    <string name="versus_ahead">Ganas</string>
+    <string name="versus_tied">Empate</string>
+    <string name="versus_within_reach">A tu alcance</string>
+    <string name="versus_behind">Pierdes</string>
+    <string name="versus_unknown">Sin datos</string>
+    <string name="versus_slider">Desliza para comparar</string>
+    <string name="friend_weight">Pesa %1$s kg</string>
+    <string name="friend_remove">Eliminar amigo</string>
+    <string name="friend_remove_title">¿Eliminar a %1$s?</string>
+    <string name="friend_remove_text">Dejaréis de ver los datos del otro. Podéis volver a añadiros con el código.</string>
+    <string name="friend_no_data">%1$s todavía no ha compartido datos o está en modo invisible.</string>
+
+    <!-- Add friend -->
+    <string name="your_code">Tu código</string>
+    <string name="your_qr">Código QR para añadirte</string>
+    <string name="share_code">Compartir mi código</string>
+    <string name="share_code_text">Añádeme en IronTier con el código %1$s</string>
+    <string name="friend_code">Código de tu amigo</string>
+    <string name="friend_code_hint">Por ejemplo, IRON-7K9P</string>
+    <string name="send_request">Enviar solicitud</string>
+    <string name="request_sent">Solicitud enviada</string>
+    <string name="scan_qr">Escanear QR</string>
+    <string name="scan_friend">Apunta al QR de tu amigo</string>
+    <string name="scan_room">Apunta al QR de la sala</string>
+    <string name="scan_permission">Para leer un QR hace falta la cámara. No se guarda ninguna imagen.</string>
+    <string name="scan_failed">La cámara no está disponible. Escribe el código a mano.</string>
+
+    <!-- Room -->
+    <string name="room_text">Veis las series de los demás al momento y recibís un aviso cuando alguien descansa o bate un récord. La conexión solo está abierta mientras estáis en la sala.</string>
+    <string name="room_code">Código de la sala</string>
+    <string name="room_create">Crear sala</string>
+    <string name="room_join">Entrar</string>
+    <string name="room_leave">Salir de la sala</string>
+    <string name="room_qr">Código QR de la sala</string>
+    <string name="room_people">En la sala</string>
+    <string name="room_no_sets">Sin series todavía</string>
+    <string name="room_last_set">%1$s, %2$s</string>
+    <string name="room_unknown_exercise">Ejercicio propio</string>
+    <string name="room_lost">Sin conexión con la sala. Se reintenta unas cuantas veces.</string>
+    <string name="room_retry">Reconectar ahora</string>
+    <string name="room_ended_expired">La sala ha caducado.</string>
+    <string name="room_ended_replaced">Has entrado en la sala desde otro móvil.</string>
+    <string name="room_ended_lost">Se ha cortado la conexión con la sala.</string>
+    <string name="alert_rest">%1$s descansa %2$s</string>
+    <string name="alert_record">Récord de %1$s</string>
+
+    <!-- Online settings -->
+    <string name="online">Modo online y privacidad</string>
+    <string name="online_detail">Qué ven tus amigos y tu clave de recuperación</string>
+    <string name="online_off">El modo online está apagado: la app no se conecta a internet. Puedes activarlo en Círculo.</string>
+    <string name="privacy">Privacidad</string>
+    <string name="hide_body_weight">Ocultar peso corporal exacto</string>
+    <string name="hide_body_weight_detail">Además, tus puntos se redondean para que nadie pueda deducirlo.</string>
+    <string name="hide_location">Ocultar coordenadas GPS</string>
+    <string name="hide_location_detail">Tus amigos solo ven que el check-in está verificado.</string>
+    <string name="share_photos">Compartir fotos de check-in</string>
+    <string name="share_photos_detail">Se envía una copia pequeña que se borra a las 48 horas.</string>
+    <string name="invisible_mode">Modo invisible</string>
+    <string name="invisible_mode_detail">No se envía nada y desapareces para tus amigos. Tu historial sigue en el móvil.</string>
+    <string name="privacy_pending">Guardado en el móvil. Se aplicará en el servidor en cuanto haya conexión, antes de enviar nada más.</string>
+    <string name="online_name">Tu nombre</string>
+    <string name="name_saved">Nombre guardado</string>
+    <string name="recovery_key">Clave de recuperación</string>
+    <string name="recovery_key_detail">Es la única forma de recuperar tu cuenta en otro móvil. Guárdala en un sitio seguro: quien la tenga puede hacerse pasar por ti.</string>
+    <string name="recovery_key_show">Mostrar mi clave</string>
+    <string name="recovery_key_hide">Ocultar</string>
+    <string name="copy">Copiar</string>
+    <string name="leave_online">Borrar mi cuenta online</string>
+    <string name="leave_title">¿Borrar tu cuenta online?</string>
+    <string name="leave_text">Se borran del servidor tu perfil, tus sesiones compartidas, tus fotos y tus amistades. No se puede deshacer. Tu historial en este móvil no cambia.</string>
+    <string name="leave_done">Cuenta borrada. El modo online está apagado.</string>
+
+    <!-- Online errors -->
+    <string name="error_offline">Sin conexión. Vuelve a intentarlo cuando tengas internet.</string>
+    <string name="error_unavailable">El servidor no responde ahora mismo. Vuelve a intentarlo más tarde.</string>
+    <string name="error_too_many_requests">Demasiados intentos seguidos. Espera un minuto.</string>
+    <string name="error_own_code">Ese es tu propio código.</string>
+    <string name="error_unknown_code">No hay nadie con ese código. Revísalo.</string>
+    <string name="error_too_many_friends">Se ha llegado al máximo de 50 amigos.</string>
+    <string name="error_invisible">Estás en modo invisible. Desactívalo en Ajustes para usar esto.</string>
+    <string name="error_not_found">Ya no está disponible.</string>
+    <string name="error_room_full">La sala está llena: caben 8 personas.</string>
+    <string name="error_identity_lost">El servidor no reconoce este móvil. Borra la cuenta en Ajustes y recupérala con tu clave.</string>
+    <string name="error_rejected">El servidor no ha aceptado la petición. Comprueba si hay una versión nueva de la app.</string>
+
     <!-- Profile -->
     <string name="profile">Perfil</string>
     <string name="profile_detail">Peso, objetivo y días de entrenamiento</string>
     <string name="profile_welcome">Tus datos</string>
     <string name="profile_intro">Sirven para calcular tus rangos, tu plan semanal y tus calorías.</string>
-    <string name="profile_privacy">Solo se guardan en este móvil.</string>
+    <string name="profile_privacy">Se guardan en este móvil. No salen de él si no activas el modo online.</string>
     <string name="sex">Sexo biológico</string>
     <string name="sex_male">Hombre</string>
     <string name="sex_female">Mujer</string>
