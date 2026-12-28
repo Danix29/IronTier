@@ -48,7 +48,7 @@ id    = base64url(SHA-256(clave pública))[0..22]
 - El identificador sale de la clave, así que nadie puede registrar el de otra persona. Registrar otra vez la misma clave devuelve la misma cuenta: así funciona la recuperación.
 - El servidor solo guarda la clave pública. Una copia robada de D1 no permite suplantar a nadie.
 - Se rechazan firmas con más de 2 minutos de desfase (`clock_skew`). La respuesta lleva la hora del servidor y la app se corrige sola.
-- Cada firma de escritura vale **una vez**: `used_signatures` la recuerda mientras seguiría siendo válida y una copia recibe `replayed`.
+- Cada firma de escritura vale **una vez**: `used_signatures` la recuerda mientras seguiría siendo válida y una copia recibe `replayed`. Solo se acepta su escritura canónica: en base64url, 16 textos distintos darían la misma firma.
 
 ## API
 
@@ -90,9 +90,9 @@ La sala usa la **WebSocket Hibernation API**: entre mensajes se descarga de memo
 La app ya no envía lo que está oculto, y el Worker lo comprueba otra vez antes de guardar:
 
 - **Peso corporal y ubicación:** se descartan si están ocultos. Al volver a ocultar la ubicación se borran también las guardadas.
-- **Fotos:** solo WebP de 80 KB como máximo, con una única imagen, comprobando sus cabeceras, y sin metadatos. Se rechazan si no has activado compartirlas, y se borran al desactivarlo.
-- **Modo invisible:** no acepta sesiones nuevas y tus amigos dejan de ver las anteriores.
-- **Afluencia:** la firma demuestra que avisa una cuenta real, pero no se guarda cuál. Una hora solo se publica desde 3 avisos.
+- **Fotos:** solo WebP de 80 KB como máximo, con una única imagen, comprobando sus cabeceras, y sin metadatos. Se rechazan si no has activado compartirlas. Al desactivarlo dejan de verse en el acto, aunque KV tarde en borrarlas.
+- **Modo invisible:** no acepta sesiones nuevas, ni crear salas o entrar en ellas, y tus amigos dejan de ver las anteriores.
+- **Afluencia:** la firma demuestra que avisa una cuenta real, pero no se guarda cuál. Cuenta un aviso al día por persona, solo para la hora actual del club (una más o una menos), y se suma por la noche: quien consultara sin parar no vería entrar a nadie. Una hora solo se publica desde 3 avisos. Para no contar dos veces a nadie se guarda un resumen con una sal que cambia cada noche.
 - **Quién lee:** cada consulta comprueba la amistad en SQL. A un extraño se le responde `404`, sin revelar si algo existe.
 
 Las marcas las calcula el móvil. El servidor valida rangos, pero no puede demostrar que alguien levantó de verdad ese peso.
@@ -102,8 +102,10 @@ Las marcas las calcula el móvil. El servidor valida rangos, pero no puede demos
 Sin tarjeta ni plan de pago, pasarse de una cuota hace fallar peticiones hasta medianoche UTC; nunca genera un cobro.
 
 - Por minuto: 120 peticiones por IP, 60 por usuario y 10 en registro, códigos de amigo, salas y fotos. Cloudflare aplica estos límites de forma aproximada y en cada centro de datos por separado.
-- Las acciones que crear cuentas podría multiplicar se limitan además por IP: 10 por minuto para códigos de amigo y crear salas, y 60 para entrar en una, porque un gimnasio comparte WiFi.
-- Por usuario: 50 amistades y, aparte, 50 solicitudes recibidas, las últimas 60 sesiones y 10 fotos activas.
+- Las acciones que crear cuentas podría multiplicar se limitan además por IP: 10 por minuto para códigos de amigo, crear salas, fotos y avisos de afluencia, y 60 para entrar en una, porque un gimnasio comparte WiFi.
+- Por usuario: 50 amistades y, aparte, 50 solicitudes recibidas, las últimas 60 sesiones y 10 fotos activas, una por sesión.
+- Cada noche, a las 4:00 UTC, un **cron** borra las firmas caducadas y suma los avisos de afluencia del día.
+- `GET /android` pregunta a GitHub como mucho cada 5 minutos por instancia. Si GitHub no contesta, vale la última respuesta.
 - Un test ejecuta `EXPLAIN QUERY PLAN` sobre todas las consultas y falla si alguna recorre una tabla entera.
 
 ## Despliegue

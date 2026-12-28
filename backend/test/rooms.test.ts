@@ -1,6 +1,6 @@
 import { env, evictDurableObject, runDurableObjectAlarm, runInDurableObject, SELF } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
-import { Client } from "./client";
+import { Client, errorOf, settings } from "./client";
 
 type Message = Record<string, unknown> & { t: string };
 
@@ -51,6 +51,18 @@ const stubOf = (code: string) => env.ROOMS.get(env.ROOMS.idFromName(code));
 const SET = { t: "set", ex: "bench_press", w: 82.5, r: 8, rir: 2, pr: false };
 
 describe("room", () => {
+  it("is not for who is invisible", async () => {
+    const [ana, luis] = await pair();
+    const code = await open(luis);
+    await ana.send("PUT", "/v1/me", settings({ invisible: true }));
+
+    const created = await ana.send("POST", "/v1/rooms");
+    const joined = await ana.send("GET", `/v1/rooms/${code}/socket`, undefined, { headers: { upgrade: "websocket" } });
+
+    expect([created.status, await errorOf(created)]).toEqual([403, "invisible"]);
+    expect([joined.status, await errorOf(joined)]).toEqual([403, "invisible"]);
+  });
+
   it("has a code of six unambiguous characters", async () => {
     expect(await open(await Client.registered())).toMatch(/^[2-9A-HJ-NP-Z]{6}$/);
   });

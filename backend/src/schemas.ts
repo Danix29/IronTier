@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { fromBase64url } from "./codes";
 
 const MUSCLES = [
   "CHEST", "LATS", "TRAPS", "DELTS_ANTERIOR", "DELTS_LATERAL", "DELTS_POSTERIOR", "BICEPS", "TRICEPS",
@@ -25,7 +26,7 @@ export const userId = z.string().regex(/^[A-Za-z0-9_-]{22}$/);
 export const sessionId = z.coerce.number().int().positive();
 
 export const registration = z.strictObject({
-  publicKey: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+  publicKey: z.string().regex(/^[A-Za-z0-9_-]{43}$/).refine((key) => fromBase64url(key) !== null),
   name: visibleText(24),
 });
 

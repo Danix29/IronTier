@@ -1,5 +1,5 @@
 import { env } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { befriend, Client, errorOf, session, settings, webp } from "./client";
 
 interface Feed {
@@ -279,6 +279,70 @@ describe("photos", () => {
 
     expect((await luis.send("GET", photoPath(ana))).status).toBe(404);
     expect((await env.EPHEMERAL_PHOTOS.list({ prefix: ana.id })).keys).toEqual([]);
+  });
+
+  it("are out of reach as soon as sharing is off, whatever is left behind", async () => {
+    const [ana, luis] = await friends({ sharePhotos: true });
+    await ana.send("POST", "/v1/sessions", session());
+    await ana.send("PUT", uploadPath, webp());
+
+    // As if an upload under way had finished after the change.
+    await env.DB.prepare("UPDATE users SET share_photos = 0 WHERE id = ?").bind(ana.id).run();
+
+    expect((await luis.send("GET", photoPath(ana))).status).toBe(404);
+    expect((await luis.get<Feed>("/v1/feed")).sessions[0]!.hasPhoto).toBe(false);
+    // Turning it off once more erases them, even if the server thought that it already was.
+    await ana.send("PUT", "/v1/me", settings());
+    await ana.send("PUT", "/v1/me", settings({ sharePhotos: true }));
+    expect((await luis.send("GET", photoPath(ana))).status).toBe(404);
+    expect((await env.EPHEMERAL_PHOTOS.list({ prefix: ana.id })).keys).toEqual([]);
+  });
+
+  it("never go over ten at once, also when they arrive together", async () => {
+    const [ana] = await friends({ sharePhotos: true });
+    const ids = Array.from({ length: 12 }, (_, index) => index + 1);
+    for (const id of ids) await ana.send("POST", "/v1/sessions", session({ id }));
+    await env.DB.prepare("UPDATE sessions SET photo_expires_at = ? WHERE user_id = ? AND id <= 8").bind(Date.now() + 60_000, ana.id).run();
+
+    const answers = await Promise.all([9, 10, 11, 12].map((id) => ana.send("PUT", `/v1/sessions/${id}/photo`, webp())));
+
+    expect(answers.map((answer) => answer.status).sort()).toEqual([204, 204, 409, 409]);
+    expect((await env.EPHEMERAL_PHOTOS.list({ prefix: ana.id })).keys).toHaveLength(2);
+  });
+
+  it("are written once, however many times the answer is lost", async () => {
+    const [ana] = await friends({ sharePhotos: true });
+    await ana.send("POST", "/v1/sessions", session());
+    const put = vi.spyOn(Object.getPrototypeOf(env.EPHEMERAL_PHOTOS), "put");
+
+    expect((await ana.send("PUT", uploadPath, webp())).status).toBe(204);
+    expect((await ana.send("PUT", uploadPath, webp())).status).toBe(204);
+
+    expect(put).toHaveBeenCalledTimes(1);
+    vi.restoreAllMocks();
+  });
+
+  it("can be sent again when they could not be stored", async () => {
+    const [ana, luis] = await friends({ sharePhotos: true });
+    await ana.send("POST", "/v1/sessions", session());
+    vi.spyOn(Object.getPrototypeOf(env.EPHEMERAL_PHOTOS), "put").mockRejectedValueOnce(new Error("no quota"));
+
+    expect((await ana.send("PUT", uploadPath, webp())).status).toBe(500);
+    vi.restoreAllMocks();
+    expect((await luis.get<Feed>("/v1/feed")).sessions[0]!.hasPhoto).toBe(false);
+    expect((await ana.send("PUT", uploadPath, webp())).status).toBe(204);
+    expect((await luis.send("GET", photoPath(ana))).status).toBe(200);
+  });
+
+  it("do not multiply by changing account", async () => {
+    const accounts = await Promise.all([friends({ sharePhotos: true }), friends({ sharePhotos: true })]);
+    const statuses: number[] = [];
+    for (let i = 0; i < 14; i++) {
+      const account = accounts[i % 2]![0];
+      account.ip = accounts[0]![0].ip;
+      statuses.push((await account.send("PUT", uploadPath, webp())).status);
+    }
+    expect([statuses[0], statuses.at(-1)]).toEqual([404, 429]);
   });
 
   it("survive a second upload of the session text", async () => {

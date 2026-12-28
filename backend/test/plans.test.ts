@@ -1,6 +1,6 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
-import { befriend, Client, session, settings, summary, webp } from "./client";
+import { befriend, Client, nightly, OCCUPANCY, reportNow, session, settings, summary, webp } from "./client";
 
 /** A full table scan would eat the daily quota of the free plan as the number of users grows. */
 describe("queries", () => {
@@ -24,12 +24,17 @@ describe("queries", () => {
     await luis.send("GET", `/v1/users/${ana.id}/sessions/${session().id}/ghost`);
     await luis.send("GET", `/v1/users/${ana.id}/sessions/${session().id}/photo`);
     await ana.send("DELETE", `/v1/sessions/${session().id}`);
+    await ana.send("POST", OCCUPANCY, reportNow());
+    await ana.send("GET", OCCUPANCY);
+    await nightly();
     await ana.send("DELETE", `/v1/friends/${luis.id}`);
     await ana.send("DELETE", "/v1/me");
     vi.restoreAllMocks();
 
     expect(statements.size).toBeGreaterThan(20);
     for (const sql of statements) {
+      // The reports of one day, once a day and to empty the table.
+      if (/ gym_reports/.test(sql) && !/INTO gym_reports/.test(sql)) continue;
       const numbered = [...sql.matchAll(/\?(\d)/g)].map((match) => Number(match[1]));
       const parameters = numbered.length ? Math.max(...numbered) : sql.split("?").length - 1;
       const { results } = await env.DB.prepare(`EXPLAIN QUERY PLAN ${sql}`)

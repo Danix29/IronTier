@@ -17,8 +17,10 @@ export interface User {
 
 export type AppEnv = { Bindings: Env; Variables: { user: User; body: Uint8Array<ArrayBuffer> } };
 
-/** Also how long a signature must be remembered. A phone further off corrects itself with the time of the refusal. */
+/** A phone further off corrects itself with the time of the refusal. */
 const MAX_CLOCK_SKEW_MS = 2 * 60_000;
+/** Longer than a signature is accepted: the clocks of two servers may not agree. */
+const SIGNATURE_MEMORY_MS = MAX_CLOCK_SKEW_MS + 30_000;
 const HEADER = /^IronTier ([A-Za-z0-9_-]{22})\.(\d{13})\.([A-Za-z0-9_-]{86})$/;
 const encoder = new TextEncoder();
 
@@ -70,14 +72,14 @@ export const limitByIp = (c: Context<AppEnv>, limiter: RateLimit, action: string
   limit(limiter, `${action}-ip:${c.req.header("cf-connecting-ip") ?? "unknown"}`);
 
 /** Whoever copies a request that changes something cannot send it again. */
-async function useOnce(db: D1Database, { userId, time, encoded }: Credentials): Promise<void> {
-  const [, inserted] = await db.batch([
-    db.prepare("DELETE FROM used_signatures WHERE user_id = ? AND time < ?").bind(userId, Date.now() - MAX_CLOCK_SKEW_MS),
-    db.prepare("INSERT OR IGNORE INTO used_signatures VALUES (?, ?, ?)").bind(userId, Number(time), encoded),
-  ]);
+async function useOnce(db: D1Database, { time, encoded }: Credentials): Promise<void> {
+  const { meta } = await db.prepare("INSERT OR IGNORE INTO used_signatures VALUES (?, ?)").bind(Number(time), encoded).run();
   // The app signs it again: its own network layer may have repeated a request whose answer was lost.
-  if (!inserted!.meta.changes) throw new ApiError(401, "replayed");
+  if (!meta.changes) throw new ApiError(401, "replayed");
 }
+
+export const forgetOldSignatures = (db: D1Database): D1PreparedStatement =>
+  db.prepare("DELETE FROM used_signatures WHERE time < ?").bind(Date.now() - SIGNATURE_MEMORY_MS);
 
 /** Reads the body once, bounded, because the signature needs its exact bytes. */
 export const readBody = (maxBytes: number) =>

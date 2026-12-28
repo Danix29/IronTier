@@ -2,10 +2,10 @@ import { Hono } from "hono";
 import { etag } from "hono/etag";
 import { routePath } from "hono/route";
 import { accounts } from "./accounts";
-import { type AppEnv, limit, readBody } from "./auth";
+import { type AppEnv, forgetOldSignatures, limit, readBody } from "./auth";
 import { download } from "./download";
 import { ApiError } from "./errors";
-import { gyms } from "./gyms";
+import { addUpReports, gyms } from "./gyms";
 import { MAX_PHOTO_BYTES } from "./photos";
 import { rooms } from "./rooms";
 import { sessions } from "./sessions";
@@ -38,6 +38,14 @@ const v1 = new Hono<AppEnv>()
   .route("/", gyms);
 
 const app = new Hono<AppEnv>()
+  .use(async (c, next) => {
+    await next();
+    // The answer that opens a socket cannot be changed.
+    if (c.res.status === 101) return;
+    c.header("x-content-type-options", "nosniff");
+    c.header("referrer-policy", "no-referrer");
+    if (!c.res.headers.has("cache-control")) c.header("cache-control", "no-store");
+  })
   .get("/health", (c) => c.json({ status: "ok" }))
   .route("/", download)
   .route("/v1", v1)
@@ -48,4 +56,10 @@ const app = new Hono<AppEnv>()
     return c.json({ error: "internal" }, 500);
   });
 
-export default app;
+export default {
+  fetch: app.fetch,
+  /** Every night, with the gyms closed. */
+  async scheduled(_event, env): Promise<void> {
+    await env.DB.batch([forgetOldSignatures(env.DB), ...addUpReports(env.DB)]);
+  },
+} satisfies ExportedHandler<Env>;

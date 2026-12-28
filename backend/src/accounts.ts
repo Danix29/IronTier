@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { type AppEnv, authenticate, limit, limitByIp, parse, parseJson, type User, verifiedRegistration } from "./auth";
 import { randomCode } from "./codes";
 import { ApiError, notFound } from "./errors";
-import { deletePhotos } from "./photos";
+import { deletePhotos, hidePhotos } from "./photos";
 import { friendRequest, settings, summary, userId } from "./schemas";
 
 const MAX_FRIENDS = 50;
@@ -95,7 +95,7 @@ export const accounts = new Hono<AppEnv>()
     const user = c.get("user");
     const { name, privacy } = parseJson(settings, c.get("body"));
     const db = c.env.DB;
-    await db.batch([
+    const results = await db.batch([
       db
         .prepare("UPDATE users SET name = ?, hide_body_weight = ?, hide_location = ?, share_photos = ?, invisible = ? WHERE id = ?")
         .bind(name, +privacy.hideBodyWeight, +privacy.hideLocation, +privacy.sharePhotos, +privacy.invisible, user.id),
@@ -106,8 +106,9 @@ export const accounts = new Hono<AppEnv>()
       ...(privacy.hideLocation
         ? [db.prepare("UPDATE sessions SET latitude = NULL, longitude = NULL WHERE user_id = ? AND latitude IS NOT NULL").bind(user.id)]
         : []),
+      ...(privacy.sharePhotos ? [] : [hidePhotos(db, user.id)]),
     ]);
-    if (user.share_photos && !privacy.sharePhotos) await deletePhotos(c.env, user.id);
+    if (!privacy.sharePhotos) await deletePhotos(c.env, user.id, results.at(-1)!);
     return c.body(null, 204);
   })
 
@@ -142,8 +143,8 @@ export const accounts = new Hono<AppEnv>()
 
   .delete("/me", async (c) => {
     const { id } = c.get("user");
-    await deletePhotos(c.env, id);
-    await c.env.DB.prepare("DELETE FROM users WHERE id = ?").bind(id).run();
+    const [hidden] = await c.env.DB.batch([hidePhotos(c.env.DB, id), c.env.DB.prepare("DELETE FROM users WHERE id = ?").bind(id)]);
+    await deletePhotos(c.env, id, hidden!);
     return c.body(null, 204);
   })
 
