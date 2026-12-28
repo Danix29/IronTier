@@ -8,6 +8,7 @@ import io.github.danix29.irontier.domain.social.SocialAccountRepository
 import io.github.danix29.irontier.domain.social.SocialError
 import io.github.danix29.irontier.domain.social.SocialException
 import io.github.danix29.irontier.domain.social.SocialPrivacy
+import io.github.danix29.irontier.domain.social.visibleName
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 
@@ -28,19 +29,27 @@ internal class CloudAccountRepository @Inject constructor(
 
     override suspend fun recoveryKey(): RecoveryKey = vault.key()
 
-    /** The server gives back the existing account when it already knows the key. */
+    /**
+     * The server gives back the existing account when it already knows the key, and creates it with everything private
+     * otherwise. Either way it is the one who knows the privacy: sending the one of this phone would replace it.
+     */
     private suspend fun register(key: RecoveryKey, name: String) {
+        val visible = nameOrThrow(name)
         val identity = Identity(key.seed)
         val response = api.send(
             identity,
             "POST",
             "/v1/users",
             RegistrationDto.serializer(),
-            RegistrationDto(identity.publicKey, name.visible(MAX_NAME)),
+            RegistrationDto(identity.publicKey, visible),
         )
-        vault.keep(key, decodeOrThrow(AccountDto.serializer(), response.body).toDomain())
-        sender.exclusively { sendSettings() }
+        val account = decodeOrThrow(AccountDto.serializer(), response.body)
+        vault.keep(key, account.toDomain(), account.privacy.toDomain())
     }
+
+    /** One the server refuses would stay pending and stop every later sync. */
+    private fun nameOrThrow(name: String): String =
+        visibleName(name).ifEmpty { throw SocialException(SocialError.REJECTED) }
 
     override suspend fun save(privacy: SocialPrivacy) {
         preferences.save(privacy)
@@ -49,7 +58,7 @@ internal class CloudAccountRepository @Inject constructor(
     }
 
     override suspend fun rename(name: String) {
-        preferences.rename(name.visible(MAX_NAME))
+        preferences.rename(nameOrThrow(name))
         sender.exclusively { sendSettings() }
     }
 
@@ -66,9 +75,5 @@ internal class CloudAccountRepository @Inject constructor(
             dao.clearCache()
             vault.forget()
         }
-    }
-
-    private companion object {
-        const val MAX_NAME = 24
     }
 }

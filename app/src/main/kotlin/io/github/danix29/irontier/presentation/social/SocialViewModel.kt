@@ -44,14 +44,23 @@ abstract class SocialViewModel : ViewModel() {
     /** Ignores taps that arrive while the previous action is still running. */
     protected fun attempt(@StringRes success: Int? = null, action: suspend () -> Unit) {
         if (!mutableIsBusy.compareAndSet(expect = false, update = true)) return
-        viewModelScope.launch {
+        launchExplained {
             try {
                 action()
                 success?.let(::say)
-            } catch (error: SocialException) {
-                say(error.error.label)
             } finally {
                 mutableIsBusy.value = false
+            }
+        }
+    }
+
+    /** For what must not be ignored even if something else is running. */
+    protected fun launchExplained(action: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                action()
+            } catch (error: SocialException) {
+                say(error.error.label)
             }
         }
     }

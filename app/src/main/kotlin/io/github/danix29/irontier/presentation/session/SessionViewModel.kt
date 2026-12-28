@@ -33,6 +33,7 @@ import java.time.Duration
 import java.time.Instant
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -234,6 +235,7 @@ class SessionViewModel @Inject constructor(
     /** An empty session is not worth keeping. */
     fun finish() = exclusively { active ->
         restTimer.stop()
+        endSocial()
         val id = active.workout.session.id
         if (active.totalSets == 0) {
             workouts.discardSession(id)
@@ -241,13 +243,12 @@ class SessionViewModel @Inject constructor(
             workouts.finishSession(id, clock.instant())
             circle.share(id)
         }
-        endSocial()
     }
 
     fun discard() = exclusively { active ->
         restTimer.stop()
-        workouts.discardSession(active.workout.session.id)
         endSocial()
+        workouts.discardSession(active.workout.session.id)
     }
 
     private suspend fun endSocial() {
@@ -255,13 +256,16 @@ class SessionViewModel @Inject constructor(
         ghosts.dismiss()
     }
 
-    /** Ignores taps that arrive while the previous one is still being saved. */
+    /**
+     * Ignores taps that arrive while the previous one is still being saved. Once started it is completed: ending the
+     * session closes the screen, and its scope with it, while there is still something to do.
+     */
     private fun exclusively(action: suspend (SessionState.Active) -> Unit) {
         val active = state.value as? SessionState.Active ?: return
         if (!saving.tryLock()) return
         viewModelScope.launch {
             try {
-                action(active)
+                withContext(NonCancellable) { action(active) }
             } finally {
                 saving.unlock()
             }

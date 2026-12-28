@@ -51,7 +51,9 @@ import io.github.danix29.irontier.domain.social.FeedEntry
 import io.github.danix29.irontier.domain.social.Friend
 import io.github.danix29.irontier.domain.social.FriendInvitation
 import io.github.danix29.irontier.domain.social.GhostRival
+import io.github.danix29.irontier.domain.social.SocialAccount
 import io.github.danix29.irontier.domain.social.Streak
+import io.github.danix29.irontier.domain.social.visibleName
 import io.github.danix29.irontier.domain.tier.TierRank
 import io.github.danix29.irontier.presentation.components.ButtonShape
 import io.github.danix29.irontier.presentation.components.Hint
@@ -131,14 +133,14 @@ fun JoinScreen(isBusy: Boolean, onJoin: (String) -> Unit, onRestore: (key: Strin
         actions = {
             NameField(name, stringResource(R.string.circle_name), { name = it })
             QuietButton(stringResource(R.string.circle_restore), { isRestoring = true }, Modifier.fillMaxWidth(), enabled = !isBusy)
-            MainButton(stringResource(R.string.circle_join), { onJoin(name.trim()) }, enabled = !isBusy && name.isNotBlank())
+            MainButton(stringResource(R.string.circle_join), { onJoin(name.trim()) }, enabled = !isBusy && visibleName(name).isNotEmpty())
         },
     ) {
         item { Text(stringResource(R.string.circle_join_text), style = MaterialTheme.typography.bodyLarge) }
         item { Hint(stringResource(R.string.circle_join_shared)) }
         item { Hint(stringResource(R.string.circle_join_offline)) }
     }
-    if (isRestoring) RestoreDialog({ onRestore(it, name.trim().ifEmpty { DEFAULT_NAME }) }, { isRestoring = false })
+    if (isRestoring) RestoreDialog(isBusy, { onRestore(it, visibleName(name).ifEmpty { DEFAULT_NAME }) }, { isRestoring = false })
 }
 
 /** Names go to the server, which accepts 24 characters. */
@@ -146,7 +148,7 @@ fun JoinScreen(isBusy: Boolean, onJoin: (String) -> Unit, onRestore: (key: Strin
 fun NameField(name: String, label: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
     OutlinedTextField(
         name,
-        { onChange(it.take(MAX_NAME)) },
+        { onChange(it.take(SocialAccount.MAX_NAME)) },
         modifier.fillMaxWidth(),
         label = { Text(label) },
         singleLine = true,
@@ -156,7 +158,7 @@ fun NameField(name: String, label: String, onChange: (String) -> Unit, modifier:
 }
 
 @Composable
-private fun RestoreDialog(onRestore: (String) -> Boolean, onDismiss: () -> Unit) {
+private fun RestoreDialog(isBusy: Boolean, onRestore: (String) -> Boolean, onDismiss: () -> Unit) {
     // Not saveable: the key must not end up in the saved state of the system.
     var key by remember { mutableStateOf("") }
     var isWrong by remember { mutableStateOf(false) }
@@ -181,7 +183,7 @@ private fun RestoreDialog(onRestore: (String) -> Boolean, onDismiss: () -> Unit)
             }
         },
         confirmButton = {
-            TextButton({ if (onRestore(key)) onDismiss() else isWrong = true }, enabled = key.isNotBlank()) {
+            TextButton({ if (onRestore(key)) onDismiss() else isWrong = true }, enabled = !isBusy && key.isNotBlank()) {
                 Text(stringResource(R.string.restore))
             }
         },
@@ -465,7 +467,6 @@ fun StreakText(streak: Streak, modifier: Modifier = Modifier) {
     )
 }
 
-const val MAX_NAME = 24
 
 /** Only used when the server does not remember the restored account. */
 private const val DEFAULT_NAME = "Atleta"

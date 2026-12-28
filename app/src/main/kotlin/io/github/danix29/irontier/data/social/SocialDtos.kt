@@ -23,6 +23,7 @@ import io.github.danix29.irontier.domain.social.Streak
 import io.github.danix29.irontier.domain.social.StrengthRecord
 import io.github.danix29.irontier.domain.social.WeakPoint
 import io.github.danix29.irontier.domain.social.WeeklyChallenge
+import io.github.danix29.irontier.domain.social.visible
 import java.time.Instant
 import java.time.LocalDate
 import kotlinx.serialization.EncodeDefault
@@ -49,7 +50,7 @@ internal data class ErrorDto(val error: String, val now: Long? = null)
 internal data class RegistrationDto(val publicKey: String, val name: String)
 
 @Serializable
-internal data class AccountDto(val id: String, val friendCode: String, val name: String) {
+internal data class AccountDto(val id: String, val friendCode: String, val name: String, val privacy: PrivacyDto) {
     fun toDomain() = SocialAccount(id, name, FriendCode(friendCode))
 }
 
@@ -59,12 +60,15 @@ internal data class PrivacyDto(
     val hideLocation: Boolean,
     val sharePhotos: Boolean,
     val invisible: Boolean,
-)
+) {
+    constructor(privacy: SocialPrivacy) : this(privacy.hideBodyWeight, privacy.hideLocation, privacy.sharePhotos, privacy.invisible)
+
+    fun toDomain() = SocialPrivacy(hideBodyWeight, hideLocation, sharePhotos, invisible)
+}
 
 @Serializable
 internal data class SettingsDto(val name: String, val privacy: PrivacyDto) {
-    constructor(name: String, privacy: SocialPrivacy) :
-        this(name, PrivacyDto(privacy.hideBodyWeight, privacy.hideLocation, privacy.sharePhotos, privacy.invisible))
+    constructor(name: String, privacy: SocialPrivacy) : this(name, PrivacyDto(privacy))
 }
 
 @Serializable
@@ -159,7 +163,7 @@ internal data class GhostExerciseDto(val exerciseId: String, val name: String, v
 private fun GhostWorkout.toExerciseDtos(): List<GhostExerciseDto> = exercises.take(MAX_EXERCISES).map { exercise ->
     GhostExerciseDto(
         exercise.exerciseId,
-        exercise.name.visible().ifEmpty { exercise.exerciseId.take(MAX_TITLE) },
+        exercise.name.visible(MAX_TITLE).ifEmpty { exercise.exerciseId.take(MAX_TITLE) },
         exercise.sets.take(MAX_SETS).map {
             GhostSetDto(it.weightKg, it.reps.coerceAtMost(MAX_REPS), it.seconds.coerceAtMost(MAX_SECONDS), it.rir, it.oneRepMaxKg)
         },
@@ -199,7 +203,7 @@ internal data class SessionDto(
 ) {
     constructor(session: SharedSession) : this(
         id = session.id,
-        title = session.workout.title.visible(),
+        title = session.workout.title.visible(MAX_TITLE),
         completedAt = session.workout.completedAt.toEpochMilli(),
         durationSeconds = session.durationSeconds.coerceIn(0, MAX_SESSION_SECONDS),
         sets = session.sets,
@@ -301,9 +305,3 @@ internal sealed interface RoomMessage {
         is Left -> LiveEvent.Left(u)
     }
 }
-
-/** Without control or invisible characters, which the server refuses. Users may paste them into a title. */
-internal fun String.visible(max: Int = MAX_TITLE): String =
-    filterNot { it.isISOControl() || it.category in INVISIBLE }.trim().take(max).trim()
-
-private val INVISIBLE = setOf(CharCategory.FORMAT, CharCategory.LINE_SEPARATOR, CharCategory.PARAGRAPH_SEPARATOR)

@@ -463,6 +463,7 @@
     <string name="error_own_code">Ese es tu propio código.</string>
     <string name="error_unknown_code">No hay nadie con ese código. Revísalo.</string>
     <string name="error_too_many_friends">Se ha llegado al máximo de 50 amigos.</string>
+    <string name="error_requests_full">Esa persona tiene demasiadas solicitudes pendientes. Pídele que las revise.</string>
     <string name="error_invisible">Estás en modo invisible. Desactívalo en Ajustes para usar esto.</string>
     <string name="error_not_found">Ya no está disponible.</string>
     <string name="error_room_full">La sala está llena: caben 8 personas.</string>

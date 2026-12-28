@@ -37,6 +37,7 @@ import io.github.danix29.irontier.domain.social.SocialAccountRepository
 import io.github.danix29.irontier.domain.social.SocialError
 import io.github.danix29.irontier.domain.social.SocialException
 import io.github.danix29.irontier.domain.social.SocialPrivacy
+import io.github.danix29.irontier.domain.social.visibleName
 import io.github.danix29.irontier.presentation.components.ConfirmDialog
 import io.github.danix29.irontier.presentation.components.Hint
 import io.github.danix29.irontier.presentation.components.IronScreen
@@ -67,7 +68,8 @@ class OnlineViewModel @Inject constructor(private val repository: SocialAccountR
     /** Null while hidden. */
     val recoveryKey: StateFlow<String?> = mutableKey.asStateFlow()
 
-    fun save(privacy: SocialPrivacy) = attempt {
+    /** The switches do not wait for each other: the phone obeys at once and the server gets the last ones. */
+    fun save(privacy: SocialPrivacy) = launchExplained {
         try {
             repository.save(privacy)
         } catch (error: SocialException) {
@@ -189,10 +191,11 @@ private fun PrivacyToggles(privacy: SocialPrivacy, onSave: (SocialPrivacy) -> Un
 private fun NameEditor(saved: String, isBusy: Boolean, onRename: (String) -> Unit) {
     var name by rememberSaveable(saved) { mutableStateOf(saved) }
     NameField(name, stringResource(R.string.circle_name), { name = it })
-    if (name.trim() != saved && name.isNotBlank()) {
+    val visible = visibleName(name)
+    if (visible != saved && visible.isNotEmpty()) {
         QuietButton(
             stringResource(R.string.save),
-            { onRename(name.trim()) },
+            { onRename(visible) },
             Modifier.fillMaxWidth().padding(top = 8.dp),
             enabled = !isBusy,
         )

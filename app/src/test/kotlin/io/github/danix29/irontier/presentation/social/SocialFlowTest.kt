@@ -171,7 +171,8 @@ class SocialFlowTest {
         scrollTo("Modo online y privacidad")
         tap("Modo online y privacidad")
         tap("Modo invisible")
-        compose.eventually { """"invisible":true""" in backend.bodyOf(FakeBackend.SETTINGS) }
+        compose.eventually { FakeBackend.SETTINGS in backend.calls }
+        assertTrue(""""invisible":true""" in backend.bodyOf(FakeBackend.SETTINGS))
 
         scrollTo("Borrar mi cuenta online")
         tap("Borrar mi cuenta online")

@@ -44,9 +44,10 @@ internal class SocialSender @Inject constructor(
     suspend fun sendSettings() {
         if (!preferences.areSettingsPending()) return
         val account = preferences.account.first() ?: return
-        val settings = SettingsDto(account.name, preferences.privacy.first())
+        val privacy = preferences.privacy.first()
+        val settings = SettingsDto(account.name, privacy)
         api.send(vault.identity(), "PUT", "/v1/me", SettingsDto.serializer(), settings)
-        preferences.settingsSent()
+        preferences.settingsSent(account.name, privacy)
     }
 
     /** Sessions first: they are what friends are waiting for. */

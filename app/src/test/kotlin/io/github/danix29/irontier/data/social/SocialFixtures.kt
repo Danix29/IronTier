@@ -57,6 +57,7 @@ internal class FakeBackend : Dispatcher() {
         const val REGISTER = "POST /v1/users"
         const val SESSION = "POST /v1/sessions"
         const val SETTINGS = "PUT /v1/me"
+        const val PRIVATE = """{"hideBodyWeight":true,"hideLocation":true,"sharePhotos":false,"invisible":false}"""
         const val SUMMARY = "PUT /v1/me/summary"
 
         fun json(body: String, code: Int = 200, etag: String? = null): MockResponse =
@@ -67,7 +68,7 @@ internal class FakeBackend : Dispatcher() {
         private val DEFAULTS: Map<String, (RecordedRequest) -> MockResponse> = mapOf(
             REGISTER to { request ->
                 val id = request.headers["Authorization"]!!.removePrefix("IronTier ").substringBefore('.')
-                json("""{"id":"$id","friendCode":"IRON-7K9P","name":"Dani"}""", 201)
+                json("""{"id":"$id","friendCode":"IRON-7K9P","name":"Dani","privacy":$PRIVATE}""", 201)
             },
             FRIENDS to { json("""{"friends":[],"incoming":[],"outgoing":[]}""", etag = "W/\"a\"") },
             FEED to { json("""{"sessions":[]}""", etag = "W/\"b\"") },

@@ -4,7 +4,11 @@ import io.github.danix29.irontier.domain.checkin.GeoPoint
 import java.time.Instant
 import java.time.LocalDate
 
-data class SocialAccount(val id: String, val name: String, val code: FriendCode)
+data class SocialAccount(val id: String, val name: String, val code: FriendCode) {
+    companion object {
+        const val MAX_NAME = 24
+    }
+}
 
 /** @property snapshot null while the friend is invisible or has not synced yet. */
 data class Friend(
