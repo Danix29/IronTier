@@ -9,6 +9,7 @@ import io.github.danix29.irontier.domain.coach.CoachSettings
 import io.github.danix29.irontier.domain.gym.GymCatalog
 import io.github.danix29.irontier.domain.gym.GymProfile
 import io.github.danix29.irontier.domain.gym.OccupancyReport
+import io.github.danix29.irontier.domain.gym.SharedOccupancy
 import io.github.danix29.irontier.domain.model.Exercise
 import io.github.danix29.irontier.domain.model.FinishedSession
 import io.github.danix29.irontier.domain.model.PerformedSet
@@ -75,6 +76,7 @@ class InMemoryStore(
     override val gyms = MutableStateFlow(GymCatalog.gyms)
     override val activeGym = MutableStateFlow(GymCatalog.BASIC_FIT_HILADOS)
     override val occupancyReports = MutableStateFlow(emptyList<OccupancyReport>())
+    override val sharedOccupancy = MutableStateFlow(emptyList<SharedOccupancy>())
 
     override val foods = MutableStateFlow(FoodCatalog.foods)
     val entries = MutableStateFlow(emptyList<FoodEntry>())

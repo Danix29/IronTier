@@ -52,6 +52,18 @@ class TrainingTimeAdvisorTest {
     }
 
     @Test
+    fun `what others see moves the curve and what the user sees still counts`() {
+        val expected = crowd().occupancy(MONDAY, 19)!!
+        val calm = SharedOccupancy(gym.id, MONDAY, 19, percent = 15, reports = 200)
+        val shared = CrowdModel(gym, emptyList(), NOW, listOf(calm)).occupancy(MONDAY, 19)!!
+        assertTrue(shared < expected - 20)
+        assertEquals(expected, CrowdModel(gym, emptyList(), NOW, listOf(calm.copy(gymId = "other"))).occupancy(MONDAY, 19))
+
+        val full = List(6) { OccupancyReport(gym.id, MONDAY, 19, OccupancyLevel.FULL, NOW) }
+        assertTrue(CrowdModel(gym, full, NOW, listOf(calm)).occupancy(MONDAY, 19)!! > shared + 15)
+    }
+
+    @Test
     fun `before opening there is no verdict for now but there are suggestions`() {
         val advice = advise(benchAndCables, MONDAY, 4)
         assertNull(advice.now)

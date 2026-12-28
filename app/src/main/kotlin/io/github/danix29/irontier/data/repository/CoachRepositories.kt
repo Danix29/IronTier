@@ -8,10 +8,12 @@ import io.github.danix29.irontier.data.local.toDomain
 import io.github.danix29.irontier.data.local.toEntity
 import io.github.danix29.irontier.data.local.toItemEntities
 import io.github.danix29.irontier.data.preferences.UserPreferencesStore
+import io.github.danix29.irontier.data.social.CommunityCrowd
 import io.github.danix29.irontier.domain.body.BaselineMark
 import io.github.danix29.irontier.domain.gym.GymCatalog
 import io.github.danix29.irontier.domain.gym.GymProfile
 import io.github.danix29.irontier.domain.gym.OccupancyReport
+import io.github.danix29.irontier.domain.gym.SharedOccupancy
 import io.github.danix29.irontier.domain.nutrition.Food
 import io.github.danix29.irontier.domain.nutrition.FoodEntry
 import io.github.danix29.irontier.domain.nutrition.FoodSearch
@@ -40,6 +42,7 @@ internal class RoomBaselineRepository @Inject constructor(private val dao: Basel
 internal class RoomGymProfileRepository @Inject constructor(
     private val dao: GymDao,
     private val preferences: UserPreferencesStore,
+    private val crowd: CommunityCrowd,
 ) : GymProfileRepository {
     /** Built-in gyms come from the code unless the user has changed them. */
     override val gyms: Flow<List<GymProfile>> = dao.observeAll().distinctUntilChanged().map { rows ->
@@ -61,7 +64,12 @@ internal class RoomGymProfileRepository @Inject constructor(
 
     override suspend fun selectGym(id: String) = preferences.saveActiveGym(id)
 
-    override suspend fun addReport(report: OccupancyReport) = dao.insertReports(listOf(report.toEntity()))
+    override val sharedOccupancy: Flow<List<SharedOccupancy>> = crowd.shared
+
+    override suspend fun addReport(report: OccupancyReport) {
+        dao.insertReports(listOf(report.toEntity()))
+        crowd.contribute(report)
+    }
 }
 
 internal class RoomFoodRepository @Inject constructor(private val dao: FoodDao) : FoodRepository {

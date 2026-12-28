@@ -20,7 +20,9 @@ import io.github.danix29.irontier.data.repository.RoomRoutineRepository
 import io.github.danix29.irontier.data.repository.RoomWorkoutRepository
 import io.github.danix29.irontier.data.social.CloudAccountRepository
 import io.github.danix29.irontier.data.social.CloudCircleRepository
+import io.github.danix29.irontier.data.social.CloudCrowd
 import io.github.danix29.irontier.data.social.CloudGhostRepository
+import io.github.danix29.irontier.data.social.CommunityCrowd
 import io.github.danix29.irontier.data.social.KeystoreSeedCipher
 import io.github.danix29.irontier.data.social.OkHttpLiveRooms
 import io.github.danix29.irontier.data.social.SeedCipher
@@ -66,6 +68,9 @@ internal interface RepositoryModule {
 
     @Binds
     fun gymProfiles(repository: RoomGymProfileRepository): GymProfileRepository
+
+    @Binds
+    fun communityCrowd(crowd: CloudCrowd): CommunityCrowd
 
     @Binds
     fun foods(repository: RoomFoodRepository): FoodRepository

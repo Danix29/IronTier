@@ -39,6 +39,7 @@ internal class CloudCircleRepository @Inject constructor(
     private val api: SocialApi,
     private val dao: SocialDao,
     private val sender: SocialSender,
+    private val crowd: CloudCrowd,
     observeSnapshot: ObserveSnapshot,
     @param:ApplicationScope private val scope: CoroutineScope,
     private val clock: Clock,
@@ -62,6 +63,7 @@ internal class CloudCircleRepository @Inject constructor(
         refresh(FRIENDS, "/v1/friends")
         refresh(FEED, "/v1/feed")
         chooseChallenge()
+        crowd.refresh()
         preferences.synced(clock.instant())
     }
 
@@ -140,7 +142,7 @@ internal class CloudGhostRepository @Inject constructor(
 }
 
 /** A stored copy that can no longer be read is as good as none: the next sync replaces it. */
-private fun <T, R> SocialDao.stored(key: String, strategy: DeserializationStrategy<T>, map: (T) -> R): Flow<R?> =
+internal fun <T, R> SocialDao.stored(key: String, strategy: DeserializationStrategy<T>, map: (T) -> R): Flow<R?> =
     observe(key).distinctUntilChanged().map { entry ->
         try {
             entry?.let { map(SocialJson.decodeFromString(strategy, it.body)) }

@@ -64,7 +64,7 @@ class WorkoutViewModel @Inject constructor(
     /** Whatever changes the advice. Preparing reads everything again, so only the fact that it changed matters. */
     private val changes: Flow<List<Any?>> = combine(
         listOf(
-            profiles.profile, workouts.finishedStarts, gyms.activeGym, gyms.occupancyReports,
+            profiles.profile, workouts.finishedStarts, gyms.activeGym, gyms.occupancyReports, gyms.sharedOccupancy,
             coach.coachSettings, baselines.marks, routines.routines, settings.settings,
         ),
     ) { it.toList() }.distinctUntilChanged()

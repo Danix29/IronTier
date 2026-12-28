@@ -37,7 +37,7 @@ class PreparedWorkout(
         TrainingTimeAdvisor().advise(
             sets = day.items.map { it.exercise to it.sets },
             gym = context.gym,
-            crowd = CrowdModel(context.gym, context.reports, context.now),
+            crowd = CrowdModel(context.gym, context.reports, context.now, context.sharedOccupancy),
             day = context.dayOfWeek,
             hour = context.hour,
             minutes = day.time.totalMinutes,

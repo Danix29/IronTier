@@ -12,7 +12,10 @@ import io.github.danix29.irontier.data.inMemoryDatabase
 import io.github.danix29.irontier.data.local.CatalogSeeder
 import io.github.danix29.irontier.data.local.GymProfileEntity
 import io.github.danix29.irontier.data.preferences.UserPreferencesStore
+import io.github.danix29.irontier.data.social.CommunityCrowd
 import io.github.danix29.irontier.domain.gym.GymCatalog
+import io.github.danix29.irontier.domain.gym.OccupancyReport
+import io.github.danix29.irontier.domain.gym.SharedOccupancy
 import io.github.danix29.irontier.domain.gym.Station
 import io.github.danix29.irontier.domain.nutrition.FoodCatalog
 import io.github.danix29.irontier.domain.nutrition.FoodSearch
@@ -20,6 +23,7 @@ import io.github.danix29.irontier.domain.nutrition.MealItem
 import io.github.danix29.irontier.domain.nutrition.SavedMeal
 import io.github.danix29.irontier.domain.nutrition.WaterEntry
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -38,7 +42,11 @@ class CoachRepositoriesTest {
     private val database = inMemoryDatabase()
     private val preferences by lazy { UserPreferencesStore(dataStoreIn(folder.root)) }
     private val baselines = RoomBaselineRepository(database.baselines())
-    private val gyms by lazy { RoomGymProfileRepository(database.gyms(), preferences) }
+    private val offline = object : CommunityCrowd {
+        override val shared = flowOf(emptyList<SharedOccupancy>())
+        override suspend fun contribute(report: OccupancyReport) = Unit
+    }
+    private val gyms by lazy { RoomGymProfileRepository(database.gyms(), preferences, offline) }
     private val foods = RoomFoodRepository(database.foods())
     private val diary by lazy { RoomDiaryRepository(database.diary(), preferences) }
 
