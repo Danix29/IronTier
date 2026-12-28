@@ -180,7 +180,7 @@ fun CheckInActions(state: CheckInState, onShoot: () -> Unit, onStart: (saveGym: 
                 MainButton(stringResource(R.string.check_in_shoot), {}, enabled = false)
             }
             is CheckInState.Verified -> {
-                var saveGym by rememberSaveable { mutableStateOf(true) }
+                var saveGym by rememberSaveable { mutableStateOf(false) }
                 if (state.distanceMeters == null) {
                     Text(stringResource(R.string.check_in_verified), style = MaterialTheme.typography.titleMedium)
                     ToggleRow(
