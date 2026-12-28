@@ -6,6 +6,7 @@ import io.github.danix29.irontier.R
 import io.github.danix29.irontier.domain.model.MuscleGroup
 import io.github.danix29.irontier.domain.recovery.MuscleRecovery
 import io.github.danix29.irontier.domain.tier.MuscleTier
+import io.github.danix29.irontier.domain.tier.RankUp
 import io.github.danix29.irontier.domain.tier.Tier
 import io.github.danix29.irontier.domain.tier.TierRank
 import io.github.danix29.irontier.presentation.components.formatDecimal
@@ -15,11 +16,18 @@ import io.github.danix29.irontier.presentation.theme.color
 import io.github.danix29.irontier.presentation.theme.fatigueColor
 import kotlin.math.ceil
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 internal fun Ui.bodyScreen(graph: Graph) = scope("body") {
     val map = remember(graph) { graph.observeMap() }.observed(null)
     var isRecovery by keptState("recovery", false)
     var selected by state<MuscleGroup?>(null)
+    var rises by state(emptyList<RankUp>())
+    effect(map) {
+        val isTraining = graph.store.data.value.sessions.any { it.endedAt == null }
+        if (map != null) uiScope.launch { graph.celebrateRanks(map.tiers, isTraining).takeIf { it.isNotEmpty() }?.let { rises = it } }
+        null
+    }
     if (map == null) return@scope loading()
 
     val materials = MuscleGroup.entries.associateWith { muscle ->
@@ -44,6 +52,7 @@ internal fun Ui.bodyScreen(graph: Graph) = scope("body") {
         }
         segmented(listOf(false, true), isRecovery, { t(if (it) R.string.mode_recovery else R.string.mode_tiers) }) { isRecovery = it }
     }
+    if (rises.isNotEmpty()) rankUpMoment(rises) { rises = emptyList() }
 }
 
 private fun progressOf(rank: TierRank): String {

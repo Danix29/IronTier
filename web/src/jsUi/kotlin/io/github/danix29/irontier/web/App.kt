@@ -4,6 +4,8 @@ import io.github.danix29.irontier.R
 import io.github.danix29.irontier.data.backup.BackupCodec
 import io.github.danix29.irontier.data.backup.InvalidBackupException
 import io.github.danix29.irontier.data.backup.UnsupportedBackupVersionException
+import io.github.danix29.irontier.domain.tier.Tier
+import io.github.danix29.irontier.presentation.theme.color
 import java.time.Clock
 import java.time.LocalDate
 import java.time.ZoneId
@@ -13,6 +15,7 @@ import kotlinx.browser.window
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import org.w3c.dom.Element
 
 /** Short messages that leave by themselves. */
 internal object Toast {
@@ -32,6 +35,7 @@ internal object App {
 
     suspend fun start() {
         registerServiceWorker()
+        Rock.start()
         waitForTurn()
         val storage = try {
             Storage.open()
@@ -51,11 +55,12 @@ internal object App {
             return show { broken(WebTexts.BROKEN_TEXT, saved!!, storage) }
         }
         val preferences = Preferences.decode(storage.read(Saver.PREFERENCES))
-        val graph = Graph(WebStore(snapshot, preferences.settings), WebRestTimer(clock, preferences.rest), clock, zone)
+        val graph = Graph(WebStore(snapshot, preferences.settings, preferences.ranks), WebRestTimer(clock, preferences.rest), clock, zone)
         Saver(graph, storage) { Toast.show(WebTexts.NOT_SAVED) }.start(preferences)
         RestAlert.start(graph)
         reloadOnNewDays(graph)
         Navigator.start()
+        uiScope.launch { graph.store.ranks.collect { ranks -> ranks?.global?.takeIf { it != Tier.UNRANKED }?.let { Rock.tint(it.color) } } }
         show { root(graph) }
     }
 
@@ -145,6 +150,19 @@ private fun Ui.installScreen(onSkip: () -> Unit) = scope("install") {
     }
 }
 
+private const val SLIDE_MILLIS = 260
+
+/** Where the new screen comes from: 1 is the right. Going back has the gesture of the phone, which already moves it. */
+private fun sideOf(before: List<Screen>, now: List<Screen>): Int {
+    val from = before.last()
+    val to = now.last()
+    return when {
+        now.size > before.size -> 1
+        now.size == 1 && before.size == 1 && from is Tab && to is Tab -> to.compareTo(from)
+        else -> 0
+    }.coerceIn(-1, 1)
+}
+
 private fun Ui.mainScreens(graph: Graph) = scope("main") {
     val stack = Navigator.stack.observed()
     val session = remember(graph) { graph.store.activeSession }.observed(null)
@@ -153,19 +171,29 @@ private fun Ui.mainScreens(graph: Graph) = scope("main") {
     val workout = model { graph.workout() }
     val nutrition = model { graph.nutrition() }
     val back = Navigator::back
-    when (val screen = stack.last()) {
-        Tab.BODY -> bodyScreen(graph)
-        Tab.TRAIN -> trainScreen(graph, train, workout)
-        Tab.NUTRITION -> nutritionScreen(nutrition)
-        Tab.SETTINGS -> settingsScreen(graph)
-        is Screen.Food -> foodScreen(graph, screen)
-        is Screen.Recipes -> recipesScreen(graph, screen)
-        is Screen.SavedRoutine -> savedRoutineScreen(graph, screen.id)
-        is Screen.RoutineEditor -> routineEditor(graph, screen.id)
-        Screen.Session -> sessionScreen(graph)
-        Screen.Profile -> profileScreen(graph, back, back)
-        Screen.Marks -> marksScreen(graph, back)
-        Screen.Gym -> gymScreen(graph)
+    val frame = elementRef<Element>()
+    val before = useRef(stack)
+    useLayoutEffect({
+        val side = sideOf(before.current.unsafeCast<List<Screen>>(), stack)
+        before.current = stack
+        if (side != 0) frame.current.unsafeCast<Element>().play(SLIDE_MILLIS, mapOf("translate" to "${20 * side}% 0", "opacity" to 0), mapOf("translate" to "0 0", "opacity" to 1))
+        undefined
+    }, arrayOf(stack))
+    el("div", "screen", "ref" to frame) {
+        when (val screen = stack.last()) {
+            Tab.BODY -> bodyScreen(graph)
+            Tab.TRAIN -> trainScreen(graph, train, workout)
+            Tab.NUTRITION -> nutritionScreen(nutrition)
+            Tab.SETTINGS -> settingsScreen(graph)
+            is Screen.Food -> foodScreen(graph, screen)
+            is Screen.Recipes -> recipesScreen(graph, screen)
+            is Screen.SavedRoutine -> savedRoutineScreen(graph, screen.id)
+            is Screen.RoutineEditor -> routineEditor(graph, screen.id)
+            Screen.Session -> sessionScreen(graph)
+            Screen.Profile -> profileScreen(graph, back, back)
+            Screen.Marks -> marksScreen(graph, back)
+            Screen.Gym -> gymScreen(graph)
+        }
     }
     if (stack.size > 1) return@scope
     if (session != null) {

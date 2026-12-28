@@ -10,7 +10,6 @@ import io.github.danix29.irontier.domain.session.RestPeriod
 import io.github.danix29.irontier.domain.session.SessionExercise
 import io.github.danix29.irontier.domain.session.SetDraft
 import io.github.danix29.irontier.presentation.components.amountText
-import io.github.danix29.irontier.presentation.components.formatCountdown
 import io.github.danix29.irontier.presentation.components.formatDecimal
 import io.github.danix29.irontier.presentation.components.setText
 import io.github.danix29.irontier.presentation.session.SessionState
@@ -20,6 +19,8 @@ import java.time.Duration
 import java.time.Instant
 import kotlinx.browser.document
 import kotlinx.browser.window
+import kotlinx.coroutines.launch
+import org.w3c.dom.Element
 
 internal fun Ui.sessionScreen(graph: Graph) = scope("session") {
     val session = model { graph.session() }
@@ -36,6 +37,19 @@ internal fun Ui.sessionScreen(graph: Graph) = scope("session") {
         if (state == SessionState.Ended) Navigator.open(Tab.BODY)
         null
     }
+    var record by state<PerformedSet?>(null)
+    effect(session) {
+        val job = uiScope.launch { session.records.collect { record = it } }
+        ({ job.cancel() })
+    }
+    val isResting = remaining != null
+    val wasResting = useRef(isResting)
+    useLayoutEffect({
+        val justEnded = rest != null && session.now().toEpochMilli() - rest.endsAt.toEpochMilli() < 2000
+        if (wasResting.current && !isResting && justEnded) Chalk.puffFromButton(REST_CHALK, isRing = true)
+        wasResting.current = isResting
+        undefined
+    }, arrayOf(isResting))
     if (state !is SessionState.Active) return@scope loading()
     if (isPicking) {
         return@scope exercisePicker(graph, { isPicking = false }) {
@@ -60,6 +74,7 @@ internal fun Ui.sessionScreen(graph: Graph) = scope("session") {
     ) {
         if (current == null) hint(t(R.string.session_empty)) else exerciseDetail(current, session) { showsTechnique = true }
     }
+    record?.let { recordStamp(it) { record = null } }
 
     if (showsList) exerciseList(state, session, { isDiscarding = true }, { isPicking = true }) { showsList = false }
     if (current != null && showsTechnique) techniqueSheet(current.exercise) { showsTechnique = false }
@@ -101,12 +116,31 @@ private fun Ui.exerciseDetail(current: SessionExercise, session: SessionViewMode
             hint(current.rampSets.joinToString(",  ") { rampText(it.weightKg, it.percent, it.reps) })
         }
     }
-    current.done.forEachIndexed { index, set ->
-        row("set") {
-            text("${index + 1}", "figure-text muted")
-            text(setText(set), "figure-text grow")
-            hint(t(R.string.rir_value, set.rir))
-            if (index == current.done.lastIndex) iconButton(Icon.UNDO, t(R.string.undo_set)) { session.undo() } else el("span", "gap")
+    doneSets(current, session)
+}
+
+private fun Ui.doneSets(current: SessionExercise, session: SessionViewModel) = scope("sets ${current.position}") {
+    val sets = elementRef<Element>()
+    val count = current.done.size
+    val known = useRef(count)
+    useLayoutEffect({
+        if (count > known.current.unsafeCast<Int>()) {
+            // The new set comes from the button.
+            val row = sets.current.lastElementChild
+            row.scrollIntoView(js("({ block: 'nearest' })"))
+            row.unsafeCast<Element>().play(430, mapOf("translate" to "0 10rem", "scale" to 0.94, "opacity" to 0.2), mapOf("opacity" to 1, "offset" to 0.5))
+        }
+        known.current = count
+        undefined
+    }, arrayOf(count))
+    el("div", "column sets", "ref" to sets) {
+        current.done.forEachIndexed { index, set ->
+            row("set") {
+                text("${index + 1}", "figure-text muted")
+                text(setText(set), "figure-text grow")
+                hint(t(R.string.rir_value, set.rir))
+                if (index == current.done.lastIndex) iconButton(Icon.UNDO, t(R.string.undo_set)) { session.undo() } else el("span", "gap")
+            }
         }
     }
 }
@@ -138,6 +172,7 @@ private fun Ui.setInput(current: SessionExercise, draft: SetDraft, bodyWeightKg:
         // Browsers only let a page make sounds after a touch.
         RestAlert.unlock()
         session.logSet()
+        Chalk.puffFromButton(SET_CHALK)
     }
     if (editsWeight) {
         numberDialog(weightLabel, formatDecimal(draft.weightKg), { it in 0.0..PerformedSet.MAX_WEIGHT_KG }, { editsWeight = false }) {
@@ -152,12 +187,15 @@ private fun Ui.setInput(current: SessionExercise, draft: SetDraft, bodyWeightKg:
 }
 
 private fun Ui.restPanel(rest: RestPeriod, remaining: Duration, session: SessionViewModel) = column("rest") {
-    hint(t(R.string.resting))
-    el("p", "huge", "role" to "timer") { +formatCountdown(remaining) }
-    meter(remaining.toMillis().toDouble() / rest.total.toMillis().coerceAtLeast(1))
-    row("halves") {
-        quietButton(t(R.string.rest_less)) { session.extendRest(-15) }
-        quietButton(t(R.string.rest_more)) { session.extendRest(15) }
+    row {
+        restRing(remaining, rest.total)
+        column("grow") {
+            text(t(R.string.resting), "headline")
+            row("halves") {
+                quietButton(t(R.string.rest_less)) { session.extendRest(-15) }
+                quietButton(t(R.string.rest_more)) { session.extendRest(15) }
+            }
+        }
     }
     mainButton(t(R.string.rest_skip)) { session.skipRest() }
 }
