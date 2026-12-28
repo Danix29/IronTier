@@ -3,6 +3,7 @@ package io.github.danix29.irontier.presentation.components
 import java.text.NumberFormat
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -30,5 +31,8 @@ fun formatCountdown(remaining: Duration): String {
 
 fun formatDate(instant: Instant, zone: ZoneId = ZoneId.systemDefault()): String =
     DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", Spanish).withZone(zone).format(instant)
+
+/** "lunes 28 dic". */
+fun formatDay(date: LocalDate): String = DateTimeFormatter.ofPattern("EEEE d MMM", Spanish).format(date)
 
 fun formatRange(range: IntRange): String = if (range.first == range.last) "${range.first}" else "${range.first}-${range.last}"

@@ -9,21 +9,32 @@ import io.github.danix29.irontier.data.device.FusedLocationProvider
 import io.github.danix29.irontier.data.device.Vibrations
 import io.github.danix29.irontier.data.device.WebpPhotoCompressor
 import io.github.danix29.irontier.data.preferences.UserPreferencesStore
+import io.github.danix29.irontier.data.repository.RoomBaselineRepository
 import io.github.danix29.irontier.data.repository.RoomCheckInRepository
+import io.github.danix29.irontier.data.repository.RoomDiaryRepository
 import io.github.danix29.irontier.data.repository.RoomExerciseRepository
+import io.github.danix29.irontier.data.repository.RoomFoodRepository
+import io.github.danix29.irontier.data.repository.RoomGymProfileRepository
 import io.github.danix29.irontier.data.repository.RoomMobilityRepository
 import io.github.danix29.irontier.data.repository.RoomRoutineRepository
 import io.github.danix29.irontier.data.repository.RoomWorkoutRepository
 import io.github.danix29.irontier.data.social.CloudAccountRepository
 import io.github.danix29.irontier.data.social.CloudCircleRepository
+import io.github.danix29.irontier.data.social.CloudCrowd
 import io.github.danix29.irontier.data.social.CloudGhostRepository
+import io.github.danix29.irontier.data.social.CommunityCrowd
 import io.github.danix29.irontier.data.social.KeystoreSeedCipher
 import io.github.danix29.irontier.data.social.OkHttpLiveRooms
 import io.github.danix29.irontier.data.social.SeedCipher
 import io.github.danix29.irontier.domain.checkin.LocationProvider
 import io.github.danix29.irontier.domain.checkin.PhotoCompressor
+import io.github.danix29.irontier.domain.repository.BaselineRepository
 import io.github.danix29.irontier.domain.repository.CheckInRepository
+import io.github.danix29.irontier.domain.repository.CoachRepository
+import io.github.danix29.irontier.domain.repository.DiaryRepository
 import io.github.danix29.irontier.domain.repository.ExerciseRepository
+import io.github.danix29.irontier.domain.repository.FoodRepository
+import io.github.danix29.irontier.domain.repository.GymProfileRepository
 import io.github.danix29.irontier.domain.repository.GymRepository
 import io.github.danix29.irontier.domain.repository.MobilityRepository
 import io.github.danix29.irontier.domain.repository.ProfileRepository
@@ -48,6 +59,24 @@ internal interface RepositoryModule {
 
     @Binds
     fun settings(store: UserPreferencesStore): SettingsRepository
+
+    @Binds
+    fun coach(store: UserPreferencesStore): CoachRepository
+
+    @Binds
+    fun baselines(repository: RoomBaselineRepository): BaselineRepository
+
+    @Binds
+    fun gymProfiles(repository: RoomGymProfileRepository): GymProfileRepository
+
+    @Binds
+    fun communityCrowd(crowd: CloudCrowd): CommunityCrowd
+
+    @Binds
+    fun foods(repository: RoomFoodRepository): FoodRepository
+
+    @Binds
+    fun diary(repository: RoomDiaryRepository): DiaryRepository
 
     @Binds
     fun location(provider: FusedLocationProvider): LocationProvider

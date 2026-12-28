@@ -31,7 +31,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -49,10 +52,12 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.danix29.irontier.R
 import io.github.danix29.irontier.domain.repository.ProfileRepository
 import io.github.danix29.irontier.domain.repository.WorkoutRepository
+import io.github.danix29.irontier.domain.routine.RoutineExercise
 import io.github.danix29.irontier.presentation.body.BodyRoute
 import io.github.danix29.irontier.presentation.checkin.CheckInRoute
 import io.github.danix29.irontier.presentation.checkin.CheckInsRoute
@@ -62,6 +67,8 @@ import io.github.danix29.irontier.presentation.components.ScreenPadding
 import io.github.danix29.irontier.presentation.components.label
 import io.github.danix29.irontier.presentation.exercises.CustomExercisesRoute
 import io.github.danix29.irontier.presentation.exercises.ExerciseEditorRoute
+import io.github.danix29.irontier.presentation.gym.GymRoute
+import io.github.danix29.irontier.presentation.marks.MarksRoute
 import io.github.danix29.irontier.presentation.nav.AddFriendDestination
 import io.github.danix29.irontier.presentation.nav.BodyDestination
 import io.github.danix29.irontier.presentation.nav.CheckInDestination
@@ -69,21 +76,32 @@ import io.github.danix29.irontier.presentation.nav.CheckInsDestination
 import io.github.danix29.irontier.presentation.nav.CircleDestination
 import io.github.danix29.irontier.presentation.nav.CustomExercisesDestination
 import io.github.danix29.irontier.presentation.nav.ExerciseEditorDestination
+import io.github.danix29.irontier.presentation.nav.FoodDestination
 import io.github.danix29.irontier.presentation.nav.FriendDestination
+import io.github.danix29.irontier.presentation.nav.GymDestination
+import io.github.danix29.irontier.presentation.nav.MarksDestination
 import io.github.danix29.irontier.presentation.nav.NutritionDestination
 import io.github.danix29.irontier.presentation.nav.OnlineDestination
+import io.github.danix29.irontier.presentation.nav.PlanCodec
 import io.github.danix29.irontier.presentation.nav.ProfileDestination
+import io.github.danix29.irontier.presentation.nav.RecipesDestination
 import io.github.danix29.irontier.presentation.nav.RoomDestination
+import io.github.danix29.irontier.presentation.nav.RoutineDestination
 import io.github.danix29.irontier.presentation.nav.RoutineEditorDestination
 import io.github.danix29.irontier.presentation.nav.SessionDestination
 import io.github.danix29.irontier.presentation.nav.SettingsDestination
+import io.github.danix29.irontier.presentation.nav.ShareAppDestination
 import io.github.danix29.irontier.presentation.nav.TrainDestination
+import io.github.danix29.irontier.presentation.nutrition.AddFoodRoute
+import io.github.danix29.irontier.presentation.nutrition.NutritionNavigation
 import io.github.danix29.irontier.presentation.nutrition.NutritionRoute
+import io.github.danix29.irontier.presentation.nutrition.RecipesRoute
 import io.github.danix29.irontier.presentation.profile.ProfileRoute
 import io.github.danix29.irontier.presentation.routines.RoutineEditorRoute
 import io.github.danix29.irontier.presentation.session.SessionRoute
 import io.github.danix29.irontier.presentation.settings.SettingsNavigation
 import io.github.danix29.irontier.presentation.settings.SettingsRoute
+import io.github.danix29.irontier.presentation.settings.ShareAppScreen
 import io.github.danix29.irontier.presentation.social.AddFriendRoute
 import io.github.danix29.irontier.presentation.social.CircleNavigation
 import io.github.danix29.irontier.presentation.social.CircleRoute
@@ -94,6 +112,7 @@ import io.github.danix29.irontier.presentation.social.RoomRoute
 import io.github.danix29.irontier.presentation.theme.IronColors
 import io.github.danix29.irontier.presentation.train.TrainActions
 import io.github.danix29.irontier.presentation.train.TrainRoute
+import io.github.danix29.irontier.presentation.workout.RoutineRoute
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -120,11 +139,13 @@ class AppViewModel @Inject constructor(profiles: ProfileRepository, workouts: Wo
 @Composable
 fun IronTierApp(modifier: Modifier = Modifier, viewModel: AppViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    var asksMarks by rememberSaveable { mutableStateOf(false) }
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (val current = state) {
             AppState.Loading -> Unit
-            AppState.NeedsProfile -> ProfileRoute(onBack = null)
-            is AppState.Ready -> MainNavigation(current.session)
+            AppState.NeedsProfile -> ProfileRoute(onBack = null, onSaved = { asksMarks = true })
+            is AppState.Ready ->
+                if (asksMarks) MarksRoute(onBack = null, onContinue = { asksMarks = false }) else MainNavigation(current.session)
         }
     }
 }
@@ -165,6 +186,11 @@ private fun NavHostController.openTab(destination: Any) = navigate(destination) 
 private fun AppNavHost(controller: NavHostController, hasSession: Boolean, modifier: Modifier) {
     val back: () -> Unit = { controller.popBackStack() }
     val currentHasSession by rememberUpdatedState(hasSession)
+    // With a session open there is nothing to check in: every start leads back to it.
+    val start: (String, List<RoutineExercise>) -> Unit = { title, exercises ->
+        val destination: Any = if (currentHasSession) SessionDestination else CheckInDestination(title, PlanCodec.encode(exercises))
+        controller.navigate(destination) { launchSingleTop = true }
+    }
     NavHost(
         controller,
         startDestination = BodyDestination,
@@ -174,23 +200,34 @@ private fun AppNavHost(controller: NavHostController, hasSession: Boolean, modif
     ) {
         composable<BodyDestination> { BodyRoute() }
         composable<TrainDestination> {
-            // With a session open there is nothing to check in: every start leads back to it.
-            val start = { destination: CheckInDestination ->
-                controller.navigate(if (currentHasSession) SessionDestination else destination) { launchSingleTop = true }
-            }
             TrainRoute(
                 TrainActions(
-                    startDay = { day, title -> start(CheckInDestination(title, planDay = day)) },
-                    startRoutine = { start(CheckInDestination(it.name, routineId = it.id)) },
-                    startFree = { start(CheckInDestination(it)) },
+                    start = start,
+                    openRoutine = { controller.navigate(RoutineDestination(it)) },
                     edit = { controller.navigate(RoutineEditorDestination(it)) },
                 ),
             )
         }
-        composable<NutritionDestination> { NutritionRoute({ controller.navigate(ProfileDestination) }) }
+        composable<NutritionDestination> {
+            NutritionRoute(
+                NutritionNavigation(
+                    profile = { controller.navigate(ProfileDestination) },
+                    addFood = { date, slot -> controller.navigate(FoodDestination(date.toEpochDay(), slot.name)) },
+                    recipes = { date, slot -> controller.navigate(RecipesDestination(date.toEpochDay(), slot.name)) },
+                ),
+            )
+        }
+        composable<FoodDestination> { entry ->
+            val destination = entry.toRoute<FoodDestination>()
+            AddFoodRoute({ controller.navigate(RecipesDestination(destination.epochDay, destination.slot)) }, back)
+        }
+        composable<RecipesDestination> { RecipesRoute(back) }
         composable<SettingsDestination> {
             SettingsRoute(
                 SettingsNavigation(
+                    marks = { controller.navigate(MarksDestination) },
+                    gym = { controller.navigate(GymDestination) },
+                    shareApp = { controller.navigate(ShareAppDestination) },
                     profile = { controller.navigate(ProfileDestination) },
                     customExercises = { controller.navigate(CustomExercisesDestination) },
                     checkIns = { controller.navigate(CheckInsDestination) },
@@ -214,6 +251,7 @@ private fun AppNavHost(controller: NavHostController, hasSession: Boolean, modif
                 onOpenRoom = { controller.navigate(RoomDestination) { launchSingleTop = true } },
             )
         }
+        composable<RoutineDestination> { RoutineRoute(it.toRoute<RoutineDestination>().routineId, start, back) }
         composable<RoutineEditorDestination> {
             RoutineEditorRoute(back, { controller.navigate(ExerciseEditorDestination()) })
         }
@@ -222,6 +260,9 @@ private fun AppNavHost(controller: NavHostController, hasSession: Boolean, modif
             CustomExercisesRoute({ controller.navigate(ExerciseEditorDestination(it)) }, back)
         }
         composable<ProfileDestination> { ProfileRoute(back) }
+        composable<MarksDestination> { MarksRoute(back) }
+        composable<ShareAppDestination> { ShareAppScreen(back) }
+        composable<GymDestination> { GymRoute(back) }
         composable<CheckInsDestination> { CheckInsRoute(back) }
         composable<CircleDestination> {
             CircleRoute(

@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.core.content.getSystemService
@@ -26,11 +27,18 @@ import io.github.danix29.irontier.data.FIX
 import io.github.danix29.irontier.data.PHOTO
 import io.github.danix29.irontier.data.PROFILE
 import io.github.danix29.irontier.data.WORKOUT
+import io.github.danix29.irontier.domain.repository.BaselineRepository
 import io.github.danix29.irontier.domain.repository.CheckInRepository
+import io.github.danix29.irontier.domain.repository.DiaryRepository
 import io.github.danix29.irontier.domain.repository.ProfileRepository
 import io.github.danix29.irontier.domain.repository.RoutineRepository
 import io.github.danix29.irontier.domain.repository.WorkoutRepository
+import io.github.danix29.irontier.domain.routine.Routine
+import io.github.danix29.irontier.domain.routine.RoutineExercise
+import io.github.danix29.irontier.domain.routine.SetTarget
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import javax.inject.Inject
 import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertEquals
@@ -58,6 +66,8 @@ class AppFlowTest {
     @Inject lateinit var profiles: ProfileRepository
     @Inject lateinit var checkIns: CheckInRepository
     @Inject lateinit var workouts: WorkoutRepository
+    @Inject lateinit var baselines: BaselineRepository
+    @Inject lateinit var diary: DiaryRepository
     @Inject lateinit var routines: RoutineRepository
 
     @Before
@@ -76,6 +86,11 @@ class AppFlowTest {
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(text))
     }
 
+    /** The coach works out the day in the background. */
+    private fun waitForWorkout() = compose.waitUntil(TIMEOUT) {
+        compose.onAllNodesWithText("min en total", substring = true).fetchSemanticsNodes().isNotEmpty()
+    }
+
     private fun startSession() = compose.inBackground {
         workouts.startSession(Instant.now(), checkIns.add(FIX, PHOTO), WORKOUT)
     }
@@ -92,7 +107,16 @@ class AppFlowTest {
         compose.onNodeWithText("Altura (cm)").performTextInput("180")
         compose.onNodeWithText("Guardar").assertIsEnabled().performClick()
 
-        waitFor("Sin rango")
+        waitFor("¿Qué levantas ya?")
+        tap("Press de banca")
+        waitFor("Peso (kg)")
+        compose.onNodeWithText("Peso (kg)").performTextInput("80")
+        compose.onNodeWithText("Repeticiones").performTextInput("5")
+        compose.onNodeWithText("Guardar").performScrollTo().performClick()
+        waitFor("80 kg × 5")
+        tap("Continuar")
+        waitFor("Cuerpo")
+        assertEquals("bench_press", compose.inBackground { baselines.marks.first() }.single().exerciseId)
         assertEquals(78.5, compose.inBackground { profiles.profile.first() }!!.weightKg, 0.0)
     }
 
@@ -101,11 +125,29 @@ class AppFlowTest {
         compose.inBackground { profiles.save(PROFILE) }
         waitFor("Entrenar")
         tap("Entrenar")
-        compose.waitUntil(TIMEOUT) { compose.onAllNodesWithText("Empezar ", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        waitForWorkout()
         compose.onNodeWithText("Empezar ", substring = true).performClick()
 
         waitFor("Dar permisos")
         assertNull(compose.inBackground { workouts.activeSession.first() })
+    }
+
+    @Test
+    fun `an exercise whose station is busy is changed before starting`() {
+        compose.inBackground { profiles.save(PROFILE) }
+        compose.inBackground { routines.save(Routine("Pecho", listOf(RoutineExercise("bench_press", 4, SetTarget(6..8, 2), 180)))) }
+        waitFor("Entrenar")
+        tap("Entrenar")
+        tap("Mis rutinas")
+        tap("Pecho")
+        tap("Preparar Pecho")
+        waitFor("¿Es buen momento para entrenar hoy?")
+        scrollTo("Press de banca")
+        tap("Press de banca")
+        scrollTo("Máquina ocupada")
+        tap("Técnica")
+        waitFor("Errores comunes")
+        compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
     }
 
     @Test
@@ -154,7 +196,7 @@ class AppFlowTest {
         compose.inBackground { profiles.save(PROFILE) }
         waitFor("Entrenar")
         tap("Entrenar")
-        waitFor("Mis rutinas")
+        waitForWorkout()
         scrollTo("Copiar a mis rutinas")
         tap("Copiar a mis rutinas")
         compose.eventually { compose.inBackground { routines.routines.first() }.size == 1 }
@@ -177,12 +219,39 @@ class AppFlowTest {
     }
 
     @Test
+    fun `food is searched, logged and joined by a recipe`() {
+        compose.inBackground { profiles.save(PROFILE) }
+        val today = LocalDate.now(ZoneId.systemDefault())
+        tap("Nutrición")
+        tap("Añadir comida")
+        waitFor("Buscar alimento")
+        compose.onNodeWithText("Buscar alimento").performTextInput("arroz coci")
+        tap("Arroz blanco cocido")
+        waitFor("Raciones")
+        compose.onNodeWithText("Añadir").performScrollTo().performClick()
+        compose.eventually { compose.inBackground { diary.entriesOn(today).first() }.map { it.foodId } == listOf("rice_cooked") }
+
+        tap("Recetas")
+        compose.waitUntil(TIMEOUT) { compose.onAllNodes(hasText(" min, ", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodes(hasText(" min, ", substring = true))[0].performClick()
+        waitFor("Registrar esta comida")
+        compose.onNodeWithText("Registrar esta comida").performScrollTo().performClick()
+        compose.eventually { compose.inBackground { diary.entriesOn(today).first() }.size == 2 }
+    }
+
+    @Test
     fun `nutrition and settings show their content`() {
         compose.inBackground { profiles.save(PROFILE) }
         waitFor("Nutrición")
         tap("Nutrición")
         waitFor("Proteína")
         tap("Ajustes")
+        waitFor("Perfil")
+        scrollTo("Compartir IronTier")
+        tap("Compartir IronTier")
+        compose.onNodeWithContentDescription("Código QR para instalar IronTier").assertExists()
+        compose.onNodeWithText("Enviar enlace").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Volver").performClick()
         waitFor("Perfil")
         scrollTo("Exportar series a CSV")
         compose.onNodeWithText("Exportar series a CSV").assertIsDisplayed()

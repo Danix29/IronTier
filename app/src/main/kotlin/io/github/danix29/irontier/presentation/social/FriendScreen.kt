@@ -50,6 +50,7 @@ import io.github.danix29.irontier.domain.social.Versus
 import io.github.danix29.irontier.presentation.body.BodyFigure
 import io.github.danix29.irontier.presentation.body.BodyMap
 import io.github.danix29.irontier.presentation.body.BodyView
+import io.github.danix29.irontier.presentation.body.material
 import io.github.danix29.irontier.presentation.components.ConfirmDialog
 import io.github.danix29.irontier.presentation.components.Hint
 import io.github.danix29.irontier.presentation.components.IronScreen
@@ -149,7 +150,7 @@ fun FriendScreen(state: FriendState.Ready, onBack: () -> Unit, onRemove: () -> U
             Row {
                 BodyView.entries.forEach { view ->
                     when (mode) {
-                        VersusMode.DUEL -> BodyMap(view, { versus.duels.getValue(it).standing.color }, selected, select, figure)
+                        VersusMode.DUEL -> BodyMap(view, { versus.duels.getValue(it).standing.color.material }, selected, select, figure)
                         VersusMode.COMPARE -> SplitBodyMap(view, versus, split, selected, select, figure)
                     }
                 }
@@ -185,10 +186,10 @@ private fun SplitBodyMap(
     modifier: Modifier,
 ) {
     Box {
-        BodyMap(view, { versus.duels.getValue(it).mine.tier.color }, selected, onSelect, modifier)
+        BodyMap(view, { versus.duels.getValue(it).mine.tier.material }, selected, onSelect, modifier)
         BodyMap(
             view,
-            { versus.duels.getValue(it).theirs.tier.color },
+            { versus.duels.getValue(it).theirs.tier.material },
             selected,
             onSelect,
             modifier.clearAndSetSemantics {}.drawWithContent {

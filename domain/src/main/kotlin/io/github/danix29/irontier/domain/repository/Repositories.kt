@@ -2,15 +2,24 @@ package io.github.danix29.irontier.domain.repository
 
 import io.github.danix29.irontier.domain.backup.BackupSummary
 import io.github.danix29.irontier.domain.backup.ImportResult
+import io.github.danix29.irontier.domain.body.BaselineMark
 import io.github.danix29.irontier.domain.catalog.MobilityDrill
 import io.github.danix29.irontier.domain.checkin.CheckIn
 import io.github.danix29.irontier.domain.checkin.GeoPoint
 import io.github.danix29.irontier.domain.checkin.LocationFix
+import io.github.danix29.irontier.domain.coach.CoachSettings
+import io.github.danix29.irontier.domain.gym.GymProfile
+import io.github.danix29.irontier.domain.gym.OccupancyReport
+import io.github.danix29.irontier.domain.gym.SharedOccupancy
 import io.github.danix29.irontier.domain.model.Exercise
 import io.github.danix29.irontier.domain.model.FinishedSession
 import io.github.danix29.irontier.domain.model.PerformedSet
 import io.github.danix29.irontier.domain.model.UserProfile
 import io.github.danix29.irontier.domain.model.WorkoutSession
+import io.github.danix29.irontier.domain.nutrition.Food
+import io.github.danix29.irontier.domain.nutrition.FoodEntry
+import io.github.danix29.irontier.domain.nutrition.SavedMeal
+import io.github.danix29.irontier.domain.nutrition.WaterEntry
 import io.github.danix29.irontier.domain.routine.Routine
 import io.github.danix29.irontier.domain.routine.RoutineExercise
 import io.github.danix29.irontier.domain.session.Workout
@@ -19,6 +28,7 @@ import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
 import java.time.Instant
+import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 
 interface ProfileRepository {
@@ -35,6 +45,88 @@ interface GymRepository {
     suspend fun saveUsualGym(point: GeoPoint)
 
     suspend fun clearUsualGym()
+}
+
+interface BaselineRepository {
+    /** At most one per exercise. */
+    val marks: Flow<List<BaselineMark>>
+
+    /** Creates or replaces the mark of its exercise. */
+    suspend fun saveMark(mark: BaselineMark)
+
+    suspend fun deleteMark(exerciseId: String)
+}
+
+interface CoachRepository {
+    val coachSettings: Flow<CoachSettings>
+
+    suspend fun save(settings: CoachSettings)
+}
+
+/** Gyms described by their equipment. Where the usual one is for check-ins belongs to [GymRepository]. */
+interface GymProfileRepository {
+    val gyms: Flow<List<GymProfile>>
+
+    val activeGym: Flow<GymProfile>
+
+    val occupancyReports: Flow<List<OccupancyReport>>
+
+    /** What others have reported. Empty unless the online mode is on. */
+    val sharedOccupancy: Flow<List<SharedOccupancy>>
+
+    /** Creates or updates a gym. Built-in ones can be edited too. */
+    suspend fun saveGym(gym: GymProfile)
+
+    /** Deletes a gym created by the user, or puts a built-in one back as it came. */
+    suspend fun deleteGym(id: String)
+
+    suspend fun selectGym(id: String)
+
+    /** Kept on the phone. With the online mode on it is also added, without a name, to the shared one. */
+    suspend fun addReport(report: OccupancyReport)
+}
+
+/** Foods of the catalog and those created by the user. Never leaves the phone. */
+interface FoodRepository {
+    val foods: Flow<List<Food>>
+
+    suspend fun search(query: String, limit: Int): List<Food>
+
+    /** The last ones logged, newest first. */
+    suspend fun recentFoods(limit: Int): List<Food>
+
+    /** Creates or updates a custom food. Built-in ones are read-only. */
+    suspend fun saveFood(food: Food)
+
+    /** Deletes a custom food and takes it out of the favourite meals. What was logged is kept. */
+    suspend fun deleteFood(id: String)
+}
+
+interface DiaryRepository {
+    fun entriesOn(date: LocalDate): Flow<List<FoodEntry>>
+
+    suspend fun log(entries: List<FoodEntry>)
+
+    suspend fun deleteEntry(id: Long)
+
+    val meals: Flow<List<SavedMeal>>
+
+    suspend fun saveMeal(meal: SavedMeal)
+
+    suspend fun deleteMeal(id: Long)
+
+    /** Millilitres drunk that day. */
+    fun waterOn(date: LocalDate): Flow<Int>
+
+    suspend fun addWater(entry: WaterEntry)
+
+    /** Takes back the last drink of the day, if any. */
+    suspend fun undoWater(date: LocalDate)
+
+    /** What the user adds to or takes off the calculated goal. */
+    val waterAdjustmentMl: Flow<Int>
+
+    suspend fun saveWaterAdjustment(milliliters: Int)
 }
 
 interface SettingsRepository {
@@ -74,6 +166,9 @@ interface WorkoutRepository {
 
     /** Start of every finished session opened by a check-in that still exists. */
     val verifiedStarts: Flow<List<Instant>>
+
+    /** Start of every finished session, oldest first. */
+    val finishedStarts: Flow<List<Instant>>
 
     /** The whole history of an exercise, oldest first. */
     suspend fun setsOf(exerciseId: String): List<PerformedSet>
@@ -118,6 +213,9 @@ interface BackupRepository {
 
     /** Writes one row per set, for spreadsheets. It cannot be imported back. Returns the number of sets. */
     suspend fun exportCsv(output: OutputStream): Int
+
+    /** Writes one row per food or drink logged. Returns how many. */
+    suspend fun exportDiaryCsv(output: OutputStream): Int
 
     /** Replaces all user data, or changes nothing if the file is not valid. */
     suspend fun import(input: InputStream): ImportResult

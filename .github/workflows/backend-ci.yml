@@ -4,6 +4,12 @@ on:
   push:
     paths:
       - "backend/**"
+      # The web app, which the backend serves, compiles the domain and part of the Android app.
+      - "web/**"
+      - "domain/src/main/**"
+      - "app/src/main/**"
+      - "gradle/**"
+      - "*.gradle.kts"
       - ".github/workflows/backend-ci.yml"
   # To deploy by hand, for example after creating the Cloudflare token.
   workflow_dispatch:
@@ -33,8 +39,51 @@ jobs:
       - name: Types and tests
         run: npm test
 
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build and compare the engine with the JVM
+        run: ./gradlew :web:jvmTest
+
+      - name: Test in WebKit
+        working-directory: web
+        run: |
+          npx playwright install --with-deps webkit
+          npm test
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web-app
+          path: backend/public/app
+          if-no-files-found: error
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: web-test-reports
+          path: web/build/reports/tests/
+
   deploy:
-    needs: test
+    needs: [test, web]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -66,6 +115,13 @@ jobs:
 
       - if: steps.token.outputs.present
         run: npm ci
+
+      # The same files that passed the tests.
+      - if: steps.token.outputs.present
+        uses: actions/download-artifact@v8
+        with:
+          name: web-app
+          path: backend/public/app
 
       - name: Migrate and deploy
         if: steps.token.outputs.present

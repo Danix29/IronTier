@@ -82,6 +82,16 @@ export const session = z.strictObject({
     .max(40),
 });
 
+/** Only gyms that come with the app: the ones people create are private. Same ids as GymCatalog in :domain. */
+export const gymId = z.enum(["basic_fit_hilados"]);
+
+/** Percentages of OccupancyLevel in :domain. */
+export const occupancy = z.strictObject({
+  day: z.int().min(1).max(7),
+  hour: z.int().min(0).max(23),
+  percent: z.union([z.literal(15), z.literal(50), z.literal(95)]),
+});
+
 /** Compact on purpose: these travel once per set to everyone in the room. */
 export const liveMessage = z.discriminatedUnion("t", [
   z.object({ t: z.literal("set"), ex: exerciseId, w: weightKg, r: z.int().min(0).max(7_200), rir, pr: z.boolean() }),

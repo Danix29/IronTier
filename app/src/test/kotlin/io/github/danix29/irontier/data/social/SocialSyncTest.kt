@@ -15,6 +15,7 @@ import io.github.danix29.irontier.data.performedSet
 import io.github.danix29.irontier.data.preferences.UserPreferencesStore
 import io.github.danix29.irontier.data.repository.RoomCheckInRepository
 import io.github.danix29.irontier.data.repository.RoomExerciseRepository
+import io.github.danix29.irontier.data.repository.RoomGymProfileRepository
 import io.github.danix29.irontier.data.repository.RoomWorkoutRepository
 import io.github.danix29.irontier.data.social.FakeBackend.Companion.FEED
 import io.github.danix29.irontier.data.social.FakeBackend.Companion.FRIENDS
@@ -24,6 +25,10 @@ import io.github.danix29.irontier.data.social.FakeBackend.Companion.SETTINGS
 import io.github.danix29.irontier.data.social.FakeBackend.Companion.SUMMARY
 import io.github.danix29.irontier.data.social.FakeBackend.Companion.error
 import io.github.danix29.irontier.data.social.FakeBackend.Companion.json
+import io.github.danix29.irontier.domain.gym.GymCatalog
+import io.github.danix29.irontier.domain.gym.OccupancyLevel
+import io.github.danix29.irontier.domain.gym.OccupancyReport
+import io.github.danix29.irontier.domain.gym.SharedOccupancy
 import io.github.danix29.irontier.domain.model.MuscleGroup
 import io.github.danix29.irontier.domain.social.FriendCode
 import io.github.danix29.irontier.domain.social.ObserveSnapshot
@@ -34,6 +39,7 @@ import io.github.danix29.irontier.domain.social.SocialPrivacy
 import io.github.danix29.irontier.domain.tier.TierCalculator
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.time.DayOfWeek
 import java.time.ZoneOffset
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -86,7 +92,9 @@ class SocialSyncTest {
         SocialSender(preferences, vault, api, dao, workouts, exercises, checkIns, snapshots, SharedPhotoCompressor(), CLOCK)
     private val rooms = OkHttpLiveRooms(client, api, vault, preferences, scope)
     private val account = CloudAccountRepository(preferences, vault, api, dao, sender, rooms)
-    private val circle = CloudCircleRepository(preferences, vault, api, dao, sender, snapshots, scope, CLOCK, ZoneOffset.UTC)
+    private val crowd = CloudCrowd(preferences, profiles, vault, api, dao, sender, scope)
+    private val gyms = RoomGymProfileRepository(database.gyms(), profiles, crowd)
+    private val circle = CloudCircleRepository(preferences, vault, api, dao, sender, crowd, snapshots, scope, CLOCK, ZoneOffset.UTC)
     private val ghosts = CloudGhostRepository(vault, api, dao)
 
     @Before
@@ -177,6 +185,50 @@ class SocialSyncTest {
 
         assertEquals(emptyList<Long>(), dao.pending())
         assertNotNull(circle.lastSync.first())
+    }
+
+    private val occupancyPath = "/v1/gyms/${GymCatalog.BASIC_FIT_HILADOS.id}/occupancy"
+
+    private fun report(gymId: String = GymCatalog.BASIC_FIT_HILADOS.id) =
+        OccupancyReport(gymId, DayOfWeek.MONDAY, 19, OccupancyLevel.FULL, NOW)
+
+    @Test
+    fun `how full the gym is stays on the phone without the online mode`() = runTest {
+        gyms.addReport(report())
+        assertEquals(1, gyms.occupancyReports.first().size)
+        assertEquals(emptyList<String>(), backend.calls)
+        assertEquals(emptyList<SharedOccupancy>(), gyms.sharedOccupancy.first())
+    }
+
+    @Test
+    fun `online it is added without a name, except for private gyms`() = runTest {
+        account.join("Dani")
+        gyms.addReport(report("gym_garage"))
+        gyms.addReport(report())
+        flow {
+            while (true) {
+                emit("POST $occupancyPath" in backend.calls)
+                delay(20)
+            }
+        }.await { it }
+
+        assertEquals("""{"day":1,"hour":19,"percent":95}""", backend.bodyOf("POST $occupancyPath"))
+        assertEquals(1, backend.calls.count { "/gyms/" in it })
+    }
+
+    @Test
+    fun `what others report arrives with the synchronisation`() = runTest {
+        account.join("Dani")
+        backend.answers["GET $occupancyPath"] = {
+            FakeBackend.json("""{"gymId":"${GymCatalog.BASIC_FIT_HILADOS.id}","hours":[{"day":1,"hour":19,"reports":4,"percent":80}]}""", etag = "W/\"c\"")
+        }
+        circle.sync()
+        assertEquals(
+            listOf(SharedOccupancy(GymCatalog.BASIC_FIT_HILADOS.id, DayOfWeek.MONDAY, 19, 80, 4)),
+            gyms.sharedOccupancy.first(),
+        )
+        account.leave()
+        assertEquals(emptyList<SharedOccupancy>(), gyms.sharedOccupancy.first())
     }
 
     @Test

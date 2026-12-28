@@ -2,9 +2,10 @@ package io.github.danix29.irontier.data.repository
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import io.github.danix29.irontier.data.GYM
 import io.github.danix29.irontier.data.CUSTOM_EXERCISE
+import io.github.danix29.irontier.data.DETAILED_EXERCISE
 import io.github.danix29.irontier.data.FIX
+import io.github.danix29.irontier.data.GYM
 import io.github.danix29.irontier.data.NOW
 import io.github.danix29.irontier.data.PHOTO
 import io.github.danix29.irontier.data.WORKOUT
@@ -17,6 +18,7 @@ import io.github.danix29.irontier.domain.catalog.ExerciseCatalog
 import io.github.danix29.irontier.domain.catalog.MobilityCatalog
 import io.github.danix29.irontier.domain.model.WorkoutSession
 import io.github.danix29.irontier.domain.routine.Routine
+import io.github.danix29.irontier.domain.session.Workout
 import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -48,6 +50,26 @@ class RoomRepositoriesTest {
         assertEquals(ExerciseCatalog.exercises.toSet(), exercises.exercises.first().toSet())
         assertEquals(ExerciseCatalog.exercises.size, exercises.exercises.first().size)
         assertEquals(MobilityCatalog.drills.toSet(), mobility.drills.first().toSet())
+    }
+
+    @Test
+    fun `loads, tempo and supersets are saved with the plan`() = runTest {
+        val plan = listOf(DETAILED_EXERCISE, routineExercise("back_squat"))
+
+        val id = routines.save(Routine("Detallada", plan))
+        workouts.startSession(NOW, null, Workout("Hoy", plan))
+
+        assertEquals(plan, routines.routines.first().single { it.id == id }.exercises)
+        assertEquals(plan, workouts.activeSession.first()!!.exercises)
+    }
+
+    @Test
+    fun `finished sessions count with or without check-in`() = runTest {
+        val first = workouts.startSession(NOW, null, WORKOUT)
+        workouts.finishSession(first, NOW.plusSeconds(60))
+        workouts.startSession(NOW.plusSeconds(90), null, WORKOUT)
+
+        assertEquals(listOf(NOW), workouts.finishedStarts.first())
     }
 
     @Test

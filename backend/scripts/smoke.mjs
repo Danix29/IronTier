@@ -99,6 +99,17 @@ try {
   await step("rejects unsigned requests", async () => {
     assert.equal((await fetch(`${base}/v1/friends`)).status, 401);
   });
+  await step("landing page, web app and download link", async () => {
+    const page = await fetch(`${base}/`);
+    assert.match(await page.text(), /Descargar para Android/);
+    assert.match(page.headers.get("content-security-policy"), /script-src 'self'/);
+    for (const path of ["/app/", "/app/irontier.js", "/app/sw.js", "/app/app.webmanifest", "/icon-180.png"]) {
+      assert.equal((await fetch(base + path)).status, 200, path);
+    }
+    const link = await fetch(`${base}/android`, { redirect: "manual" });
+    assert.equal(link.status, 302);
+    return link.headers.get("location").startsWith("https://github.com/") ? "APK published" : "APK not published yet";
+  });
   await step("registers with Ed25519 (D1 write)", async () => {
     await ana.register();
     await luis.register();
@@ -141,6 +152,10 @@ try {
     assert.deepEqual(Buffer.from(await response.arrayBuffer()), photo);
     await ana.send("PUT", `/v1/sessions/${now}/photo`, webp(81 * 1024), 413);
     return `key ${ana.id}:${now}`;
+  });
+  await step("gym occupancy (read only)", async () => {
+    const { hours } = await (await ana.send("GET", "/v1/gyms/basic_fit_hilados/occupancy")).json();
+    return `${hours.length} hours known`;
   });
   if (process.argv.includes("--pause")) {
     console.log(`PHOTO_KEY=${ana.id}:${now}`);

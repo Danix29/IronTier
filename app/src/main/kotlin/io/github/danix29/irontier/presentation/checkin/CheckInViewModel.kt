@@ -11,13 +11,16 @@ import io.github.danix29.irontier.domain.checkin.LocationFix
 import io.github.danix29.irontier.domain.checkin.LocationOutcome
 import io.github.danix29.irontier.domain.checkin.LocationProvider
 import io.github.danix29.irontier.domain.checkin.PhotoCompressor
-import io.github.danix29.irontier.domain.repository.RoutineRepository
-import io.github.danix29.irontier.domain.repository.SettingsRepository
+import io.github.danix29.irontier.domain.gym.OccupancyLevel
+import io.github.danix29.irontier.domain.gym.OccupancyReport
+import io.github.danix29.irontier.domain.repository.GymProfileRepository
 import io.github.danix29.irontier.domain.session.StartWorkout
 import io.github.danix29.irontier.domain.session.Workout
-import io.github.danix29.irontier.domain.usecase.GenerateWeeklyPlan
 import io.github.danix29.irontier.presentation.nav.CheckInDestination
+import io.github.danix29.irontier.presentation.nav.PlanCodec
 import java.io.IOException
+import java.time.Clock
+import java.time.ZoneId
 import javax.inject.Inject
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,11 +60,11 @@ class CheckInViewModel @Inject constructor(
     private val location: LocationProvider,
     private val compressor: PhotoCompressor,
     private val startWorkout: StartWorkout,
-    private val generatePlan: GenerateWeeklyPlan,
-    private val routines: RoutineRepository,
-    private val settings: SettingsRepository,
+    private val gyms: GymProfileRepository,
+    private val clock: Clock,
+    private val zone: ZoneId,
 ) : ViewModel() {
-    private val destination = CheckInDestination.from(savedState)
+    private val workout = CheckInDestination.from(savedState).let { Workout(it.title, PlanCodec.decode(it.plan)) }
     private val mutableState = MutableStateFlow<CheckInState>(CheckInState.Framing)
     val state: StateFlow<CheckInState> = mutableState.asStateFlow()
 
@@ -97,13 +100,17 @@ class CheckInViewModel @Inject constructor(
         }
     }
 
-    fun start(saveAsUsualGym: Boolean) {
+    /** @param crowd what the user saw on arriving, if they said it. */
+    fun start(saveAsUsualGym: Boolean, crowd: OccupancyLevel? = null) {
         val verified = mutableState.value as? CheckInState.Verified ?: return
         mutableState.value = CheckInState.Working
         viewModelScope.launch {
             mutableState.value = try {
-                when (val result = startWorkout(workout(), verified.fix, verified.photo, saveAsUsualGym)) {
-                    is CheckInResult.Accepted -> CheckInState.Started
+                when (val result = startWorkout(workout, verified.fix, verified.photo, saveAsUsualGym)) {
+                    is CheckInResult.Accepted -> {
+                        if (crowd != null) report(crowd)
+                        CheckInState.Started
+                    }
                     else -> CheckInState.Rejected(result.toRejection())
                 }
             } catch (error: IOException) {
@@ -116,12 +123,10 @@ class CheckInViewModel @Inject constructor(
         }
     }
 
-    private suspend fun workout(): Workout {
-        val planned = destination.planDay?.let { day ->
-            generatePlan(settings.settings.first().equipment)?.days?.getOrNull(day)?.toRoutineExercises()
-        }
-        val saved = destination.routineId?.let { id -> routines.routines.first().firstOrNull { it.id == id }?.exercises }
-        return Workout(destination.title, planned ?: saved.orEmpty())
+    private suspend fun report(level: OccupancyLevel) {
+        val now = clock.instant()
+        val local = now.atZone(zone)
+        gyms.addReport(OccupancyReport(gyms.activeGym.first().id, local.dayOfWeek, local.hour, level, now))
     }
 
     private fun CheckInResult.toRejection(): Rejection = when (this) {

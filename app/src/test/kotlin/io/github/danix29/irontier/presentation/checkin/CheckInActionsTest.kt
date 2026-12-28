@@ -5,6 +5,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import io.github.danix29.irontier.data.FIX
 import io.github.danix29.irontier.data.PHOTO
+import io.github.danix29.irontier.domain.gym.OccupancyLevel
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -17,10 +18,10 @@ class CheckInActionsTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private val started = mutableListOf<Boolean>()
+    private val started = mutableListOf<Pair<Boolean, OccupancyLevel?>>()
 
     private fun show(distanceMeters: Double?) = compose.setContent {
-        CheckInActions(CheckInState.Verified(PHOTO, FIX, distanceMeters), {}, { started += it }, {})
+        CheckInActions(CheckInState.Verified(PHOTO, FIX, distanceMeters), {}, { saveGym, crowd -> started += saveGym to crowd }, {})
     }
 
     @Test
@@ -28,7 +29,7 @@ class CheckInActionsTest {
         show(distanceMeters = null)
         compose.onNodeWithText("Empezar").performClick()
 
-        assertEquals(listOf(false), started)
+        assertEquals(listOf(false to null), started)
     }
 
     @Test
@@ -37,7 +38,18 @@ class CheckInActionsTest {
         compose.onNodeWithText("Guardar como mi gimnasio").performClick()
         compose.onNodeWithText("Empezar").performClick()
 
-        assertEquals(listOf(true), started)
+        assertEquals(listOf(true to null), started)
+    }
+
+    @Test
+    fun `how full the gym is can be said with one tap and taken back`() {
+        show(distanceMeters = 12.0)
+        compose.onNodeWithText("Lleno").performClick()
+        compose.onNodeWithText("Empezar").performClick()
+        compose.onNodeWithText("Lleno").performClick()
+        compose.onNodeWithText("Empezar").performClick()
+
+        assertEquals(listOf(false to OccupancyLevel.FULL, false to null), started)
     }
 
     @Test
@@ -45,6 +57,6 @@ class CheckInActionsTest {
         show(distanceMeters = 12.0)
         compose.onNodeWithText("Empezar").performClick()
 
-        assertEquals(listOf(false), started)
+        assertEquals(listOf(false to null), started)
     }
 }

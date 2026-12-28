@@ -43,6 +43,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.danix29.irontier.R
+import io.github.danix29.irontier.domain.gym.OccupancyLevel
+import io.github.danix29.irontier.presentation.components.Choices
 import io.github.danix29.irontier.presentation.components.Hint
 import io.github.danix29.irontier.presentation.components.IconAction
 import io.github.danix29.irontier.presentation.components.IronIcons
@@ -56,6 +58,7 @@ import io.github.danix29.irontier.presentation.components.ScreenPadding
 import io.github.danix29.irontier.presentation.components.ToggleRow
 import io.github.danix29.irontier.presentation.components.formatDecimal
 import io.github.danix29.irontier.presentation.components.formatWhole
+import io.github.danix29.irontier.presentation.components.label
 import io.github.danix29.irontier.presentation.theme.IronColors
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -164,7 +167,7 @@ private fun CheckInPhoto(webp: ByteArray) {
 
 /** Text and buttons under the camera, for every step of the check-in. */
 @Composable
-fun CheckInActions(state: CheckInState, onShoot: () -> Unit, onStart: (saveGym: Boolean) -> Unit, onRetry: () -> Unit) {
+fun CheckInActions(state: CheckInState, onShoot: () -> Unit, onStart: (saveGym: Boolean, crowd: OccupancyLevel?) -> Unit, onRetry: () -> Unit) {
     val context = LocalContext.current
     Column(
         Modifier.fillMaxWidth().padding(horizontal = ScreenPadding, vertical = 12.dp),
@@ -181,6 +184,7 @@ fun CheckInActions(state: CheckInState, onShoot: () -> Unit, onStart: (saveGym: 
             }
             is CheckInState.Verified -> {
                 var saveGym by rememberSaveable { mutableStateOf(false) }
+                var crowd by rememberSaveable { mutableStateOf<OccupancyLevel?>(null) }
                 if (state.distanceMeters == null) {
                     Text(stringResource(R.string.check_in_verified), style = MaterialTheme.typography.titleMedium)
                     ToggleRow(
@@ -196,7 +200,14 @@ fun CheckInActions(state: CheckInState, onShoot: () -> Unit, onStart: (saveGym: 
                         style = MaterialTheme.typography.titleMedium,
                     )
                 }
-                MainButton(stringResource(R.string.start), { onStart(state.distanceMeters == null && saveGym) })
+                Hint(stringResource(R.string.crowd_ask))
+                Choices(
+                    OccupancyLevel.entries,
+                    { it == crowd },
+                    { stringResource(it.label) },
+                    { crowd = if (crowd == it) null else it },
+                )
+                MainButton(stringResource(R.string.start), { onStart(state.distanceMeters == null && saveGym, crowd) })
             }
             is CheckInState.Rejected -> {
                 Text(rejectionText(state.reason), style = MaterialTheme.typography.bodyLarge)

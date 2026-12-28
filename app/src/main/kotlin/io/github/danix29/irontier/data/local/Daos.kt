@@ -149,6 +149,9 @@ internal abstract class WorkoutDao {
     )
     abstract fun observeVerifiedStarts(): Flow<List<Instant>>
 
+    @Query("SELECT started_at FROM workout_sessions WHERE ended_at IS NOT NULL ORDER BY started_at")
+    abstract fun observeFinishedStarts(): Flow<List<Instant>>
+
     @Query("SELECT * FROM performed_sets WHERE exercise_id = :exerciseId ORDER BY completed_at, id")
     abstract suspend fun getSetsOf(exerciseId: String): List<PerformedSetEntity>
 

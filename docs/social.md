@@ -9,6 +9,7 @@ Apagado por defecto. Sin cuenta, la app no hace ninguna petición. El servidor e
 | Abrir Círculo, o su botón Sincronizar | Envía lo pendiente y descarga amigos y feed. Al abrir, como mucho una vez por minuto |
 | Terminar una sesión | La pone en `social_outbox` e intenta enviarla. Si no hay conexión, sale con la siguiente sincronización |
 | Ver foto, usar de fantasma, gestionar amigos | Una petición cada vez |
+| Decir cómo está el gimnasio en el check-in | Un aviso anónimo de afluencia, sin reintentos. No sale en modo invisible |
 | Estar en una sala | Un único WebSocket |
 
 No hay trabajo periódico ni sondeos. Las respuestas llevan `ETag`: si nada cambió, el servidor contesta 304 sin cuerpo.

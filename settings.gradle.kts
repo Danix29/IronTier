@@ -16,4 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "IronTier"
 
-include(":app", ":domain")
+include(":app", ":domain", ":web")

@@ -9,6 +9,7 @@ import io.github.danix29.irontier.domain.PLANK
 import io.github.danix29.irontier.domain.PULL_UP
 import io.github.danix29.irontier.domain.daysAgo
 import io.github.danix29.irontier.domain.model.PerformedSet
+import io.github.danix29.irontier.domain.model.TrainingGoal
 import io.github.danix29.irontier.domain.model.WorkoutSession
 import io.github.danix29.irontier.domain.profile
 import io.github.danix29.irontier.domain.routine.ProgressionDecision
@@ -16,23 +17,22 @@ import io.github.danix29.irontier.domain.routine.ProgressionEngine
 import io.github.danix29.irontier.domain.routine.RoutineExercise
 import io.github.danix29.irontier.domain.routine.SetPrescription
 import io.github.danix29.irontier.domain.routine.SetTarget
-import io.github.danix29.irontier.domain.routine.WarmUpPlanner
 import io.github.danix29.irontier.domain.set
 import java.time.Clock
 import java.time.ZoneOffset
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
 
 private const val SESSION = 7L
 
 class ActiveWorkoutTest {
     private val store = InMemoryStore(profile(weightKg = 80.0), EXERCISES.values)
     private val observe = ObserveActiveWorkout(
-        store, store, store, ProgressionEngine(), WarmUpPlanner(), Clock.fixed(NOW, ZoneOffset.UTC),
+        store, store, store, store, ProgressionEngine(), Clock.fixed(NOW, ZoneOffset.UTC),
     )
 
     private fun planned(id: String, sets: Int = 3) = RoutineExercise(id, sets, SetTarget(6..10, 2), 120)
@@ -91,12 +91,43 @@ class ActiveWorkoutTest {
     }
 
     @Test
+    fun `the planned weight wins over the progression`() = runTest {
+        open(planned("bench").copy(weightKg = 72.5))
+        record(set(BENCH, 100.0, 8, rir = 2, at = daysAgo(3)))
+
+        assertEquals(72.5, workout().exercises.single().nextSet().weightKg)
+    }
+
+    @Test
+    fun `a set harder than planned lowers the next one and a drop in repetitions lengthens the rest`() = runTest {
+        open(planned("bench").copy(weightKg = 80.0))
+        assertEquals(120, workout().exercises.single().restSeconds)
+
+        record(set(BENCH, 80.0, 10, rir = 2, at = NOW, sessionId = store.activeSession.value!!.id))
+        record(set(BENCH, 80.0, 6, rir = 0, at = NOW, sessionId = store.activeSession.value!!.id))
+
+        val bench = workout().exercises.single()
+        assertEquals(75.0, bench.nextSet().weightKg)
+        assertEquals(150, bench.restSeconds)
+    }
+
+    @Test
+    fun `with a strength goal the sets after the first one are lighter`() = runTest {
+        store.save(profile(weightKg = 80.0).copy(goal = TrainingGoal.STRENGTH))
+        open(planned("bench").copy(weightKg = 100.0))
+        assertEquals(100.0, workout().exercises.single().nextSet().weightKg)
+
+        record(set(BENCH, 100.0, 6, rir = 2, at = NOW, sessionId = store.activeSession.value!!.id))
+        assertEquals(90.0, workout().exercises.single().nextSet().weightKg)
+    }
+
+    @Test
     fun `the first compound gets approach sets`() = runTest {
         open(planned("bench"), planned("custom_curl"))
         record(set(BENCH, 100.0, 8, rir = 2, at = daysAgo(3)))
 
         val (bench, curl) = workout().exercises
-        assertEquals(listOf(50.0, 70.0, 85.0), bench.rampSets.map { it.weightKg })
+        assertEquals(listOf(40.0, 60.0, 75.0, 85.0), bench.rampSets.map { it.weightKg })
         assertTrue(curl.rampSets.isEmpty())
     }
 
@@ -114,7 +145,7 @@ class ActiveWorkoutTest {
     fun `an unknown load starts from the lightest one`() = runTest {
         open(planned("bench"), planned("custom_curl"), planned("pull_up"))
 
-        assertEquals(listOf(20.0, 1.0, 0.0), workout().exercises.map { it.nextSet().weightKg })
+        assertEquals(listOf(20.0, 4.0, 0.0), workout().exercises.map { it.nextSet().weightKg })
     }
 
     @Test

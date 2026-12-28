@@ -5,8 +5,9 @@ Worker de Cloudflare en [`/backend`](../backend), escrito en TypeScript con Hono
 | Pieza | Para qué | Dónde |
 |---|---|---|
 | Worker + Hono | API HTTP firmada | `src/index.ts`, `accounts.ts`, `sessions.ts`, `rooms.ts` |
-| D1 (SQLite) | Perfiles, amistades, Tiers, récords, feed y fantasmas | `migrations/0001_schema.sql` |
+| D1 (SQLite) | Perfiles, amistades, Tiers, récords, feed, fantasmas y afluencia | `migrations/` |
 | KV | Fotos que se borran solas a las 48 h | `src/photos.ts` |
+| Archivos estáticos | Página de descarga y [app web](web.md) | `public/` |
 | Durable Object `LiveRoom` | Salas en directo por WebSocket | `src/room.ts` |
 
 ## Probar en local
@@ -65,6 +66,8 @@ Los errores son `{"error": "<código>"}`. Las lecturas de JSON llevan `ETag` y r
 | `GET /v1/feed?before=` | Sesiones propias y de amigos, solo texto, de 30 en 30 |
 | `GET /v1/users/:id/sessions/:id/ghost` | Sesión serie a serie para el modo fantasma |
 | `PUT /v1/sessions/:id/photo`, `GET /v1/users/:id/sessions/:id/photo` | Sube o descarga la foto, solo bajo demanda |
+| `GET /v1/gyms/:id/occupancy`, `POST` | Afluencia media por hora, o un aviso nuevo |
+| `GET /android` | Lleva al APK de la última release de GitHub. Sin firma. Si aún no hay, vuelve a la página y lo dice |
 | `POST /v1/rooms`, `GET /v1/rooms/:code/socket` | Crea una sala o entra en ella |
 
 ## Salas en directo
@@ -87,6 +90,7 @@ La app ya no envía lo que está oculto, y el Worker lo comprueba otra vez antes
 - **Peso corporal y ubicación:** se descartan si están ocultos. Al volver a ocultar la ubicación se borran también las guardadas.
 - **Fotos:** solo WebP de 80 KB como máximo y sin metadatos. Se rechazan si no has activado compartirlas, y se borran al desactivarlo.
 - **Modo invisible:** no acepta sesiones nuevas y tus amigos dejan de ver las anteriores.
+- **Afluencia:** la firma demuestra que avisa una cuenta real, pero no se guarda cuál. Una hora solo se publica desde 3 avisos.
 - **Quién lee:** cada consulta comprueba la amistad en SQL. A un extraño se le responde `404`, sin revelar si algo existe.
 
 Las marcas las calcula el móvil. El servidor valida rangos, pero no puede demostrar que alguien levantó de verdad ese peso.
@@ -101,7 +105,7 @@ Sin tarjeta ni plan de pago, pasarse de una cuota hace fallar peticiones hasta m
 
 ## Despliegue
 
-Cada push a `main` que cambie `/backend` pasa los tests, aplica las migraciones, despliega y ejecuta el smoke test. Usa dos secretos de GitHub: `CLOUDFLARE_ACCOUNT_ID` y `CLOUDFLARE_API_TOKEN`, este con los permisos *Workers Scripts: Edit*, *D1: Edit* y *Workers KV Storage: Edit* y nada más. Sin el token, el flujo avisa y no despliega. Para lanzarlo a mano: `gh workflow run backend-ci.yml`. Desde el ordenador, con sesión de Wrangler:
+Cada push a `main` que cambie `/backend` o el código que compila la app web pasa los tests, aplica las migraciones, despliega y ejecuta el smoke test. Usa dos secretos de GitHub: `CLOUDFLARE_ACCOUNT_ID` y `CLOUDFLARE_API_TOKEN`, este con los permisos *Workers Scripts: Edit*, *D1: Edit* y *Workers KV Storage: Edit* y nada más. Sin el token, el flujo avisa y no despliega. Para lanzarlo a mano: `gh workflow run backend-ci.yml`. Desde el ordenador, con sesión de Wrangler:
 
 ```bash
 npm run deploy
