@@ -54,7 +54,7 @@ internal class LightSource {
     }
 
     /** Follows the finger and what a scroll moves by itself, without taking anything from whoever is touched. */
-    fun followedBy(modifier: Modifier): Modifier = modifier
+    fun Modifier.followed(): Modifier = this
         .onSizeChanged { size = it.toSize() }
         .nestedScroll(object : NestedScrollConnection {
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
@@ -62,7 +62,7 @@ internal class LightSource {
                 return Offset.Zero
             }
         })
-        .pointerInput(this) {
+        .pointerInput(this@LightSource) {
             awaitPointerEventScope {
                 while (true) {
                     val touch = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.pressed } ?: continue

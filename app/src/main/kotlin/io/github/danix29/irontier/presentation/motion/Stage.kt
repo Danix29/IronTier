@@ -44,7 +44,7 @@ internal fun Stage(tint: Color, modifier: Modifier = Modifier, content: @Composa
     val light = remember { LightSource() }
     LaunchedEffect(light) { light.shine() }
     CompositionLocalProvider(LocalCalm provides isCalm, LocalLight provides light) {
-        ChalkLayer(remember(light, modifier) { light.followedBy(modifier) }) {
+        ChalkLayer(remember(light, modifier) { with(light) { modifier.followed() } }) {
             Rock(tint, light, Modifier.matchParentSize())
             content()
         }
