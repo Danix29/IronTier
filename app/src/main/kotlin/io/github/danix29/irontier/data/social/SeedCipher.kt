@@ -2,6 +2,7 @@ package io.github.danix29.irontier.data.social
 
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import java.security.GeneralSecurityException
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -13,7 +14,7 @@ import javax.inject.Inject
 internal interface SeedCipher {
     fun encrypt(seed: ByteArray): ByteArray
 
-    /** Throws a [java.security.GeneralSecurityException] when the key no longer exists. */
+    /** Throws a [GeneralSecurityException] when the key no longer exists or the seed is damaged. */
     fun decrypt(sealed: ByteArray): ByteArray
     fun forget()
 }
@@ -31,6 +32,7 @@ internal class KeystoreSeedCipher @Inject constructor() : SeedCipher {
     }
 
     override fun decrypt(sealed: ByteArray): ByteArray {
+        if (sealed.size < IV_BYTES + TAG_BITS / 8) throw GeneralSecurityException("damaged seed")
         val key = key() ?: throw java.security.UnrecoverableKeyException("no key")
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, sealed, 0, IV_BYTES))

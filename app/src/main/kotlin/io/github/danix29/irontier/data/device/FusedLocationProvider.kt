@@ -60,8 +60,11 @@ internal class FusedLocationProvider @Inject constructor(
     }
 }
 
+/** Null unless every number makes sense: some providers, above all fake ones, send NaN or values out of range. */
 internal fun Location.toFix(): LocationFix? {
-    if (!hasAccuracy()) return null
+    val isUsable = hasAccuracy() && accuracy.isFinite() && accuracy >= 0 &&
+        latitude in -90.0..90.0 && longitude in -180.0..180.0
+    if (!isUsable) return null
     return LocationFix(
         point = GeoPoint(latitude, longitude),
         accuracyMeters = accuracy.toDouble(),

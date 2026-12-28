@@ -61,7 +61,8 @@ import io.github.danix29.irontier.presentation.components.formatWhole
 import io.github.danix29.irontier.presentation.components.label
 import io.github.danix29.irontier.presentation.theme.IronColors
 import kotlin.math.roundToInt
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
 
 private val Permissions = arrayOf(
     Manifest.permission.CAMERA,
@@ -125,7 +126,8 @@ private fun CheckInScreen(state: CheckInState, viewModel: CheckInViewModel, onBa
     var isFront by rememberSaveable { mutableStateOf(false) }
     val shoot = {
         viewModel.onCaptureStarted()
-        capture.shoot(ContextCompat.getMainExecutor(context), viewModel::onPhoto, viewModel::onCaptureFailed)
+        // Copying several megabytes would freeze the screen.
+        capture.shoot(Dispatchers.IO.asExecutor(), viewModel::onPhoto, viewModel::onCaptureFailed)
     }
 
     Column(
@@ -147,11 +149,11 @@ private fun CheckInScreen(state: CheckInState, viewModel: CheckInViewModel, onBa
         ) {
             when (state) {
                 is CheckInState.Verified -> CheckInPhoto(state.photo)
-                CheckInState.Framing, CheckInState.Working ->
+                CheckInState.Framing, CheckInState.Capturing ->
                     CameraPreview(capture, isFront, viewModel::onCaptureFailed, Modifier.fillMaxSize())
                 else -> Unit
             }
-            if (state == CheckInState.Working) {
+            if (state == CheckInState.Capturing || state == CheckInState.Working) {
                 Loading(Modifier.background(IronColors.Black.copy(alpha = 0.6f)))
             }
         }
@@ -178,7 +180,7 @@ fun CheckInActions(state: CheckInState, onShoot: () -> Unit, onStart: (saveGym: 
                 Hint(stringResource(R.string.check_in_hint))
                 MainButton(stringResource(R.string.check_in_shoot), onShoot)
             }
-            CheckInState.Working, CheckInState.Started -> {
+            CheckInState.Capturing, CheckInState.Working, CheckInState.Started -> {
                 Hint(stringResource(R.string.check_in_working))
                 MainButton(stringResource(R.string.check_in_shoot), {}, enabled = false)
             }

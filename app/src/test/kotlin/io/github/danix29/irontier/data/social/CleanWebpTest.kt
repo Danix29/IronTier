@@ -43,7 +43,8 @@ class CleanWebpTest {
 
     @Test
     fun `anything that is not a whole WebP is refused`() {
-        listOf(ByteArray(0), ByteArray(40), webp(image).copyOf(18), webp(chunk("VP8 ", ByteArray(4)).also { it[7] = -1 }))
+        listOf(ByteArray(0), ByteArray(40), webp(image).copyOf(18), webp(chunk("VP8 ", ByteArray(4)).also { it[7] = -1 }),
+            webp(chunk("VP8X", ByteArray(0)), image), webp(chunk("VP8X", ByteArray(12)), image), webp(chunk("VP8X", ByteArray(0))))
             .forEach { assertThrows(IOException::class.java) { cleanWebp(it) } }
     }
 }

@@ -1,9 +1,10 @@
 package io.github.danix29.irontier.data.social
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.core.graphics.scale
+import io.github.danix29.irontier.data.device.decodeBounded
+import io.github.danix29.irontier.data.device.useThenRecycle
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import javax.inject.Inject
@@ -14,16 +15,22 @@ import kotlinx.coroutines.withContext
 /** Turns a stored check-in photo into the small copy that friends may download. */
 internal class SharedPhotoCompressor @Inject constructor() {
     suspend fun compress(photo: ByteArray): ByteArray = withContext(Dispatchers.Default) {
-        val original = BitmapFactory.decodeByteArray(photo, 0, photo.size) ?: throw IOException("unreadable photo")
-        for (side in SIDES) {
-            val factor = (side.toFloat() / maxOf(original.width, original.height)).coerceAtMost(1f)
-            val small = original.scale((original.width * factor).roundToInt(), (original.height * factor).roundToInt())
-            for (quality in QUALITIES) {
-                val webp = cleanWebp(small.toWebp(quality))
-                if (webp.size <= MAX_BYTES) return@withContext webp
-            }
+        decodeBounded(photo, MAX_SIDE).useThenRecycle { original ->
+            for (side in SIDES) original.reduce(side)?.let { return@withContext it }
         }
         throw IOException("photo could not be reduced enough")
+    }
+
+    /** Null when it is still too large with the lowest quality. */
+    private fun Bitmap.reduce(side: Int): ByteArray? {
+        val factor = (side.toFloat() / maxOf(width, height)).coerceAtMost(1f)
+        fun reduced(length: Int) = (length * factor).roundToInt().coerceAtLeast(1)
+        val small = scale(reduced(width), reduced(height))
+        try {
+            return QUALITIES.firstNotNullOfOrNull { quality -> cleanWebp(small.toWebp(quality)).takeIf { it.size <= MAX_BYTES } }
+        } finally {
+            if (small !== this) small.recycle() // It is the same one when it was already small.
+        }
     }
 
     private fun Bitmap.toWebp(quality: Int): ByteArray {
