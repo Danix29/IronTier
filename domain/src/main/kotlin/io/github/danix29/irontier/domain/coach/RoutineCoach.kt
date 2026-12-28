@@ -88,7 +88,7 @@ class RoutineCoach {
         }
         val isLong = (minutesOf(context) ?: Int.MAX_VALUE) > MINIMUM_SESSION_MINUTES
         if (isLong && AdherenceCoach.suggestsMinimum(context)) {
-            add(CoachNote("R071", "Si hoy cuesta, activa la sesión corta: tres básicos y a casa."))
+            add(CoachNote("R071", "Si hoy cuesta, activa la sesión corta: los básicos y a casa."))
         }
     }
 

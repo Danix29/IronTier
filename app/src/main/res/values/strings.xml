@@ -154,7 +154,7 @@
     <string name="time_parts">Calentamiento %1$d, trabajo %2$d, descanso %3$d y cambios de puesto %4$d min.</string>
     <string name="readiness_question">¿Cómo vienes hoy?</string>
     <string name="short_session">Sesión corta</string>
-    <string name="short_session_detail">Solo hoy: tres básicos en 25 minutos.</string>
+    <string name="short_session_detail">Solo hoy: los básicos que caben en 25 minutos.</string>
     <string name="readiness_low">Flojo</string>
     <string name="readiness_normal">Normal</string>
     <string name="readiness_high">Fuerte</string>
