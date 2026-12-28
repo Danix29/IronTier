@@ -14,10 +14,18 @@ import io.github.danix29.irontier.domain.model.FinishedSession
 import io.github.danix29.irontier.domain.model.PerformedSet
 import io.github.danix29.irontier.domain.model.UserProfile
 import io.github.danix29.irontier.domain.model.WorkoutSession
+import io.github.danix29.irontier.domain.nutrition.Food
+import io.github.danix29.irontier.domain.nutrition.FoodCatalog
+import io.github.danix29.irontier.domain.nutrition.FoodEntry
+import io.github.danix29.irontier.domain.nutrition.FoodSearch
+import io.github.danix29.irontier.domain.nutrition.SavedMeal
+import io.github.danix29.irontier.domain.nutrition.WaterEntry
 import io.github.danix29.irontier.domain.repository.BaselineRepository
 import io.github.danix29.irontier.domain.repository.CheckInRepository
 import io.github.danix29.irontier.domain.repository.CoachRepository
+import io.github.danix29.irontier.domain.repository.DiaryRepository
 import io.github.danix29.irontier.domain.repository.ExerciseRepository
+import io.github.danix29.irontier.domain.repository.FoodRepository
 import io.github.danix29.irontier.domain.repository.GymProfileRepository
 import io.github.danix29.irontier.domain.repository.GymRepository
 import io.github.danix29.irontier.domain.repository.MobilityRepository
@@ -31,6 +39,7 @@ import io.github.danix29.irontier.domain.session.Workout
 import io.github.danix29.irontier.domain.settings.TrainingSettings
 import java.io.File
 import java.time.Instant
+import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -48,7 +57,9 @@ class InMemoryStore(
     SettingsRepository,
     BaselineRepository,
     CoachRepository,
-    GymProfileRepository {
+    GymProfileRepository,
+    FoodRepository,
+    DiaryRepository {
     val sets = MutableStateFlow(emptyList<PerformedSet>())
     override val profile = MutableStateFlow(profile)
     override val exercises = MutableStateFlow(exercises.toList())
@@ -64,6 +75,59 @@ class InMemoryStore(
     override val gyms = MutableStateFlow(GymCatalog.gyms)
     override val activeGym = MutableStateFlow(GymCatalog.BASIC_FIT_HILADOS)
     override val occupancyReports = MutableStateFlow(emptyList<OccupancyReport>())
+
+    override val foods = MutableStateFlow(FoodCatalog.foods)
+    val entries = MutableStateFlow(emptyList<FoodEntry>())
+    override val meals = MutableStateFlow(emptyList<SavedMeal>())
+    val water = MutableStateFlow(emptyList<WaterEntry>())
+    override val waterAdjustmentMl = MutableStateFlow(0)
+
+    override suspend fun search(query: String, limit: Int): List<Food> = FoodSearch.search(foods.value, query, limit)
+
+    override suspend fun recentFoods(limit: Int): List<Food> = entries.value.asReversed()
+        .mapNotNull { entry -> foods.value.firstOrNull { it.id == entry.foodId } }.distinct().take(limit)
+
+    override suspend fun saveFood(food: Food) {
+        foods.value = foods.value.filter { it.id != food.id } + food
+    }
+
+    override suspend fun deleteFood(id: String) {
+        foods.value = foods.value.filter { it.id != id }
+    }
+
+    override fun entriesOn(date: LocalDate): Flow<List<FoodEntry>> = entries.map { all -> all.filter { it.date == date } }
+
+    override suspend fun log(entries: List<FoodEntry>) {
+        val first = this.entries.value.size + 1L
+        this.entries.value += entries.mapIndexed { index, entry -> entry.copy(id = first + index) }
+    }
+
+    override suspend fun deleteEntry(id: Long) {
+        entries.value = entries.value.filter { it.id != id }
+    }
+
+    override suspend fun saveMeal(meal: SavedMeal) {
+        val id = if (meal.id == FoodEntry.NEW_ID) meals.value.size + 1L else meal.id
+        meals.value = meals.value.filter { it.id != id } + meal.copy(id = id)
+    }
+
+    override suspend fun deleteMeal(id: Long) {
+        meals.value = meals.value.filter { it.id != id }
+    }
+
+    override fun waterOn(date: LocalDate): Flow<Int> = water.map { all -> all.filter { it.date == date }.sumOf { it.milliliters } }
+
+    override suspend fun addWater(entry: WaterEntry) {
+        water.value += entry
+    }
+
+    override suspend fun undoWater(date: LocalDate) {
+        water.value.lastOrNull { it.date == date }?.let { water.value -= it }
+    }
+
+    override suspend fun saveWaterAdjustment(milliliters: Int) {
+        waterAdjustmentMl.value = milliliters
+    }
 
     override suspend fun saveMark(mark: BaselineMark) {
         marks.value = marks.value.filter { it.exerciseId != mark.exerciseId } + mark
