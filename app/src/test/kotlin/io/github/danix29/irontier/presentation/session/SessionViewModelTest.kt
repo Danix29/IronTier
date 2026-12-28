@@ -1,0 +1,178 @@
+package io.github.danix29.irontier.presentation.session
+
+import io.github.danix29.irontier.data.NOW
+import io.github.danix29.irontier.data.PROFILE
+import io.github.danix29.irontier.data.WORKOUT
+import io.github.danix29.irontier.data.routineExercise
+import io.github.danix29.irontier.domain.FakeRestTimer
+import io.github.danix29.irontier.domain.InMemoryStore
+import io.github.danix29.irontier.domain.catalog.ExerciseCatalog
+import io.github.danix29.irontier.domain.routine.ProgressionEngine
+import io.github.danix29.irontier.domain.routine.WarmUpPlanner
+import io.github.danix29.irontier.domain.session.ObserveActiveWorkout
+import io.github.danix29.irontier.domain.session.Workout
+import io.github.danix29.irontier.presentation.MainDispatcher
+import java.time.Clock
+import java.time.Duration
+import java.time.ZoneOffset
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@ExtendWith(MainDispatcher::class)
+class SessionViewModelTest {
+    private val clock = Clock.fixed(NOW, ZoneOffset.UTC)
+    private val store = InMemoryStore(PROFILE, ExerciseCatalog.exercises)
+    private val timer = FakeRestTimer(clock)
+
+    private suspend fun TestScope.open(workout: Workout = WORKOUT): SessionViewModel {
+        store.startSession(NOW, 1, workout)
+        val observe = ObserveActiveWorkout(store, store, store, ProgressionEngine(), WarmUpPlanner(), clock)
+        val viewModel = SessionViewModel(observe, store, store, timer, clock)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+        return viewModel
+    }
+
+    private val SessionViewModel.active get() = state.value as SessionState.Active
+
+    @Test
+    fun `logging stores the edited set and starts the rest`() = runTest {
+        val viewModel = open()
+        viewModel.edit(viewModel.active.draft!!.copy(weightKg = 62.5, amount = 7, rir = 1))
+
+        viewModel.logSet()
+
+        val set = store.sets.value.single()
+        assertEquals("bench_press", set.exerciseId)
+        assertEquals(62.5, set.weightKg)
+        assertEquals(7, set.reps)
+        assertEquals(1, set.rir)
+        assertEquals(PROFILE.weightKg, set.bodyWeightKg)
+        assertEquals(Duration.ofSeconds(120), timer.rest.value?.total)
+        assertEquals(62.5, viewModel.active.draft?.weightKg)
+    }
+
+    @Test
+    fun `timed exercises store seconds instead of reps`() = runTest {
+        val viewModel = open(Workout("Core", listOf(routineExercise("plank"))))
+        viewModel.edit(viewModel.active.draft!!.copy(weightKg = 0.0, amount = 45))
+
+        viewModel.logSet()
+
+        assertEquals(45, store.sets.value.single().durationSeconds)
+        assertEquals(0, store.sets.value.single().reps)
+    }
+
+    @Test
+    fun `a finished exercise gives way to the next one`() = runTest {
+        val viewModel = open()
+        viewModel.choose(0)
+
+        repeat(3) { viewModel.logSet() }
+
+        assertEquals("back_squat", viewModel.active.current?.exercise?.id)
+        assertEquals(3, viewModel.active.totalSets)
+    }
+
+    @Test
+    fun `there is no rest after the last set of the session`() = runTest {
+        val viewModel = open()
+        repeat(5) { viewModel.logSet() }
+        assertTrue(timer.rest.value != null)
+        timer.stop()
+
+        viewModel.logSet()
+
+        assertTrue(viewModel.active.isComplete)
+        assertNull(timer.rest.value)
+    }
+
+    @Test
+    fun `undo removes only the last set of the exercise and its rest`() = runTest {
+        val viewModel = open()
+        repeat(2) { viewModel.logSet() }
+
+        viewModel.undo()
+
+        assertEquals(1, store.sets.value.size)
+        assertEquals("bench_press", viewModel.active.current?.exercise?.id)
+        assertNull(timer.rest.value)
+    }
+
+    @Test
+    fun `undoing the last set of a finished exercise reopens it`() = runTest {
+        val viewModel = open()
+        repeat(3) { viewModel.logSet() }
+        viewModel.choose(0)
+
+        viewModel.undo()
+
+        assertEquals("bench_press", viewModel.active.current?.exercise?.id)
+        assertEquals(2, viewModel.active.current?.done?.size)
+    }
+
+    @Test
+    fun `a free session grows with the exercises added`() = runTest {
+        val viewModel = open(Workout("Libre", emptyList()))
+        assertNull(viewModel.active.current)
+
+        viewModel.addExercise(ExerciseCatalog.exercises.first { it.id == "back_squat" })
+
+        assertEquals("back_squat", viewModel.active.current?.exercise?.id)
+        assertTrue(viewModel.active.draft != null)
+    }
+
+    @Test
+    fun `exercises with sets cannot be removed`() = runTest {
+        val viewModel = open()
+        viewModel.logSet()
+        val (bench, squat) = viewModel.active.workout.exercises
+
+        viewModel.removeExercise(bench)
+        assertEquals(2, viewModel.active.workout.exercises.size)
+
+        viewModel.removeExercise(squat)
+        assertEquals(listOf("bench_press"), viewModel.active.workout.exercises.map { it.exercise.id })
+    }
+
+    @Test
+    fun `the number of sets stays within its limits`() = runTest {
+        val viewModel = open()
+        viewModel.changeSets(viewModel.active.workout.exercises[1], 5)
+        assertEquals(5, viewModel.active.workout.exercises[1].plan.sets)
+
+        viewModel.changeSets(viewModel.active.workout.exercises[1], 0)
+        assertEquals(5, viewModel.active.workout.exercises[1].plan.sets)
+    }
+
+    @Test
+    fun `finishing stops the rest and ends the session`() = runTest {
+        val viewModel = open()
+        viewModel.logSet()
+
+        viewModel.finish()
+
+        assertEquals(SessionState.Ended, viewModel.state.value)
+        assertNull(timer.rest.value)
+        assertEquals(1, store.sets.value.size)
+    }
+
+    @Test
+    fun `discarding also deletes the sets`() = runTest {
+        val viewModel = open()
+        viewModel.logSet()
+
+        viewModel.discard()
+
+        assertEquals(SessionState.Ended, viewModel.state.value)
+        assertEquals(emptyList<Any>(), store.sets.value)
+    }
+}

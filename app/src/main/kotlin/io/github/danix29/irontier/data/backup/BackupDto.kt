@@ -26,7 +26,8 @@ import kotlinx.serialization.Serializable
 
 /**
  * File format, kept apart from the database so each can change on its own.
- * Fields have no defaults: a missing one means a damaged file. Instants are epoch milliseconds.
+ * A missing field means a damaged file, except those with a default, which were added later.
+ * Instants are epoch milliseconds.
  */
 @Serializable
 internal data class BackupDto(
@@ -94,7 +95,14 @@ internal data class CheckInDto(
 )
 
 @Serializable
-internal data class SessionDto(val id: Long, val startedAt: Long, val endedAt: Long?, val checkInId: Long?)
+internal data class SessionDto(
+    val id: Long,
+    val startedAt: Long,
+    val endedAt: Long?,
+    val checkInId: Long?,
+    val title: String = "",
+    val exercises: List<RoutineExerciseDto> = emptyList(),
+)
 
 @Serializable
 internal data class SetDto(
@@ -140,18 +148,20 @@ internal fun ExerciseDto.toDomain() = Exercise(
 internal fun Routine.toDto() = RoutineDto(
     id = id,
     name = name,
-    exercises = exercises.map {
-        RoutineExerciseDto(it.exerciseId, it.sets, it.target.range.first, it.target.range.last, it.target.rir, it.restSeconds)
-    },
+    exercises = exercises.map { it.toDto() },
 )
+
+private fun RoutineExercise.toDto() =
+    RoutineExerciseDto(exerciseId, sets, target.range.first, target.range.last, target.rir, restSeconds)
 
 internal fun RoutineDto.toDomain() = Routine(
     name = name,
-    exercises = exercises.map {
-        RoutineExercise(it.exerciseId, it.sets, SetTarget(it.targetMin..it.targetMax, it.targetRir), it.restSeconds)
-    },
+    exercises = exercises.map { it.toDomain() },
     id = id,
 )
+
+private fun RoutineExerciseDto.toDomain() =
+    RoutineExercise(exerciseId, sets, SetTarget(targetMin..targetMax, targetRir), restSeconds)
 
 internal fun CheckIn.toDto() = CheckInDto(
     id, point.latitude, point.longitude, accuracyMeters, capturedAt.toEpochMilli(), photoFileName,
@@ -161,10 +171,12 @@ internal fun CheckInDto.toDomain() = CheckIn(
     GeoPoint(latitude, longitude), accuracyMeters, Instant.ofEpochMilli(capturedAt), photoFileName, id,
 )
 
-internal fun WorkoutSession.toDto() = SessionDto(id, startedAt.toEpochMilli(), endedAt?.toEpochMilli(), checkInId)
+internal fun WorkoutSession.toDto() = SessionDto(
+    id, startedAt.toEpochMilli(), endedAt?.toEpochMilli(), checkInId, title, exercises.map { it.toDto() },
+)
 
 internal fun SessionDto.toDomain() = WorkoutSession(
-    id, Instant.ofEpochMilli(startedAt), endedAt?.let(Instant::ofEpochMilli), checkInId,
+    id, Instant.ofEpochMilli(startedAt), endedAt?.let(Instant::ofEpochMilli), checkInId, title, exercises.map { it.toDomain() },
 )
 
 internal fun PerformedSet.toDto() = SetDto(

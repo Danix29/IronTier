@@ -42,7 +42,10 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
-        unitTests.all { it.useJUnitPlatform() }
+        unitTests.all {
+            it.useJUnitPlatform()
+            it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4)
+        }
     }
 }
 
@@ -80,6 +83,7 @@ dependencies {
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(testFixtures(project(":domain")))
     testRuntimeOnly(libs.junit.platform.launcher)
 
     // Robolectric only runs on JUnit 4, so integration tests go through the vintage engine.
@@ -87,6 +91,9 @@ dependencies {
     testRuntimeOnly(libs.junit.vintage.engine)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    debugImplementation(libs.compose.ui.test.manifest)
     testImplementation(libs.hilt.android.testing)
     kspTest(libs.hilt.compiler)
     kspTest(libs.kotlin.metadata.jvm)

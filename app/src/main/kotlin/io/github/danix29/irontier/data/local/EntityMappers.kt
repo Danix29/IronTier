@@ -55,9 +55,19 @@ internal fun CheckInEntity.toDomain() = CheckIn(
     id = id,
 )
 
-internal fun WorkoutSession.toEntity() = WorkoutSessionEntity(id, startedAt, endedAt, checkInId)
+internal fun WorkoutSession.toEntity() = WorkoutSessionEntity(id, startedAt, endedAt, checkInId, title)
 
-internal fun WorkoutSessionEntity.toDomain() = WorkoutSession(id, startedAt, endedAt, checkInId)
+internal fun SessionWithExercises.toDomain() = WorkoutSession(
+    id = session.id,
+    startedAt = session.startedAt,
+    endedAt = session.endedAt,
+    checkInId = session.checkInId,
+    title = session.title,
+    exercises = exercises.sortedBy { it.position }.map { it.planned.toDomain() },
+)
+
+internal fun List<RoutineExercise>.toSessionEntities(sessionId: Long): List<SessionExerciseEntity> =
+    mapIndexed { position, exercise -> SessionExerciseEntity(sessionId, position, exercise.toColumns()) }
 
 internal fun PerformedSet.toEntity() = PerformedSetEntity(
     sessionId = sessionId,
@@ -83,24 +93,18 @@ internal fun PerformedSetEntity.toDomain() = PerformedSet(
 
 internal fun Routine.toEntity() = RoutineEntity(id, name)
 
-internal fun Routine.toExerciseEntities(): List<RoutineExerciseEntity> = exercises.mapIndexed { position, exercise ->
-    RoutineExerciseEntity(
-        routineId = id,
-        position = position,
-        exerciseId = exercise.exerciseId,
-        sets = exercise.sets,
-        targetMin = exercise.target.range.first,
-        targetMax = exercise.target.range.last,
-        targetRir = exercise.target.rir,
-        restSeconds = exercise.restSeconds,
-    )
-}
+internal fun Routine.toExerciseEntities(): List<RoutineExerciseEntity> =
+    exercises.mapIndexed { position, exercise -> RoutineExerciseEntity(id, position, exercise.toColumns()) }
 
 internal fun RoutineWithExercises.toDomain() = Routine(
     name = routine.name,
     // Room does not guarantee the order of a relation.
-    exercises = exercises.sortedBy { it.position }.map {
-        RoutineExercise(it.exerciseId, it.sets, SetTarget(it.targetMin..it.targetMax, it.targetRir), it.restSeconds)
-    },
+    exercises = exercises.sortedBy { it.position }.map { it.planned.toDomain() },
     id = routine.id,
 )
+
+private fun RoutineExercise.toColumns() =
+    PlannedExerciseColumns(exerciseId, sets, target.range.first, target.range.last, target.rir, restSeconds)
+
+private fun PlannedExerciseColumns.toDomain() =
+    RoutineExercise(exerciseId, sets, SetTarget(targetMin..targetMax, targetRir), restSeconds)

@@ -7,8 +7,8 @@ Todo vive en el almacenamiento privado de la app. No hay red ni copia en la nube
 | Dato | Almacén |
 |---|---|
 | Ejercicios, movilidad, rutinas, sesiones, series y check-ins | Room, `irontier.db` |
-| Perfil biométrico y gimnasio habitual | DataStore Preferences, `user.preferences_pb` |
-| Fotos de check-in | Archivos privados (fase 4). Room solo guarda el nombre |
+| Perfil biométrico, gimnasio habitual, ajustes y descanso en curso | DataStore Preferences, `user.preferences_pb` |
+| Fotos de check-in | WebP en `files/checkins/`. Room solo guarda el nombre |
 
 ## Reglas
 
@@ -16,6 +16,8 @@ Todo vive en el almacenamiento privado de la app. No hay red ni copia en la nube
 - **Ejercicios de serie:** son de solo lectura. Solo se editan y borran los propios.
 - **Borrar un ejercicio propio** lo quita de las rutinas y conserva las series hechas. Por eso `performed_sets.exercise_id` no tiene clave foránea.
 - **Sesión activa:** solo puede haber una. `startSession` devuelve la que ya esté abierta.
+- **Plan de la sesión:** al empezar se copia en `session_exercises`, así que editar o borrar la rutina no altera la sesión en curso.
+- **Borrar un check-in** borra su foto y conserva la sesión.
 - **Edad:** se guarda la fecha de nacimiento y la edad se calcula en cada uso.
 - **Preferencias dañadas:** se leen como ausentes y la app vuelve a pedirlas.
 
@@ -29,9 +31,13 @@ Si solo cambia el catálogo, también hace falta una versión nueva, con una mig
 
 ## Copia de seguridad
 
-Un único archivo JSON con `format`, `version` y todos los datos del usuario, sin el catálogo ni las fotos.
+Un único archivo JSON con `format`, `version` y todos los datos del usuario, sin el catálogo, las fotos ni los ajustes. Los ajustes son del móvil y sobreviven a una importación.
 
 - **Importar reemplaza** todos los datos. Antes se valida el archivo entero, incluidas las referencias entre registros. Si algo falla, no se modifica nada.
 - **Versiones:** un archivo de una versión futura se rechaza con `UnsupportedVersion`. `backup-v1.json` (tests) fija el formato 1 y debe poder leerse siempre.
 - **Límite:** 64 MB, para no agotar la memoria si se elige otro archivo por error.
 - **Privacidad:** el archivo no va cifrado e incluye perfil, ubicación del gimnasio y coordenadas de los check-ins.
+
+## CSV
+
+`SetCsv` exporta una fila por serie, solo como salida: no se puede importar. Sigue RFC 4180, con coma como separador, punto decimal y fechas UTC. Los textos que empiezan por `=`, `+`, `-` o `@` se neutralizan para que una hoja de cálculo no los ejecute como fórmulas.
