@@ -86,7 +86,7 @@ const [ana, luis] = [new Client("Smoke A"), new Client("Smoke B")];
 const now = Date.now();
 const privacy = { hideBodyWeight: true, hideLocation: true, sharePhotos: true, invisible: false };
 const summary = {
-  name: ana.name, privacy, globalScore: 0.4, muscleScores: { CHEST: 0.62 }, weeklySets: { CHEST: 6 }, weekStart: "2026-12-28",
+  globalScore: 0.4, muscleScores: { CHEST: 0.62 }, weeklySets: { CHEST: 6 }, weekStart: "2026-12-28",
   streak: { weeks: 1, days: 1, target: 4 }, bodyWeightKg: 80, records: [{ exerciseId: "bench_press", score: 0.62, achievedAt: now }],
 };
 const exercises = [{ exerciseId: "bench_press", name: "Press de banca", sets: [{ weightKg: 80, reps: 8, seconds: 0, rir: 2, oneRepMaxKg: 106.7 }] }];
@@ -108,7 +108,8 @@ try {
     await luis.send("POST", `/v1/friends/${ana.id}/accept`, undefined, 204);
   });
   await step("sync and authenticated read (D1)", async () => {
-    await ana.send("PUT", "/v1/me", summary, 204);
+    await ana.send("PUT", "/v1/me", { name: ana.name, privacy }, 204);
+    await ana.send("PUT", "/v1/me/summary", summary, 204);
     const { friends } = await (await luis.send("GET", "/v1/friends")).json();
     assert.equal(friends[0].summary.muscleScores.CHEST, 0.62);
     assert.equal(friends[0].summary.bodyWeightKg, null, "hidden body weight must not be stored");

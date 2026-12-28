@@ -1,6 +1,6 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
-import { befriend, Client, session, sharing, webp } from "./client";
+import { befriend, Client, session, settings, summary, webp } from "./client";
 
 /** A full table scan would eat the daily quota of the free plan as the number of users grows. */
 describe("queries", () => {
@@ -14,7 +14,8 @@ describe("queries", () => {
 
     const [ana, luis] = await Promise.all([Client.registered("Ana"), Client.registered("Luis")]);
     await befriend(ana, luis);
-    await ana.send("PUT", "/v1/me", sharing({ sharePhotos: true }));
+    await ana.send("PUT", "/v1/me", settings({ sharePhotos: true }));
+    await ana.send("PUT", "/v1/me/summary", summary());
     await ana.send("POST", "/v1/sessions", session());
     await ana.send("PUT", `/v1/sessions/${session().id}/photo`, webp());
     await luis.send("GET", "/v1/friends");

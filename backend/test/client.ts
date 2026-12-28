@@ -83,8 +83,6 @@ export async function befriend(a: Client, b: Client): Promise<void> {
 export const errorOf = async (response: Response): Promise<string> => ((await response.json()) as { error: string }).error;
 
 export const summary = (overrides: object = {}) => ({
-  name: "Ana",
-  privacy: { hideBodyWeight: true, hideLocation: true, sharePhotos: false, invisible: false },
   globalScore: 0.42,
   muscleScores: { CHEST: 0.62, QUADS: 0.5 },
   weeklySets: { CHEST: 6, TRICEPS: 3 },
@@ -95,7 +93,10 @@ export const summary = (overrides: object = {}) => ({
   ...overrides,
 });
 
-export const sharing = (privacy: object) => summary({ privacy: { ...summary().privacy, ...privacy } });
+export const settings = (privacy: object = {}, name = "Ana") => ({
+  name,
+  privacy: { hideBodyWeight: true, hideLocation: true, sharePhotos: false, invisible: false, ...privacy },
+});
 
 export const session = (overrides: object = {}) => ({
   id: 1_798_000_000_000,

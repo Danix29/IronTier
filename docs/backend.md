@@ -55,7 +55,8 @@ Los errores son `{"error": "<código>"}`. Las lecturas de JSON llevan `ETag` y r
 | Ruta | Qué hace |
 |---|---|
 | `POST /v1/users` | Registra la clave pública y asigna el código `IRON-XXXX` |
-| `PUT /v1/me` | Sincroniza nombre, privacidad, Tiers, volumen semanal, racha y récords |
+| `PUT /v1/me` | Cambia el nombre y los ajustes de privacidad |
+| `PUT /v1/me/summary` | Sincroniza Tiers, volumen semanal, racha y récords |
 | `DELETE /v1/me` | Borra la cuenta y todo lo que compartió |
 | `GET /v1/friends` | Amigos con su resumen y solicitudes pendientes |
 | `POST /v1/friends` | Pide amistad con un código |
