@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -66,6 +67,7 @@ internal fun BodyMap(
     selected: MuscleGroup?,
     onSelect: (MuscleGroup?) -> Unit,
     modifier: Modifier = Modifier,
+    drawGem: DrawScope.(Path, GemCut, GemMaterial) -> Unit = DrawScope::drawGem,
 ) {
     val muscles = BodyFigure.muscles(view)
     val materials = muscles.keys.associateWith(materialOf)
@@ -75,9 +77,10 @@ internal fun BodyMap(
     val haptics = LocalHapticFeedback.current
     val light = LocalLight.current
     var corner by remember { mutableStateOf(Offset.Zero) }
-    val lifts = muscles.keys.associateWith {
+    // Read through a state, and only to draw: a new map given to the gems would make them all again.
+    val lifts by rememberUpdatedState(muscles.keys.associateWith {
         key(it) { animateFloatAsState(if (it == selected) 1f else 0f, spring(dampingRatio = 0.55f, stiffness = 380f), label = "lift") }
-    }
+    })
     val dim = animateFloatAsState(if (selected == null) 0f else GemLift.DIM, tween(DIM_MILLIS), label = "dim")
 
     Box(
@@ -110,7 +113,7 @@ internal fun BodyMap(
             },
         )
         Crossfade(materials, animationSpec = tween(FADE_MILLIS), label = "gems") { shown ->
-            Gems(view, shown, lifts, { dim.value }, { light.position - corner })
+            Gems(view, shown, { lifts }, { dim.value }, { light.position - corner }, drawGem)
         }
     }
 }
@@ -120,14 +123,16 @@ internal fun BodyMap(
 private fun Gems(
     view: BodyView,
     materials: Map<MuscleGroup, GemMaterial>,
-    lifts: Map<MuscleGroup, State<Float>>,
+    lifts: () -> Map<MuscleGroup, State<Float>>,
     dim: () -> Float,
     light: () -> Offset,
+    drawGem: DrawScope.(Path, GemCut, GemMaterial) -> Unit,
 ) {
     val muscles = BodyFigure.muscles(view)
     Spacer(
         Modifier.fillMaxSize().graphicsLayer(compositingStrategy = LayerStrategy.Offscreen).drawWithCache {
             val unit = size.width / BodyFigure.WIDTH
+            if (unit <= 0f) return@drawWithCache onDrawBehind {}
             val gems = obtainGraphicsLayer().apply {
                 compositingStrategy = CompositingStrategy.Offscreen
                 record {
@@ -143,7 +148,7 @@ private fun Gems(
                 dimmed.alpha = 1 - dim()
                 drawLayer(dimmed)
                 scale(unit, unit, pivot = Offset.Zero) {
-                    lifts.forEach { (muscle, lift) ->
+                    lifts().forEach { (muscle, lift) ->
                         if (lift.value > 0f) {
                             drawLifted(muscles.getValue(muscle), BodyFigure.pivots(view).getValue(muscle), lift.value) {
                                 scale(1 / unit, 1 / unit, pivot = Offset.Zero) { drawLayer(gems) }
@@ -194,7 +199,7 @@ internal fun TierGem(tier: Tier, modifier: Modifier = Modifier) {
             val unit = size.width / LooseGem.SIZE
             val gem = obtainGraphicsLayer().apply {
                 compositingStrategy = CompositingStrategy.Offscreen
-                record { scale(unit, unit, pivot = Offset.Zero) { drawGem(LooseGem.path, LooseGem.cut, tier.material) } }
+                record { scale(unit, unit, pivot = Offset.Zero) { drawGem(LooseGem.path, LooseGem.cut, tier.material, Size(LooseGem.SIZE, LooseGem.SIZE)) } }
             }
             onDrawBehind { drawLayer(gem) }
         },
@@ -205,7 +210,7 @@ private object LooseGem {
     const val SIZE = 40f
     private const val DATA = "M20,2 L34,9 L38,22 L28,37 L12,37 L2,22 L6,9 Z"
     val path = PathParser().parsePathString(DATA).toPath()
-    val cut = GemCut.of(listOf(DATA), SIZE)
+    val cut = GemCut.of(listOf(DATA), mirrorWidth = null)
 }
 
 private const val FADE_MILLIS = 350

@@ -21,7 +21,10 @@ import io.github.danix29.irontier.presentation.nav.PlanCodec
 import java.io.IOException
 import java.time.Clock
 import java.time.ZoneId
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -71,7 +74,9 @@ class CheckInViewModel @Inject constructor(
     private val workout = CheckInDestination.from(savedState).let { Workout(it.title, PlanCodec.decode(it.plan)) }
     private val mutableState = MutableStateFlow<CheckInState>(CheckInState.Framing)
     val state: StateFlow<CheckInState> = mutableState.asStateFlow()
-    private var checking: Job? = null
+
+    /** The camera answers on its own thread. */
+    private val checking = AtomicReference<Job?>(null)
 
     fun retry() {
         mutableState.value = CheckInState.Framing
@@ -87,13 +92,24 @@ class CheckInViewModel @Inject constructor(
 
     fun onPhoto(jpeg: ByteArray, rotationDegrees: Int) {
         mutableState.value = CheckInState.Working
-        checking?.cancel()
-        checking = viewModelScope.launch {
+        val check = viewModelScope.launch(start = CoroutineStart.LAZY) {
             // Both at once: the fix can take several seconds.
-            val photo = async { runCatching { compressor.compress(jpeg, rotationDegrees) }.getOrNull() }
+            val photo = async { compressed(jpeg, rotationDegrees) }
             val outcome = location.currentFix()
             mutableState.value = photo.await()?.let { review(it, outcome) } ?: CheckInState.Rejected(Rejection.PhotoFailed)
         }
+        checking.getAndSet(check)?.cancel()
+        check.start()
+    }
+
+    /** Null when the photo cannot be used, whatever the reason. */
+    private suspend fun compressed(jpeg: ByteArray, rotationDegrees: Int): ByteArray? = try {
+        compressor.compress(jpeg, rotationDegrees)
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        Log.w(TAG, "photo could not be compressed", error)
+        null
     }
 
     private suspend fun review(photo: ByteArray, outcome: LocationOutcome): CheckInState = when (outcome) {

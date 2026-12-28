@@ -1,5 +1,6 @@
 package io.github.danix29.irontier.domain.gym
 
+import io.github.danix29.irontier.domain.model.PerformedSet
 import java.time.DayOfWeek
 
 enum class Zone { FREE_WEIGHTS, MACHINES, CABLES, FLOOR }
@@ -49,9 +50,15 @@ data class GymLoads(
 ) {
     init {
         require(barKg in 0.0..30.0) { "barKg out of range: $barKg" }
-        require(platesKg.isNotEmpty() && platesKg.all { it > 0 }) { "there must be plates, all of them positive" }
+        require(platesKg.isNotEmpty() && platesKg.all { it in PLATE_RANGE_KG }) { "there must be plates, all of them in $PLATE_RANGE_KG" }
         require(dumbbellStepKg > 0 && dumbbellMaxKg >= dumbbellStepKg) { "invalid dumbbells" }
         require(stackStepKg > 0) { "stackStepKg must be positive, was $stackStepKg" }
+    }
+
+    internal val side by lazy { PlateSums(platesKg, (PerformedSet.MAX_WEIGHT_KG - barKg) / 2) }
+
+    companion object {
+        val PLATE_RANGE_KG = 0.25..50.0
     }
 }
 

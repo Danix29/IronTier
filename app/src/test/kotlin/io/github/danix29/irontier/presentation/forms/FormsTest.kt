@@ -74,6 +74,13 @@ class FormsTest {
     }
 
     @Test
+    fun `a man whose waist is not wider than the neck has measured something wrong`() {
+        val man = ProfileForm.of(PROFILE).copy(sex = BiologicalSex.MALE, bodyFatInput = BodyFatInput.TAPE, neck = "45", waist = "45")
+        assertNull(man.toProfile(today))
+        assertEquals(BodyMeasurements(45.0, 46.0), man.copy(waist = "46").toProfile(today)?.measurements)
+    }
+
+    @Test
     fun `body composition survives the round trip`() {
         listOf(
             PROFILE.copy(bodyFatPercent = 15.5),

@@ -51,6 +51,7 @@
     <string name="rank_up_other">%1$s a %2$s</string>
     <string name="rank_up_close">Continuar</string>
     <string name="record">Récord</string>
+    <string name="closest_promotion">Lo más cerca de subir: %1$s, %2$s</string>
     <string name="rank_progress">%1$d %% del camino a %2$s</string>
     <string name="muscle_unranked">Registra un ejercicio que lo trabaje como músculo principal.</string>
     <string name="muscle_volume">%1$s series efectivas por semana. Entrenado %2$d de las últimas 8 semanas.</string>
@@ -152,6 +153,8 @@
     <string name="time_total">%1$d min en total</string>
     <string name="time_parts">Calentamiento %1$d, trabajo %2$d, descanso %3$d y cambios de puesto %4$d min.</string>
     <string name="readiness_question">¿Cómo vienes hoy?</string>
+    <string name="short_session">Sesión corta</string>
+    <string name="short_session_detail">Solo hoy: los básicos que caben en 25 minutos.</string>
     <string name="readiness_low">Flojo</string>
     <string name="readiness_normal">Normal</string>
     <string name="readiness_high">Fuerte</string>
@@ -542,6 +545,7 @@
     <string name="body_fat_why">Es opcional. Con ella, las calorías y tus rangos se calculan sobre tu masa sin grasa.</string>
     <string name="body_fat_percent">Grasa corporal (%)</string>
     <string name="tape_how_male">Mide el cuello bajo la nuez y la cintura a la altura del ombligo, sin meter tripa.</string>
+    <string name="waist_too_small">La cintura tiene que medir más que el cuello. Repite las dos medidas.</string>
     <string name="tape_how_female">Mide el cuello, la cintura por su parte más estrecha y la cadera por la más ancha, sin apretar.</string>
     <string name="neck">Cuello (cm)</string>
     <string name="waist">Cintura (cm)</string>

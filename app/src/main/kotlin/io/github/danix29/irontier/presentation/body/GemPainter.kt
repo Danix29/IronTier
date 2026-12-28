@@ -4,6 +4,7 @@ import android.graphics.RuntimeShader
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -21,7 +22,11 @@ import org.intellij.lang.annotations.Language
  * Draws one muscle as a gem, in figure units. It is meant to be recorded once in a layer: nothing here is cheap
  * enough to run on every frame, and nothing here changes with time.
  */
-internal fun DrawScope.drawGem(path: Path, cut: GemCut, material: GemMaterial) {
+internal fun DrawScope.drawGem(path: Path, cut: GemCut, material: GemMaterial) =
+    drawGem(path, cut, material, Size(BodyFigure.WIDTH, BodyFigure.HEIGHT))
+
+/** @param area of the whole drawing the shape belongs to, which the light crosses from corner to corner. */
+internal fun DrawScope.drawGem(path: Path, cut: GemCut, material: GemMaterial, area: Size) {
     drawPath(path, opaque(material.base))
     clipPath(path) {
         drawFacets(cut, material)
@@ -33,7 +38,7 @@ internal fun DrawScope.drawGem(path: Path, cut: GemCut, material: GemMaterial) {
         Brush.linearGradient(
             listOf(opaque(material.light).copy(alpha = BEVEL_LIGHT), opaque(material.deep).copy(alpha = BEVEL_DARK)),
             start = Offset.Zero,
-            end = Offset(BodyFigure.WIDTH, BodyFigure.HEIGHT),
+            end = Offset(area.width, area.height),
         ),
         style = Stroke(width = 0.7f),
     )
@@ -71,15 +76,28 @@ private fun DrawScope.drawSheen(cut: GemCut, material: GemMaterial) = cut.stones
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private fun DrawScope.drawSurface(path: Path, cut: GemCut, material: GemMaterial) {
-    val shader = RuntimeShader(SURFACE)
-    // One shader serves both halves: it folds the figure at its axis to find the closest stone.
-    val stone = cut.stones.first()
-    shader.setFloatUniform("stone", stone.x, stone.y, stone.radius)
+    val shader = Surface.shader
+    val stones = FloatArray(MAX_STONES * 3)
+    cut.stones.take(MAX_STONES).forEachIndexed { index, stone ->
+        stones[index * 3] = stone.x
+        stones[index * 3 + 1] = stone.y
+        stones[index * 3 + 2] = stone.radius
+    }
+    shader.setFloatUniform("stones", stones)
     shader.setColorUniform("light", (0xFF000000 or material.light.toLong()).toInt())
     shader.setFloatUniform("metal", material.brushed, material.gloss)
     shader.setFloatUniform("crystal", material.glow, material.iridescence, material.sparkle)
     drawPath(path, ShaderBrush(shader))
 }
+
+/** Compiled once. Drawing copies its values, so the next gem can change them. Only the main thread draws. */
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private object Surface {
+    val shader = RuntimeShader(SURFACE)
+}
+
+/** Those of the abdomen, the muscle with most pieces, on both sides. */
+internal const val MAX_STONES = 10
 
 /**
  * Light on top of the facets, as premultiplied color. Coordinates are figure units.
@@ -87,7 +105,7 @@ private fun DrawScope.drawSurface(path: Path, cut: GemCut, material: GemMaterial
  */
 @Language("AGSL")
 private const val SURFACE = """
-uniform float3 stone;
+uniform float3 stones[$MAX_STONES];
 layout(color) uniform half4 light;
 uniform float2 metal;
 uniform float3 crystal;
@@ -115,13 +133,17 @@ float stars(float2 p) {
 }
 
 half4 main(float2 p) {
-    float2 fold = float2(100.0 + abs(p.x - 100.0) * sign(stone.x - 100.0), p.y);
-    float2 d = (fold - stone.xy) / stone.z;
+    // Every piece shines from its own core.
+    float core = 0.0;
+    for (int i = 0; i < $MAX_STONES; i++) {
+        float2 d = (p - stones[i].xy) / max(stones[i].z, 0.001);
+        core = max(core, exp(-dot(d, d) * 5.5));
+    }
 
     float streak = metal.x * streaks(p) * 0.20;
     float band = dot(p, float2(0.62, 0.78));
     float sheen = metal.y * 0.20 * pow(0.5 + 0.5 * sin(band * 0.16), 10.0);
-    float glow = crystal.x * 0.62 * exp(-dot(d, d) * 5.5);
+    float glow = crystal.x * 0.62 * core;
     float star = crystal.z * stars(p);
 
     float3 rainbow = 0.5 + 0.5 * cos(6.2832 * (band * 0.018 + float3(0.0, 0.33, 0.67)));

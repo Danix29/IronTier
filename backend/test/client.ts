@@ -1,4 +1,5 @@
-import { SELF } from "cloudflare:test";
+import { createScheduledController, env, SELF } from "cloudflare:test";
+import worker from "../src/index";
 
 const encoder = new TextEncoder();
 
@@ -83,6 +84,11 @@ export class Client {
   }
 }
 
+/** What runs every night by itself. */
+export async function nightly(): Promise<void> {
+  await worker.scheduled(createScheduledController(), env);
+}
+
 export async function befriend(a: Client, b: Client): Promise<void> {
   await a.send("POST", "/v1/friends", { code: b.friendCode });
   await b.send("POST", `/v1/friends/${a.id}/accept`);
@@ -149,4 +155,14 @@ export function webp(chunks: [name: string, length: number, start?: number[]][] 
     offset += 8 + length + (length % 2);
   }
   return bytes;
+}
+
+export const OCCUPANCY = "/v1/gyms/basic_fit_hilados/occupancy";
+
+/** A report for the hour it is in the gym, or for some hours later or earlier. */
+export function reportNow(percent = 50, hoursLater = 0): { day: number; hour: number; percent: number } {
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", weekday: "short", hour: "2-digit", hourCycle: "h23" })
+    .formatToParts(Date.now() + hoursLater * 3_600_000);
+  const of = (type: string) => parts.find((part) => part.type === type)!.value;
+  return { day: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(of("weekday")) + 1, hour: Number(of("hour")), percent };
 }

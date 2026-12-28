@@ -11,6 +11,7 @@ import io.github.danix29.irontier.domain.routine.RoutineDay
 import io.github.danix29.irontier.domain.routine.SetPrescription
 import io.github.danix29.irontier.domain.routine.WarmUp
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -39,7 +40,8 @@ class BalanceEngineTest {
     @Test
     fun `a full day trades sets instead of getting longer`() {
         val week = BalanceEngine.rebalance(listOf(day("bench_press" to 5, "lat_pulldown" to 3), day("bench_press" to 5), day("cable_fly" to 5)), CATALOG.values.toList(), profile(), SetLimits(day = 8))
-        assertEquals(listOf(3, 5), week.first().exercises.map { it.sets })
+        assertEquals(listOf(2, 5), week.first().exercises.map { it.sets })
+        assertEquals(week.setsOf { it.isPull }, week.setsOf { it.isPush })
     }
 
     @Test
@@ -97,5 +99,31 @@ class BalanceEngineTest {
     @Test
     fun `R030 direct trunk work waits for the axial lifts`() {
         assertEquals("hanging_leg_raise", order("hanging_leg_raise", "back_squat", "romanian_deadlift").last())
+    }
+
+    @Test
+    fun `R021 what cannot grow makes the other side shrink`() {
+        val days = listOf(
+            day("bench_press" to 4, "dumbbell_bench_press" to 4, "machine_chest_press" to 4, "overhead_press" to 4),
+            day("lat_pulldown" to 4, "machine_row" to 4),
+        )
+        val balanced = BalanceEngine.rebalance(days, emptyList(), profile(), SetLimits(day = 26, exercise = 4)).flatMap { it.exercises }
+        fun sets(filter: (MovementPattern) -> Boolean) = balanced.filter { filter(ExerciseTraits.of(it.exercise).pattern) }.sumOf { it.sets }
+        assertTrue(sets { it.isPush } < 16, "${sets { it.isPush }}")
+        assertTrue(balanced.all { it.sets >= 2 })
+    }
+
+    @Test
+    fun `R025 and R028 there is something in between whenever there is something to put there`() {
+        val order = BalanceEngine.order(items("back_squat", "deadlift", "dumbbell_curl", "bench_press", "dumbbell_bench_press", "lateral_raise"), context())
+        for ((first, second) in order.zipWithNext()) {
+            assertFalse(first.traits.isAxial && second.traits.isAxial, order.ids().toString())
+            assertTrue(first.exercise.primaryMuscles.none { it in second.exercise.primaryMuscles }, order.ids().toString())
+        }
+    }
+
+    @Test
+    fun `R079 the last accessory stays where it is when it separates two axial lifts`() {
+        assertEquals("dumbbell_curl", order("back_squat", "deadlift", "dumbbell_curl")[1])
     }
 }

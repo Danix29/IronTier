@@ -4,6 +4,10 @@ compatibility_date = "2026-12-01"
 workers_dev = true
 preview_urls = false
 
+# 4:00 UTC: old signatures and the reports of the day. Free, up to five of these per account.
+[triggers]
+crons = ["0 4 * * *"]
+
 # The landing page and the web app for iPhone. Requests for these files are free and never reach the Worker.
 [assets]
 directory = "./public"

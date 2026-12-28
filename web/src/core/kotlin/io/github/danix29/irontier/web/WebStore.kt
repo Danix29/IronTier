@@ -80,7 +80,7 @@ internal class WebStore(initial: BackupSnapshot = EMPTY, settings: TrainingSetti
 
     private fun <T> observe(part: (BackupSnapshot) -> T): Flow<T> = state.map(part).distinctUntilChanged()
 
-    override val ranks: Flow<BestRanks?> = bestRanks
+    override val ranks: StateFlow<BestRanks?> = bestRanks
 
     override suspend fun save(ranks: BestRanks) {
         bestRanks.value = ranks
@@ -90,7 +90,7 @@ internal class WebStore(initial: BackupSnapshot = EMPTY, settings: TrainingSetti
 
     override suspend fun save(profile: UserProfile) = state.update { it.copy(profile = profile) }
 
-    override val settings: Flow<TrainingSettings> = trainingSettings
+    override val settings: StateFlow<TrainingSettings> = trainingSettings
 
     override suspend fun save(settings: TrainingSettings) {
         trainingSettings.value = settings

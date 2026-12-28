@@ -47,6 +47,7 @@ import io.github.danix29.irontier.presentation.components.Panel
 import io.github.danix29.irontier.presentation.components.QuietButton
 import io.github.danix29.irontier.presentation.components.SectionTitle
 import io.github.danix29.irontier.presentation.components.ToggleRow
+import io.github.danix29.irontier.presentation.components.forgetPhotos
 import io.github.danix29.irontier.presentation.theme.IronColors
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -90,6 +91,7 @@ class OnlineViewModel @Inject constructor(private val repository: SocialAccountR
     fun leave() = attempt(R.string.leave_done) {
         repository.leave()
         hideKey()
+        forgetPhotos()
     }
 
     private companion object {

@@ -2,6 +2,7 @@ package io.github.danix29.irontier.domain.coach
 
 import io.github.danix29.irontier.domain.catalog.ExerciseTraits
 import io.github.danix29.irontier.domain.model.ExperienceLevel
+import io.github.danix29.irontier.domain.model.LoadType
 import io.github.danix29.irontier.domain.model.Mechanic
 import io.github.danix29.irontier.domain.model.TrainingGoal
 import java.time.Duration
@@ -14,8 +15,9 @@ import kotlin.math.ceil
  * @property week from 1 to [length]; the last one is the deload.
  * @property block how many blocks were finished before, without a long break.
  * @property isReturn first week after a long break.
+ * @property startedAt first day of this block.
  */
-data class BlockPhase(val week: Int, val length: Int, val block: Int, val isReturn: Boolean) {
+data class BlockPhase(val week: Int, val length: Int, val block: Int, val isReturn: Boolean, val startedAt: Instant) {
     val isDeload: Boolean get() = week == length
     val isLastLoad: Boolean get() = week == length - 1
 }
@@ -38,13 +40,15 @@ object Periodizer {
             ExperienceLevel.INTERMEDIATE -> 5
             ExperienceLevel.ADVANCED -> 4
         }
-        val dates = context.trainingDates
+        // A workout saved while the clock was ahead must not put today before the block.
+        val dates = context.trainingDates.filter { it <= context.now }
         val start = blockStart(dates, context.now)
         val weeks = (Duration.between(start, context.now).toDays() / DAYS_PER_WEEK).toInt()
         // R008: only a return if there was training before the break.
         val isReturn = weeks == 0 && dates.isNotEmpty() && dates.first() < start
         val week = if (Autoregulator.needsDeload(context)) length else weeks % length + 1
-        return BlockPhase(week, length, weeks / length, isReturn)
+        val block = weeks / length
+        return BlockPhase(week, length, block, isReturn, start + Duration.ofDays(block.toLong() * length * DAYS_PER_WEEK))
     }
 
     /** First training day after the last long break; now when the break is still going on. */
@@ -87,22 +91,20 @@ object Periodizer {
         val isCompound = exercise.mechanic == Mechanic.COMPOUND
         val waves = context.occurrence % 2 == 1 && context.profile.experience != ExperienceLevel.BEGINNER // R005 and R007
         return when {
-            wasHeavyRecently(context) -> shift(WAVE_REPS).note("R010", "Este movimiento fue pesado hace menos de 48 h: hoy, más repeticiones y menos peso.")
-            waves -> shift(WAVE_REPS)
-            phase.isLastLoad && isCompound && context.profile.goal == TrainingGoal.STRENGTH -> shift(-1) // R009
+            exercise.loadType == LoadType.DURATION -> this
+            wasHeavyRecently(context) ->
+                shiftReps(WAVE_REPS).note("R010", "Este movimiento fue pesado hace menos de 48 h: hoy, más repeticiones y menos peso.")
+            phase.isLastLoad && isCompound && context.profile.goal == TrainingGoal.STRENGTH -> shiftReps(-1) // R009
+            waves -> shiftReps(WAVE_REPS)
             else -> this
         }
     }
 
-    private fun CoachItem.shift(reps: Int): CoachItem {
-        val range = (target.range.first + reps).coerceAtLeast(1)..(target.range.last + reps).coerceAtLeast(1)
-        return copy(target = target.copy(range = range), isShifted = true)
-    }
-
-    /** R010. */
+    /** R010. A few pull-ups close to failure are as heavy as a loaded bar. */
     private fun CoachItem.wasHeavyRecently(context: CoachContext): Boolean = context.history.any { set ->
-        set.weightKg > 0 && set.reps in 1..HEAVY_REPS &&
+        val other = context.catalog[set.exerciseId] ?: return@any false
+        set.reps in 1..HEAVY_REPS && set.isEffective && (set.weightKg > 0 || other.loadType == LoadType.BODYWEIGHT) &&
             Duration.between(set.completedAt, context.now) < HEAVY_RECOVERY &&
-            context.catalog[set.exerciseId]?.let { ExerciseTraits.of(it).pattern } == traits.pattern
+            ExerciseTraits.of(other).pattern == traits.pattern
     }
 }

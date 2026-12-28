@@ -13,7 +13,7 @@ object GymLogistics {
     private const val MIN_SETS = 2
     private const val SUPERSET_REST_SECONDS = 15
     private const val CALM_CONTENTION = 0.4
-    private const val RUSH_OCCUPANCY = 90
+    private const val CROWDED = 75
 
     /** R048: another exercise for the same job, or nothing if the gym has none. */
     fun replaceMissing(items: List<CoachItem>, context: CoachContext): List<CoachItem> {
@@ -30,13 +30,13 @@ object GymLogistics {
     /** R047: only changes what would really have a queue, and only for something with less. */
     fun avoidQueues(items: List<CoachItem>, context: CoachContext): List<CoachItem> {
         if (!context.today.isPeakMode) return items
-        val occupancy = maxOf(context.occupancy ?: 0, RUSH_OCCUPANCY)
+        val occupancy = context.expectedOccupancy
         val taken = items.mapTo(mutableSetOf()) { it.exercise.id }
         return items.map { item ->
             val wait = TrainingTimeAdvisor.wait(context.gym, item.traits.station, occupancy)
             if (TrainingTimeAdvisor.verdictOf(wait) == TimeVerdict.OPTIMAL) return@map item
             val other = SubstituteFinder.find(item.exercise, context, taken) { _, traits ->
-                traits.pattern == item.traits.pattern &&
+                traits.pattern == item.traits.pattern && JointGuard.allows(item, traits, context) &&
                     TrainingTimeAdvisor.verdictOf(TrainingTimeAdvisor.wait(context.gym, traits.station, occupancy)) == TimeVerdict.OPTIMAL
             }.firstOrNull() ?: return@map item
             taken += other.id
@@ -59,7 +59,11 @@ object GymLogistics {
     fun time(items: List<CoachItem>, warmUpSeconds: Int, context: CoachContext) = SessionTime(
         warmUpSeconds = warmUpSeconds,
         workSeconds = items.sumOf { workSeconds(it, context) },
-        restSeconds = items.sumOf { (it.sets - 1) * it.restSeconds },
+        restSeconds = items.withIndex().sumOf { (index, item) ->
+            // In a superset, the change to the second exercise comes after every set, also after the last one.
+            val leadsPair = item.superset != null && items.getOrNull(index + 1)?.superset == item.superset
+            (if (leadsPair) item.sets else item.sets - 1) * item.restSeconds
+        },
         setupSeconds = items.sumOf { it.traits.station.setupSeconds },
     )
 
@@ -67,9 +71,9 @@ object GymLogistics {
     fun canPair(first: CoachItem, second: CoachItem, context: CoachContext): Boolean {
         val areAccessories = first.exercise.mechanic == Mechanic.ISOLATION && second.exercise.mechanic == Mechanic.ISOLATION
         val areOpposed = first.exercise.primaryMuscles.none { it in second.exercise.primaryMuscles } &&
-            first.traits.pattern != second.traits.pattern
+            first.traits.pattern != second.traits.pattern && first.sets == second.sets
         if (!areAccessories || !areOpposed || first.superset != null || second.superset != null) return false
-        if (!context.today.isPeakMode || first.traits.station == second.traits.station) return true
+        if (context.expectedOccupancy < CROWDED || first.traits.station == second.traits.station) return true
         return listOf(first, second).all { context.gym.contentionOf(it.traits.station) <= CALM_CONTENTION }
     }
 
@@ -118,7 +122,8 @@ object GymLogistics {
     private fun shorten(items: List<CoachItem>, mechanic: Mechanic): List<CoachItem>? {
         val index = items.indices.filter { items[it].exercise.mechanic == mechanic && items[it].sets > MIN_SETS }
             .maxWithOrNull(compareBy({ items[it].sets }, { it })) ?: return null
-        return items.toMutableList().also { it[index] = it[index].withSets(it[index].sets - 1) }
+        val chosen = items[index]
+        return items.map { if (it === chosen || it.superset != null && it.superset == chosen.superset) it.withSets(it.sets - 1) else it }
     }
 
     private fun drop(items: List<CoachItem>, mechanic: Mechanic): List<CoachItem>? {

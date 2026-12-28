@@ -55,7 +55,6 @@ import io.github.danix29.irontier.domain.coach.CoachItem
 import io.github.danix29.irontier.domain.coach.LoadText
 import io.github.danix29.irontier.domain.model.LoadType
 import io.github.danix29.irontier.domain.model.PerformedSet
-import io.github.danix29.irontier.domain.routine.WeightStepper
 import io.github.danix29.irontier.domain.session.RestPeriod
 import io.github.danix29.irontier.domain.session.SessionExercise
 import io.github.danix29.irontier.domain.session.SetDraft
@@ -81,6 +80,7 @@ import io.github.danix29.irontier.presentation.exercises.ExercisePicker
 import io.github.danix29.irontier.presentation.motion.LocalChalk
 import io.github.danix29.irontier.presentation.theme.IronColors
 import io.github.danix29.irontier.presentation.theme.color
+import io.github.danix29.irontier.presentation.workout.CoolDownPanel
 import io.github.danix29.irontier.presentation.workout.SubstituteSheet
 import io.github.danix29.irontier.presentation.workout.TechniqueSheet
 import io.github.danix29.irontier.presentation.workout.paceText
@@ -226,6 +226,7 @@ fun SessionScreen(
             item { Hint(stringResource(R.string.session_empty)) }
         } else {
             exerciseDetail(current, state, actions, arrivals, { showsTechnique = true })
+            if (state.isComplete) item { CoolDownPanel(state.workout.coolDown) }
             item { ExactAlarmNotice() }
         }
     }
@@ -234,7 +235,7 @@ fun SessionScreen(
         Box(Modifier.fillMaxSize(), contentAlignment = BiasAlignment(0f, -0.2f)) { RecordStamp(record, shake, onRecordShown) }
     }
     if (showsList) ExerciseList(state, actions, { isDiscarding = true }, { showsList = false })
-    if (current != null && showsTechnique) TechniqueSheet(current.exercise, { showsTechnique = false })
+    if (current != null && showsTechnique) TechniqueSheet(current.exercise, { showsTechnique = false }, current.breathing)
     if (current != null && substitutes != null) {
         SubstituteSheet(current.exercise, substitutes, state.workout.bodyWeightKg, actions.substitute, actions.closeSubstitutes)
     }
@@ -352,8 +353,8 @@ private fun ColumnScope.SetInput(current: SessionExercise, draft: SetDraft, body
         Stepper(
             weightLabel,
             formatDecimal(draft.weightKg),
-            onMinus = { actions.edit(draft.copy(weightKg = WeightStepper.down(draft.weightKg))) },
-            onPlus = { actions.edit(draft.copy(weightKg = WeightStepper.up(draft.weightKg))) },
+            onMinus = { actions.edit(draft.copy(weightKg = current.lighterThan(draft.weightKg))) },
+            onPlus = { actions.edit(draft.copy(weightKg = current.heavierThan(draft.weightKg))) },
             modifier = Modifier.weight(1f),
             onEdit = { editsWeight = true },
         )

@@ -123,7 +123,7 @@ Cada uno de los **15 grupos musculares** es una gema facetada del material de su
 
 ### 🤝 Modo online opcional (apagado por defecto)
 
-Construido sobre **Cloudflare Workers Free Tier** (D1 + KV + Durable Objects con WebSocket Hibernation). Sin cuenta, la app no envía ni un byte.
+Construido sobre **Cloudflare Workers Free Tier** (D1 + KV + Durable Objects con WebSocket Hibernation). Sin cuenta no sale ningún dato tuyo; lo único que la app pide a la red es si hay una versión nueva, y se apaga en Ajustes.
 
 - **Sin contraseñas ni correo:** tu identidad es un par **Ed25519** cifrado con una clave AES-GCM guardada en el Android Keystore. Cada petición va firmada; dispones de una clave de recuperación en base32 con pantalla protegida contra capturas.
 - **Mecánicas entre amigos:** **Círculo** de actividad, **Duelo Versus** y comparador deslizante sobre la figura anatómica, **Coronas** por fuerza relativa (nunca por kilos brutos), **Reto semanal** del punto débil, **Fantasma offline** descargado una sola vez y **Salas en directo** con WebSocket efímero y QR.

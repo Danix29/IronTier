@@ -22,7 +22,7 @@ self.addEventListener("fetch", (event) => {
   const { request } = event;
   const url = new URL(request.url);
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
-  const path = url.pathname === "/app/index.html" ? "/app/" : url.pathname;
+  const path = ["/app", "/app/index.html"].includes(url.pathname) ? "/app/" : url.pathname;
   if (!FILES.includes(path)) return;
   event.respondWith(caches.open(CACHE).then((cache) => cache.match(path)).then((saved) => saved ?? fetch(request)));
 });

@@ -17,6 +17,7 @@ import io.github.danix29.irontier.domain.session.RestTimer
 import io.github.danix29.irontier.domain.settings.TrainingSettings
 import io.github.danix29.irontier.domain.social.GhostRepository
 import io.github.danix29.irontier.domain.social.LiveRooms
+import io.github.danix29.irontier.presentation.components.forgetPhotos
 import java.io.IOException
 import java.time.Clock
 import java.time.LocalDate
@@ -24,6 +25,7 @@ import java.time.ZoneId
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -93,10 +95,13 @@ class SettingsViewModel @Inject constructor(
     fun importBackup(uri: Uri) = fileOperation(R.string.import_failed) {
         when (val result = open(context.contentResolver.openInputStream(uri)).use { backup.import(it) }) {
             is ImportResult.Success -> {
-                // All three belonged to the session just replaced.
-                restTimer.stop()
-                rooms.leave()
-                ghosts.dismiss()
+                // All of it belonged to the data just replaced. Without a profile this screen is already closing.
+                withContext(NonCancellable) {
+                    restTimer.stop()
+                    rooms.leave()
+                    ghosts.dismiss()
+                }
+                forgetPhotos()
                 FileMessage(R.string.import_done, result.summary.sets)
             }
             is ImportResult.UnsupportedVersion -> FileMessage(R.string.import_newer)

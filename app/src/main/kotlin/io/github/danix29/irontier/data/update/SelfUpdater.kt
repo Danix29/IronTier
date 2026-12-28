@@ -9,8 +9,10 @@ import java.io.File
 import java.io.IOException
 import java.time.Clock
 import java.time.Duration
+import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,6 +22,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import okio.HashingSource
+import okio.blackholeSink
+import okio.buffer
+import okio.source
 
 /** @property isUpdatable false in development builds, which are another app for Android. */
 internal class InstalledApp(val version: AppVersion, val isUpdatable: Boolean)
@@ -32,7 +38,7 @@ internal class SelfUpdater(
     private val folder: File,
     private val scope: CoroutineScope,
     private val clock: Clock,
-) : AppUpdater {
+) : AppUpdater, InstallListener {
     override val installed: AppVersion = app.version
 
     private val mutableState = MutableStateFlow<UpdateState>(UpdateState.None)
@@ -45,12 +51,8 @@ internal class SelfUpdater(
     private val apk = File(folder, "irontier.apk")
     private val details = File(folder, "irontier.json")
 
-    /** Android decides case by case whether an update is silent. Once it says no, closing the app must not ask again. */
-    private var asksAnyway = false
-
-    init {
-        installer.onResult = { result -> launchExclusively { finished(result) } }
-    }
+    /** When the file was last handed to Android, which takes a moment to answer. */
+    private var handedOver: Instant? = null
 
     override suspend fun setAutomatic(isAutomatic: Boolean) {
         preferences.setAutomatic(isAutomatic)
@@ -60,10 +62,11 @@ internal class SelfUpdater(
     override fun onShown() = launchExclusively {
         restore()
         if (!app.isUpdatable || !preferences.isAutomatic.first() || !isDue()) return@launchExclusively
-        look(isManual = false)
+        if (look(isManual = false) == CheckResult.FAILED) preferences.failed(clock.instant())
     }
 
-    override suspend fun check(): CheckResult = mutex.withLock { look(isManual = true) }
+    /** It goes on if whoever asked leaves: a download left halfway would be wasted. */
+    override suspend fun check(): CheckResult = scope.async { mutex.withLock { look(isManual = true) } }.await()
 
     override fun onHidden(isIdle: Boolean) = launchExclusively {
         if (!isIdle || mutableState.value !is UpdateState.Ready) return@launchExclusively
@@ -76,18 +79,23 @@ internal class SelfUpdater(
     }
 
     private fun launchExclusively(action: suspend () -> Unit) {
-        scope.launch {
-            try {
-                mutex.withLock { action() }
-            } catch (error: IOException) { // A phone without space cannot even save the preferences.
-                Log.w(TAG, "update postponed", error)
-            }
-        }
+        scope.launch { exclusively(action) }
     }
 
-    private suspend fun isDue(): Boolean {
-        val elapsed = Duration.between(preferences.lastCheck() ?: return true, clock.instant())
-        return elapsed.isNegative || elapsed >= CHECK_INTERVAL
+    private suspend fun exclusively(action: suspend () -> Unit) = try {
+        mutex.withLock { action() }
+    } catch (error: IOException) { // A phone without space cannot even save the preferences.
+        Log.w(TAG, "update postponed", error)
+        Unit
+    }
+
+    private suspend fun isDue(): Boolean =
+        isPast(preferences.lastCheck(), CHECK_INTERVAL) && isPast(preferences.lastFailure(), RETRY_INTERVAL)
+
+    /** Also when the clock has been moved back. */
+    private fun isPast(moment: Instant?, wait: Duration): Boolean {
+        val elapsed = Duration.between(moment ?: return true, clock.instant())
+        return elapsed.isNegative || elapsed >= wait
     }
 
     private suspend fun look(isManual: Boolean): CheckResult {
@@ -96,13 +104,13 @@ internal class SelfUpdater(
             val release = source.latest()
             when {
                 release == null || release.versionCode <= installed.code -> discard()
-                !isManual && release.versionCode == preferences.rejected() -> Unit
+                !isManual && release.sha256 == preferences.rejected() -> Unit
                 release != downloaded() -> download(release)
             }
             preferences.checked(clock.instant())
             restore()
             if (mutableState.value is UpdateState.Ready) CheckResult.READY else CheckResult.UP_TO_DATE
-        } catch (error: IOException) { // No connection, no space or a broken file. The next opening tries again.
+        } catch (error: IOException) { // No connection, no space or a broken file.
             Log.i(TAG, "no update: ${error.message}")
             restore()
             CheckResult.FAILED
@@ -114,6 +122,10 @@ internal class SelfUpdater(
         mutableState.value = UpdateState.Downloading(release.version)
         withContext(Dispatchers.IO) { if (!folder.isDirectory && !folder.mkdirs()) throw IOException("no folder for the download") }
         source.download(release, apk)
+        if (!withContext(Dispatchers.IO) { installer.isReplacement(apk, release.versionCode) }) {
+            preferences.reject(release.sha256)
+            throw IOException("the file is not this app")
+        }
         withContext(Dispatchers.IO) { details.writeText(release.encode()) }
     }
 
@@ -121,7 +133,7 @@ internal class SelfUpdater(
     private suspend fun restore() {
         val release = downloaded()
         if (release == null || release.versionCode <= installed.code) return discard()
-        val installsAlone = preferences.isAutomatic.first() && installer.isSilent && !asksAnyway
+        val installsAlone = preferences.isAutomatic.first() && installer.isSilent && release.sha256 != preferences.confirmed()
         mutableState.value = UpdateState.Ready(release.version, installsAlone)
     }
 
@@ -140,29 +152,43 @@ internal class SelfUpdater(
         mutableState.value = UpdateState.None
     }
 
-    private suspend fun startInstalling() = try {
-        installer.install(apk)
-    } catch (error: IOException) {
-        Log.w(TAG, "the update could not be handed to Android", error)
-        asksAnyway = true
-        restore()
+    private suspend fun startInstalling() {
+        if (!isPast(handedOver, ANSWER_TIME)) return // A second tap would undo the first one.
+        val release = downloaded() ?: return discard()
+        if (withContext(Dispatchers.IO) { apk.sha256() } != release.sha256) return discard()
+        try {
+            installer.install(apk)
+            handedOver = clock.instant()
+        } catch (error: IOException) {
+            Log.w(TAG, "the update could not be handed to Android", error)
+            waitForUser()
+        }
     }
 
-    private suspend fun finished(result: InstallResult) {
+    override suspend fun finished(result: InstallResult) = exclusively {
         when (result) {
-            InstallResult.NEEDS_USER -> {
-                asksAnyway = true
-                restore()
-            }
+            InstallResult.NEEDS_USER -> waitForUser()
             InstallResult.REJECTED -> {
-                downloaded()?.let { preferences.reject(it.versionCode) }
+                downloaded()?.let { preferences.reject(it.sha256) }
                 discard()
             }
         }
     }
 
+    /** Android decides case by case whether an update is silent. Once it says no, closing the app must not ask again. */
+    private suspend fun waitForUser() {
+        downloaded()?.let { preferences.confirm(it.sha256) }
+        restore()
+    }
+
+    private fun File.sha256(): String = source().use { file ->
+        HashingSource.sha256(file).also { it.buffer().readAll(blackholeSink()) }.hash.hex()
+    }
+
     private companion object {
         const val TAG = "SelfUpdater"
         val CHECK_INTERVAL: Duration = Duration.ofHours(12)
+        val RETRY_INTERVAL: Duration = Duration.ofMinutes(30)
+        val ANSWER_TIME: Duration = Duration.ofSeconds(3)
     }
 }

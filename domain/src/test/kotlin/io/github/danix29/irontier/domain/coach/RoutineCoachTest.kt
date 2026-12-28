@@ -109,4 +109,21 @@ class RoutineCoachTest {
     fun `weights are written the Spanish way`() {
         assertEquals(listOf("60", "62,5", "1,25", "0"), listOf(60.0, 62.5, 1.25, 0.0).map(::formatKg))
     }
+
+    @Test
+    fun `R006 the extra set is for the compound that really goes first`() {
+        val history = (0..4).flatMap { session("lateral_raise", 1 + it * 4, 8.0) } // third week
+        val plan = items("lat_pulldown", "bench_press", "lateral_raise")
+        val coached = coach.coach(plan, context(history = history))
+        assertEquals("bench_press", coached.items.first().exercise.id)
+        assertEquals(listOf(4, 3), coached.items.filter { it.exercise.id != "lateral_raise" }.map { it.sets })
+    }
+
+    @Test
+    fun `R071 the short session is one tap away and only for today`() {
+        val settings = CoachSettings(sessionMinutes = 75)
+        val short = coach.coach(day, context(settings = settings, today = TodayState(Readiness.LOW, isShort = true)))
+        assertTrue(short.items.size <= 3 && short.time.totalMinutes <= 25)
+        assertFalse(short.advice.any { it.rule == "R071" })
+    }
 }

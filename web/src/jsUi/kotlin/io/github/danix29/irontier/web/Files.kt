@@ -5,6 +5,8 @@ import kotlinx.browser.window
 import kotlinx.coroutines.await
 import kotlin.js.Promise
 
+private const val MAX_BACKUP_BYTES = 64.0 * 1024 * 1024
+
 /** Gives a file to the user: with the share sheet on phones, where there is no visible downloads folder, or as a download. */
 internal fun saveFile(name: String, type: String, content: String) {
     val file = js("new File([content], name, { type: type })")
@@ -24,9 +26,9 @@ private fun download(file: dynamic, name: String) {
     window.setTimeout({ js("URL.revokeObjectURL(url)") }, 60_000)
 }
 
-/** Null if the browser could not read it. */
+/** Null if the browser could not read it, or if it is too long to be a backup. */
 internal suspend fun readText(file: dynamic): String? = try {
-    file.text().unsafeCast<Promise<String>>().await()
+    if (file.size as Double > MAX_BACKUP_BYTES) null else file.text().unsafeCast<Promise<String>>().await()
 } catch (error: Throwable) {
     console.warn("file not read", error)
     null

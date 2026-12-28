@@ -169,7 +169,7 @@ class SessionViewModel @Inject constructor(
         if (isRecord) mutableRecords.tryEmit(set)
         if (isInRoom) rooms.announce(LiveSet(set.exerciseId, set.weightKg, draft.amount, set.rir, isRecord))
         edited.value = null
-        if (current.done.size + 1 >= current.plan.sets) chosen.value = null
+        chosen.value = active.workout.afterSetOf(current)
         val pending = active.workout.exercises.sumOf { (it.plan.sets - it.done.size).coerceAtLeast(0) }
         val wasExtra = current.isComplete
         if (pending > (if (wasExtra) 0 else 1)) {

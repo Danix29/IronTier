@@ -1,7 +1,9 @@
 package io.github.danix29.irontier.presentation.settings
 
 import android.content.Context
+import android.database.sqlite.SQLiteFullException
 import android.net.Uri
+import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -12,14 +14,14 @@ import io.github.danix29.irontier.data.PROFILE
 import io.github.danix29.irontier.data.WORKOUT
 import io.github.danix29.irontier.data.performedSet
 import io.github.danix29.irontier.domain.FakeRestTimer
+import io.github.danix29.irontier.domain.backup.BackupSummary
+import io.github.danix29.irontier.domain.backup.ImportResult
 import io.github.danix29.irontier.domain.repository.BackupRepository
 import io.github.danix29.irontier.domain.repository.GymRepository
 import io.github.danix29.irontier.domain.repository.ProfileRepository
 import io.github.danix29.irontier.domain.repository.SettingsRepository
 import io.github.danix29.irontier.domain.repository.WorkoutRepository
-import android.database.sqlite.SQLiteFullException
-import io.github.danix29.irontier.domain.backup.BackupSummary
-import io.github.danix29.irontier.domain.backup.ImportResult
+import io.github.danix29.irontier.domain.session.RestTimer
 import io.github.danix29.irontier.domain.social.GhostRival
 import io.github.danix29.irontier.domain.social.GhostWorkout
 import io.github.danix29.irontier.domain.social.RoomState
@@ -35,12 +37,14 @@ import javax.inject.Inject
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -204,5 +208,27 @@ class SettingsViewModelTest {
     @Test
     fun `file names carry the date`() {
         assertTrue(viewModel.fileName("csv"), Regex("irontier-2026-12-2[89]\\.csv").matches(viewModel.fileName("csv")))
+    }
+
+    /** Without a profile the app goes to the first screen at once, which ends this one. */
+    @Test
+    fun `importing cleans what belonged to the previous data although the screen closes meanwhile`() = runBlocking {
+        val stopped = CompletableDeferred<Unit>()
+        val slowTimer = object : RestTimer by timer {
+            override suspend fun stop() {
+                yield()
+                stopped.complete(Unit)
+            }
+        }
+        lateinit var closing: SettingsViewModel
+        val import = StubBackup {
+            closing.viewModelScope.cancel()
+            ImportResult.Success(BackupSummary(0, 0, 0, 0, 7))
+        }
+        closing = SettingsViewModel(context, settings, gym, import, slowTimer, social, social, clock)
+
+        closing.importBackup(emptyFile())
+
+        withTimeout(5_000) { stopped.await() }
     }
 }

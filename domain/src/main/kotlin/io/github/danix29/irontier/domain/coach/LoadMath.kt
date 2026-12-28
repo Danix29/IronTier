@@ -21,6 +21,7 @@ import kotlin.math.floor
 object LoadMath {
     private const val EPLEY_REPS = 30.0
     private const val TOLERANCE = 1e-6
+    private const val SMALLEST_KG = 0.01
     private const val BIG_JUMP = 0.10
     private const val EXTRA_REPS = 3
     private const val LIGHT_DAY = 0.93
@@ -28,23 +29,24 @@ object LoadMath {
     private const val MARK_MARGIN = 0.9
     private const val RELATED_MARGIN = 0.9
     private const val RECENT_SESSIONS = 4
+    private const val RELIABLE_REPS = 12
+    private const val MOST_COMPARABLE_REPS = 50
     private const val PLATE_LOADED_STEP_KG = 5.0
     private val ONE_DUMBBELL = setOf("dumbbell_row", "goblet_squat", "overhead_triceps_extension")
     private val progression = ProgressionEngine()
 
-    /** @property max heaviest load of the gym, if there is a limit. */
-    private data class Scale(val min: Double, val step: Double, val max: Double?)
+    /** @property max heaviest load of the gym or, without a limit, the heaviest one that can be saved. */
+    private data class Scale(val min: Double, val step: Double, val max: Double = PerformedSet.MAX_WEIGHT_KG)
 
     private fun scaleOf(exercise: Exercise, loads: GymLoads): Scale = when {
-        exercise.loadType != LoadType.EXTERNAL -> Scale(0.0, loads.platesKg.min() * 2, null)
-        exercise.equipment == Equipment.BARBELL -> Scale(loads.barKg, loads.platesKg.min() * 2, null) // R053
+        exercise.loadType != LoadType.EXTERNAL -> Scale(0.0, loads.platesKg.min() * 2)
         exercise.equipment == Equipment.DUMBBELL -> {
             val hands = dumbbells(exercise)
             val step = loads.dumbbellStepKg * hands
             Scale(step, step, loads.dumbbellMaxKg * hands) // R060
         }
-        ExerciseTraits.of(exercise).station == Station.LEG_PRESS -> Scale(PLATE_LOADED_STEP_KG, PLATE_LOADED_STEP_KG, null)
-        else -> Scale(loads.stackStepKg, loads.stackStepKg, null)
+        ExerciseTraits.of(exercise).station == Station.LEG_PRESS -> Scale(PLATE_LOADED_STEP_KG, PLATE_LOADED_STEP_KG)
+        else -> Scale(loads.stackStepKg, loads.stackStepKg)
     }
 
     /** Dumbbells used at once; the load is always their total. 0 for other equipment. */
@@ -54,40 +56,36 @@ object LoadMath {
         else -> 2
     }
 
-    /** R051 and R054: the heaviest load that exists without going over [kg]. */
+    private fun usesBar(exercise: Exercise) = exercise.loadType == LoadType.EXTERNAL && exercise.equipment == Equipment.BARBELL
+
+    /** R051, R053 and R054: the heaviest load that exists without going over [kg], or the lightest one. */
     fun roundDown(kg: Double, exercise: Exercise, loads: GymLoads): Double {
+        require(kg.isFinite()) { "kg must be a number, was $kg" }
+        if (usesBar(exercise)) return loads.barKg + 2 * loads.side.atMost((kg - loads.barKg) / 2)
         val scale = scaleOf(exercise, loads)
-        val steps = floor((kg - scale.min) / scale.step + TOLERANCE).coerceAtLeast(0.0)
-        val rounded = scale.min + steps * scale.step
-        return if (scale.max == null) rounded else rounded.coerceAtMost(scale.max)
+        val steps = floor((kg.coerceAtMost(scale.max) - scale.min) / scale.step + TOLERANCE).coerceAtLeast(0.0)
+        return scale.min + steps * scale.step
     }
 
     /** The next load above [kg], or null when it is already the heaviest one. */
     fun nextUp(kg: Double, exercise: Exercise, loads: GymLoads): Double? {
+        if (usesBar(exercise)) {
+            return if (kg < loads.barKg) loads.barKg else loads.side.over((kg - loads.barKg) / 2)?.let { loads.barKg + 2 * it }
+        }
         val scale = scaleOf(exercise, loads)
         if (kg < scale.min) return scale.min
         val next = scale.min + (floor((kg - scale.min) / scale.step + TOLERANCE) + 1) * scale.step
-        return next.takeIf { scale.max == null || it <= scale.max + TOLERANCE }
+        return next.takeIf { it <= scale.max + TOLERANCE }
     }
 
     /** The load below [kg], for the minus button. */
-    fun nextDown(kg: Double, exercise: Exercise, loads: GymLoads): Double {
-        val below = kg - scaleOf(exercise, loads).step / 100
-        return roundDown(below, exercise, loads).takeIf { it < kg } ?: kg
-    }
+    fun nextDown(kg: Double, exercise: Exercise, loads: GymLoads): Double =
+        roundDown(kg - SMALLEST_KG, exercise, loads).takeIf { it < kg } ?: kg
 
     /** R052: plates for each side of the bar, heaviest first. Null when the exercise does not use one. */
     fun platesPerSide(kg: Double, exercise: Exercise, loads: GymLoads): List<Double>? {
         if (exercise.equipment != Equipment.BARBELL || kg < loads.barKg) return null
-        var side = (kg - loads.barKg) / 2
-        return buildList {
-            for (plate in loads.platesKg.sortedDescending()) {
-                while (side + TOLERANCE >= plate) {
-                    add(plate)
-                    side -= plate
-                }
-            }
-        }
+        return loads.side.platesFor((kg - loads.barKg) / 2)
     }
 
     /** R057: Epley solved for the load. */
@@ -98,6 +96,18 @@ object LoadMath {
 
     fun oneRepMaxKg(set: PerformedSet, exercise: Exercise): Double? =
         if (set.reps == 0) null else OneRepMax.epley(CalisthenicsLadder.effectiveLoadKg(exercise, set.bodyWeightKg, set.weightKg), set.reps, set.rir)
+
+    /**
+     * What a set would be worth as a single repetition, crediting every repetition up to [mostReps]. Beyond a dozen it says
+     * little about the real maximum, but it still tells whether one set was better than another.
+     */
+    fun effortKg(set: PerformedSet, exercise: Exercise, mostReps: Int = MOST_COMPARABLE_REPS): Double? =
+        if (set.reps == 0) {
+            null
+        } else {
+            CalisthenicsLadder.effectiveLoadKg(exercise, set.bodyWeightKg, set.weightKg) *
+                (1 + (set.reps + set.rir).coerceAtMost(mostReps) / EPLEY_REPS)
+        }
 
     /** What the last sessions and the marks say. Training wins over a mark of the same exercise. */
     internal fun knownMaxes(context: CoachContext): Map<String, Double> {
@@ -140,12 +150,16 @@ object LoadMath {
     fun assign(item: CoachItem, context: CoachContext): CoachItem = when (item.exercise.loadType) {
         LoadType.DURATION -> {
             val suggestion = progression.suggest(item.exercise, item.target, context.history, context.now)
-            item.copy(loadKg = null, targetAmount = suggestion.targetAmount, decision = suggestion.decision)
+            // R089: past a minute and a half, more seconds are no longer more strength.
+            val seconds = (suggestion.targetAmount * item.loadFactor).toInt().coerceAtMost(CalisthenicsLadder.LONG_HOLD_SECONDS)
+            item.copy(loadKg = null, targetAmount = seconds, decision = suggestion.decision)
         }
         LoadType.BODYWEIGHT -> {
             val suggestion = progression.suggest(item.exercise, item.target, context.history, context.now)
             val extra = CalisthenicsLadder.extraLoadKg(item, context)
-            val amount = if (extra > 0) item.target.range.first else suggestion.targetAmount.coerceIn(item.target.range)
+            // Body weight cannot be reduced, so an easy day is one with fewer repetitions.
+            val isEasy = item.loadFactor < 1.0
+            val amount = if (extra > 0 || isEasy) item.target.range.first else suggestion.targetAmount.coerceIn(item.target.range)
             item.copy(loadKg = extra, targetAmount = amount, decision = suggestion.decision)
         }
         LoadType.EXTERNAL -> assignExternal(item, context)
@@ -164,16 +178,28 @@ object LoadMath {
         val planned = item.copy(targetAmount = suggestion.targetAmount.coerceIn(item.target.range), decision = suggestion.decision)
         if (suggestion.decision != ProgressionDecision.INCREASE_LOAD) return planned.finish(suggestion.weightKg ?: lastKg, lastKg, context)
 
+        // R088: less help is not a jump, because the body still weighs the same.
+        if (CalisthenicsLadder.isAssisted(exercise)) return planned.finish(CalisthenicsLadder.withLessHelpKg(lastKg, exercise, loads), lastKg, context)
+
         val next = nextUp(lastKg, exercise, loads)
         val isBigJump = next == null || (next - lastKg) / lastKg > BIG_JUMP + TOLERANCE
         if (isBigJump && (next == null || lastReps < item.target.range.last + EXTRA_REPS)) {
             // R055 and R060: the material has no smaller jump, so repetitions grow first.
             val range = item.target.range.first..maxOf(item.target.range.last + EXTRA_REPS, lastReps + 1)
             return planned.copy(target = item.target.copy(range = range), targetAmount = lastReps + 1, decision = ProgressionDecision.ADD_REPS)
-                .note("R055", "El siguiente peso supone un salto grande: antes, más repeticiones.")
+                .let {
+                    if (next == null) {
+                        it.note("R060", "Ya usas lo más pesado que hay: ahora crecen las repeticiones.")
+                    } else {
+                        it.note("R055", "El siguiente peso supone un salto grande: antes, más repeticiones.")
+                    }
+                }
                 .finish(lastKg, lastKg, context)
         }
-        return planned.finish(maxOf(roundDown(suggestion.weightKg ?: next!!, exercise, loads), next!!), lastKg, context)
+        // R056 and R039: a second step when the exercise takes it and it is still within ten percent.
+        val second = next!!.takeIf { progression.stepsUp(exercise) > 1 }?.let { nextUp(it, exercise, loads) }
+        val increased = second?.takeIf { it <= JointGuard.capIncrease(lastKg, it) + TOLERANCE } ?: next
+        return planned.finish(increased, lastKg, context)
     }
 
     /** Light days and deloads are not a step back: next to a recent heavier session they do not count. */
@@ -197,7 +223,10 @@ object LoadMath {
 
     private fun calculated(item: CoachItem, context: CoachContext): CoachItem {
         val lastKg = context.sessionsOf(item.exercise).lastOrNull()?.maxOf { it.weightKg }?.takeIf { it > 0 }
-        val own = context.maxes[item.exercise.id]
+        // R057: with long sets on both sides, as many repetitions are credited as will be asked for.
+        val toFailure = item.target.range.first + item.target.rir
+        val own = context.sessionsOf(item.exercise).takeLast(RECENT_SESSIONS).flatten()
+            .mapNotNull { effortKg(it, item.exercise, maxOf(RELIABLE_REPS, toFailure)) }.maxOrNull()
         if (lastKg != null && own != null) {
             val working = workingWeightKg(own, item.target.range.first, item.target.rir)
             return item.copy(targetAmount = item.target.range.first, decision = ProgressionDecision.ADD_REPS)

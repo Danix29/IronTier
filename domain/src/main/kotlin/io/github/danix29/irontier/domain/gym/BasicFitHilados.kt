@@ -20,18 +20,18 @@ object GymCatalog {
     private const val CHART_PEAK = 55.0
     private const val FIRST_HOUR = 6
 
+    private fun hoursOf(day: DayOfWeek) = OpeningHours(FIRST_HOUR, if (day >= DayOfWeek.SATURDAY) 21 else 24)
+
     val BASIC_FIT_HILADOS = GymProfile(
         id = "basic_fit_hilados",
         name = "Basic-Fit Calle Hilados (Torrejón de Ardoz)",
         address = "Calle Hilados 23, 28850 Torrejón de Ardoz",
-        stations = Station.entries.filter { it != Station.OTHER_MACHINE }.associateWith { it.typicalUnits },
-        hours = DayOfWeek.values().associateWith { day ->
-            OpeningHours(FIRST_HOUR, if (day >= DayOfWeek.SATURDAY) 21 else 24)
-        },
+        stations = Station.entries.associateWith { it.typicalUnits },
+        hours = DayOfWeek.values().associateWith(::hoursOf),
         crowd = DayOfWeek.values().associateWith { day ->
             val chart = HILADOS_CHART[day.ordinal]
             List(GymProfile.HOURS) { hour ->
-                val bar = chart.getOrNull(hour - FIRST_HOUR) ?: 0
+                val bar = if (hour in hoursOf(day)) chart[hour - FIRST_HOUR] else 0
                 (bar / CHART_PEAK * DAY_WEIGHTS[day.ordinal] * 100).toInt()
             }
         },

@@ -16,7 +16,6 @@ import io.github.danix29.irontier.domain.gym.OccupancyReport
 import io.github.danix29.irontier.domain.gym.TimeAdvice
 import io.github.danix29.irontier.domain.gym.TimeVerdict
 import io.github.danix29.irontier.domain.model.Exercise
-import io.github.danix29.irontier.domain.model.LoadType
 import io.github.danix29.irontier.domain.routine.Routine
 import io.github.danix29.irontier.domain.routine.RoutineExercise
 import io.github.danix29.irontier.domain.session.Workout
@@ -149,6 +148,10 @@ private fun Ui.workoutDetail(graph: Graph, state: WorkoutState, workout: Workout
     timePanel(day.time)
     hint(t(R.string.readiness_question))
     segmented(Readiness.entries, state.today.readiness, { t(it.label) }, { workout.setReadiness(it) })
+    // A routine written by the user is done as it is.
+    if (state.source is WorkoutSource.PlanDay) {
+        toggle(t(R.string.short_session), t(R.string.short_session_detail), state.today.isShort, workout::setShort)
+    }
     if (day.advice.isNotEmpty()) hint(day.advice.joinToString(" ") { it.text })
     warmUpPanel(day.warmUp, day.items.associate { it.exercise.id to it.exercise.name })
     day.items.forEachIndexed { position, item ->
@@ -157,6 +160,12 @@ private fun Ui.workoutDetail(graph: Graph, state: WorkoutState, workout: Workout
             if (item.exercise.id in state.swapped) ({ workout.restore(item) }) else null,
         )
     }
+    if (day.warmUp.coolDown.isNotEmpty()) coolDownPanel(day.warmUp.coolDown)
+}
+
+internal fun Ui.coolDownPanel(stretches: List<String>) = panel {
+    text(t(R.string.cool_down), "title", "h2")
+    stretches.forEach { hint(it) }
 }
 
 private fun Ui.crowdPanel(graph: Graph, gym: GymProfile, advice: TimeAdvice, isPeakMode: Boolean, onPeakMode: (Boolean) -> Unit) = scope("crowd") {
@@ -233,10 +242,6 @@ private fun Ui.warmUpPanel(warmUp: CoachedWarmUp, names: Map<String, String>) = 
             text(t(R.string.ramp_of, names[id].orEmpty()))
             hint(steps.joinToString(",  ") { rampText(it.weightKg, it.percent, it.reps) })
         }
-        if (warmUp.coolDown.isNotEmpty()) {
-            text(t(R.string.cool_down))
-            hint(warmUp.coolDown.joinToString(" "))
-        }
     }
 }
 
@@ -312,7 +317,7 @@ internal fun Ui.substituteSheet(exercise: Exercise, options: List<CoachItem>, bo
 
 internal fun Ui.techniqueSheet(
     exercise: Exercise,
-    breathing: Breathing = if (exercise.loadType == LoadType.DURATION) Breathing.STEADY else Breathing.EXHALE_ON_EFFORT,
+    breathing: Breathing = Breathing.usual(exercise),
     onDismiss: () -> Unit,
 ) = sheet(onDismiss) {
     val technique = TechniqueCatalog.of(exercise)

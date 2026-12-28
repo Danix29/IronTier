@@ -30,7 +30,7 @@ internal object RestAlert {
                 window.clearTimeout(timer)
                 val left = rest?.remaining(graph.clock.instant())?.toMillis() ?: 0
                 keepAwake(left > 0)
-                if (left <= 0 || rest == null) return@collect
+                if (left <= 0 || rest == null) return@collect sleep()
                 timer = window.setTimeout({
                     keepAwake(false)
                     // A page that was asleep finds out late: the moment has passed.
@@ -57,8 +57,12 @@ internal object RestAlert {
             tone.start(now + offset)
             tone.stop(now + offset + 0.2)
         }
-        // An idle audio context keeps the audio hardware on.
-        window.setTimeout({ ignoringRefusal(audio.suspend()) }, 1000)
+        window.setTimeout({ if (!isAwakeWanted) sleep() }, 1000)
+    }
+
+    /** An idle audio context keeps the audio hardware on. */
+    private fun sleep() {
+        if (audio != null && audio.state == "running") ignoringRefusal(audio.suspend())
     }
 
     private fun keepAwake(isWanted: Boolean) {

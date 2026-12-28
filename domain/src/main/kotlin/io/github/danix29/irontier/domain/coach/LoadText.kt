@@ -6,10 +6,11 @@ import io.github.danix29.irontier.domain.model.LoadType
 
 /** The load as it is prepared in the gym. In Spanish, like the rest of the coach's texts. */
 object LoadText {
-    /** "82,5 kg", "2 × 22 kg", "+10 kg", "Ayuda de 20 kg" or an empty text when there is no external load. */
+    /** "82,5 kg", "2 × 22 kg", "+10 kg", "Ayuda de 20 kg", "Sin ayuda" or an empty text when there is no external load. */
     fun of(exercise: Exercise, loadKg: Double?, bodyWeightKg: Double): String {
         val assistance = CalisthenicsLadder.assistanceKg(exercise, loadKg, bodyWeightKg)
         return when {
+            assistance == 0.0 -> "Sin ayuda"
             assistance != null -> "Ayuda de ${formatKg(assistance)} kg"
             exercise.loadType == LoadType.EXTERNAL && loadKg == null -> "Por calibrar"
             loadKg == null || loadKg == 0.0 -> ""

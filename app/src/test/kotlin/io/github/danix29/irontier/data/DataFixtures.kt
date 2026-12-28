@@ -98,6 +98,11 @@ internal val MY_GYM = GymCatalog.BASIC_FIT_HILADOS.copy(
     address = "",
     stations = mapOf(Station.BENCH to 1, Station.DUMBBELLS to 1),
     loads = GymLoads(barKg = 15.0, platesKg = listOf(10.0, 5.0), dumbbellMaxKg = 20.0),
+    // A gym of the user keeps the curve it was copied with, whatever later versions of the catalog say.
+    crowd = GymCatalog.BASIC_FIT_HILADOS.crowd + mapOf(
+        DayOfWeek.SATURDAY to listOf(0, 0, 0, 0, 0, 0, 2, 9, 21, 23, 35, 61, 65, 56, 37, 17, 20, 24, 30, 36, 36, 8, 2, 2),
+        DayOfWeek.SUNDAY to listOf(0, 0, 0, 0, 0, 0, 2, 4, 9, 26, 26, 44, 55, 50, 34, 18, 12, 15, 22, 34, 36, 9, 2, 2),
+    ),
     isBuiltIn = false,
 )
 

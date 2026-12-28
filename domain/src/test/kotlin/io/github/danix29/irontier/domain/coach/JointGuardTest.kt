@@ -90,4 +90,50 @@ class JointGuardTest {
         assertEquals(3, JointGuard.limitSpike(items("bench_press"), context(history = calm)).single().sets)
         assertEquals(MovementPattern.HORIZONTAL_PUSH, ExerciseTraits.of(CATALOG.getValue("bench_press")).pattern)
     }
+
+    @Test
+    fun `R032 a hold gets shorter instead of longer`() {
+        val bar = GymCatalog.BASIC_FIT_HILADOS.copy(stations = mapOf(Station.PULL_UP_BAR to 1))
+        val kept = JointGuard.protect(listOf(item("dead_hang", target = SetTarget(30..60, 2))), context(settings = CoachSettings(setOf(Joint.SHOULDER)), gym = bar)).single()
+        assertEquals(24..48, kept.target.range)
+    }
+
+    @Test
+    fun `R033 without a machine the overhead press becomes a horizontal push`() {
+        val noMachine = GymCatalog.BASIC_FIT_HILADOS.let { it.copy(stations = it.stations - Station.SHOULDER_PRESS) }
+        val sore = context(settings = CoachSettings(setOf(Joint.SHOULDER)), gym = noMachine)
+        val replaced = JointGuard.protect(items("overhead_press"), sore).single()
+        assertEquals(MovementPattern.HORIZONTAL_PUSH, replaced.traits.pattern)
+        assertFalse(Joint.SHOULDER in replaced.traits.stressed)
+        assertTrue(replaced.notes.any { it.rule == "R033" })
+    }
+
+    @Test
+    fun `R035 what replaces a spinal exercise spares the sore joints, and what disappears is told`() {
+        val sore = context(age = 60, settings = CoachSettings(setOf(Joint.KNEE, Joint.HIP)))
+        val day = JointGuard.limitAxial(items("deadlift", "back_squat"), sore)
+        assertTrue(day.filter { it.replaces != null }.none { item -> item.traits.stressed.any { it == Joint.KNEE || it == Joint.HIP } })
+        val bare = GymCatalog.BASIC_FIT_HILADOS.copy(stations = mapOf(Station.PLATFORM to 1, Station.RACK to 1))
+        val alone = JointGuard.limitAxial(items("deadlift", "overhead_press"), context(age = 60, gym = bare)).single()
+        assertTrue(alone.notes.single { it.rule == "R035" }.text.contains("Press militar"))
+    }
+
+    @Test
+    fun `R036 at sixty it is still allowed`() {
+        assertFalse(JointGuard.avoidsBreathHolding(age = 60))
+    }
+
+    @Test
+    fun `R039 with light legs the double step waits when a single one exists`() {
+        val context = context(history = session("romanian_deadlift", 3, 40.0, 10, rir = 2))
+        assertEquals(42.5, LoadMath.assign(item("romanian_deadlift", target = SetTarget(6..10, 2)), context).loadKg)
+    }
+
+    @Test
+    fun `R040 only hard sets count, and an old season is not a baseline`() {
+        val easy = (0..3).flatMap { session("bench_press", it * 7 + 2, 60.0, sets = 6) } + session("bench_press", 1, 30.0, sets = 12, rir = 8)
+        assertEquals(3, JointGuard.limitSpike(items("bench_press"), context(history = easy)).single().sets)
+        val back = session("bench_press", 60, 60.0, sets = 6) + session("bench_press", 1, 60.0, sets = 6)
+        assertEquals(3, JointGuard.limitSpike(items("bench_press"), context(history = back)).single().sets)
+    }
 }

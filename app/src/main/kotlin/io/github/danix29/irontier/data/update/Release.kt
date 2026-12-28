@@ -17,7 +17,9 @@ import okio.HashingSource
 import okio.buffer
 import okio.sink
 
-private const val MAX_APK_BYTES = 50L * 1024 * 1024
+/** More than twice what it takes. It is downloaded with mobile data too, so update-files.ps1 has the same limit. */
+private const val MAX_APK_BYTES = 10L * 1024 * 1024
+private const val MAX_REDIRECTIONS = 4
 private const val MAX_MANIFEST_BYTES = 4L * 1024
 private val VERSION_NAME = Regex("[0-9][0-9.]{0,19}")
 private val SHA256 = Regex("[0-9a-f]{64}")
@@ -46,8 +48,7 @@ internal data class Release(val versionCode: Int, val versionName: String, val b
  */
 internal class ReleaseSource(client: OkHttpClient, private val baseUrl: HttpUrl) {
     private val client = client.newBuilder()
-        .followRedirects(true)
-        .followSslRedirects(false)
+        .followRedirects(false)
         .callTimeout(Duration.ofMinutes(3))
         .build()
 
@@ -64,7 +65,7 @@ internal class ReleaseSource(client: OkHttpClient, private val baseUrl: HttpUrl)
     }
 
     /**
-     * Leaves [target] whole or not at all. Android checks the signature later: this only catches broken downloads.
+     * Leaves [target] whole or not at all. Who signed it is checked later: this only catches broken downloads.
      */
     suspend fun download(release: Release, target: File) = get("android") { response ->
         val partial = File(target.path + ".part")
@@ -91,10 +92,20 @@ internal class ReleaseSource(client: OkHttpClient, private val baseUrl: HttpUrl)
     }
 
     private suspend fun <T> get(path: String, read: (Response) -> T): T {
-        val url = checkNotNull(baseUrl.resolve(path))
-        return client.newCall(Request.Builder().url(url).build()).executeAsync().use { response ->
-            withContext(Dispatchers.IO) { read(response) }
+        var url = checkNotNull(baseUrl.resolve(path))
+        repeat(MAX_REDIRECTIONS + 1) {
+            client.newCall(Request.Builder().url(url).build()).executeAsync().use { response ->
+                if (!response.isRedirect) return withContext(Dispatchers.IO) { read(response) }
+                url = response.header("Location")?.let(url::resolve)?.takeIf(::isTrusted) ?: throw IOException("unexpected redirection")
+            }
         }
+        throw IOException("too many redirections")
+    }
+
+    /** The backend and where GitHub keeps the files. */
+    private fun isTrusted(url: HttpUrl): Boolean = when {
+        url.host == baseUrl.host -> url.scheme == baseUrl.scheme
+        else -> url.isHttps && (url.host == "github.com" || url.host.endsWith(".githubusercontent.com"))
     }
 
     private fun Response.successfulBody() = if (isSuccessful) body else throw IOException("answered $code")

@@ -1,5 +1,6 @@
 package io.github.danix29.irontier.domain.coach
 
+import io.github.danix29.irontier.domain.NOW
 import io.github.danix29.irontier.domain.model.ExperienceLevel
 import io.github.danix29.irontier.domain.model.TrainingGoal
 import io.github.danix29.irontier.domain.profile
@@ -11,7 +12,7 @@ import org.junit.jupiter.api.Test
 
 class PeriodizerTest {
     private val base = SetTarget(6..10, rir = 2)
-    private fun phase(week: Int, length: Int = 5, isReturn: Boolean = false) = BlockPhase(week, length, block = 0, isReturn = isReturn)
+    private fun phase(week: Int, length: Int = 5, isReturn: Boolean = false) = BlockPhase(week, length, block = 0, isReturn = isReturn, startedAt = NOW)
     private fun apply(phase: BlockPhase, context: CoachContext = context(), id: String = "bench_press", sets: Int = 3) =
         Periodizer.apply(listOf(item(id, sets, base)), phase, context).single()
 
@@ -86,5 +87,33 @@ class PeriodizerTest {
         assertEquals(9..13, apply(phase(2), context(history = heavy)).target.range)
         val old = session("dumbbell_bench_press", daysAgo = 3, weightKg = 60.0, reps = 5)
         assertEquals(6..10, apply(phase(2), context(history = old)).target.range)
+    }
+
+    @Test
+    fun `R001 a day saved with the clock ahead does not break the block`() {
+        val phase = Periodizer.phase(context(history = session("bench_press", -10) + session("bench_press", 2)))
+        assertEquals(1, phase.week)
+        assertEquals(0, phase.block)
+    }
+
+    @Test
+    fun `R005 and R010 leave timed exercises in seconds`() {
+        val hold = SetTarget(30..60, 2)
+        fun range(context: CoachContext) = Periodizer.apply(listOf(item("dead_hang", 3, hold)), phase(2), context).single().target.range
+        assertEquals(30..60, range(context(occurrence = 1)))
+        assertEquals(30..60, range(context(history = session("reverse_curl", 1, 30.0, 5))))
+    }
+
+    @Test
+    fun `R009 the last heavy week also counts on the repeated day`() {
+        val strength = profile(goal = TrainingGoal.STRENGTH, experience = ExperienceLevel.INTERMEDIATE)
+        assertEquals(5..9, apply(phase(4), context(strength, occurrence = 1)).target.range)
+    }
+
+    @Test
+    fun `R010 a hard bodyweight set is heavy too, and an easy one is not`() {
+        fun range(rir: Int) = apply(phase(2), context(history = session("pull_up", 1, reps = 4, rir = rir)), id = "lat_pulldown").target.range
+        assertEquals(9..13, range(rir = 1))
+        assertEquals(6..10, range(rir = 8))
     }
 }

@@ -4,13 +4,14 @@ export const MAX_PHOTO_BYTES = 80 * 1024;
 
 export const photoKey = (userId: string, sessionId: number): string => `${userId}:${sessionId}`;
 
-/** Erases the photos that have not expired yet. */
-export async function deletePhotos(env: Env, userId: string): Promise<void> {
-  const { results } = await env.DB.prepare("SELECT id FROM sessions WHERE user_id = ? AND photo_expires_at > ?")
-    .bind(userId, Date.now())
-    .all<{ id: number }>();
-  await Promise.all(results.map(({ id }) => env.EPHEMERAL_PHOTOS.delete(photoKey(userId, id))));
-  await env.DB.prepare("UPDATE sessions SET photo_expires_at = 0 WHERE user_id = ? AND photo_expires_at > 0").bind(userId).run();
+/** From here on nobody can reach them, whatever happens to the files. Answers which ones there were. */
+export const hidePhotos = (db: D1Database, userId: string): D1PreparedStatement =>
+  db.prepare("UPDATE sessions SET photo_expires_at = 0 WHERE user_id = ? AND photo_expires_at > 0 RETURNING id").bind(userId);
+
+/** Erases the files of the photos that [hidePhotos] answered. One that resists expires by itself. */
+export async function deletePhotos(env: Env, userId: string, hidden: D1Result): Promise<void> {
+  const ids = (hidden.results as { id: number }[]).map(({ id }) => id);
+  await Promise.all(ids.map((id) => env.EPHEMERAL_PHOTOS.delete(photoKey(userId, id))));
 }
 
 const HAS_ALPHA = 0x10;
