@@ -6,6 +6,7 @@ import io.github.danix29.irontier.data.local.AppDatabase
 import io.github.danix29.irontier.data.local.toDomain
 import io.github.danix29.irontier.data.local.toEntity
 import io.github.danix29.irontier.data.local.toExerciseEntities
+import io.github.danix29.irontier.data.local.toItemEntities
 import io.github.danix29.irontier.data.local.toSessionEntities
 import io.github.danix29.irontier.data.preferences.UserPreferencesStore
 import io.github.danix29.irontier.domain.backup.BackupSummary
@@ -41,6 +42,14 @@ internal class LocalBackupRepository(
         sets.size
     }
 
+    override suspend fun exportDiaryCsv(output: OutputStream): Int = withContext(ioDispatcher) {
+        val entries = database.diary().getEntries().map { it.toDomain() }
+        val water = database.diary().getWater().map { it.toDomain() }
+        output.write(DiaryCsv.encode(entries, water).encodeToByteArray())
+        output.flush()
+        entries.size + water.size
+    }
+
     override suspend fun import(input: InputStream): ImportResult = withContext(ioDispatcher) {
         val content = input.readAtMost(maxFileBytes)
             ?: return@withContext ImportResult.InvalidFile("larger than $maxFileBytes bytes")
@@ -66,6 +75,17 @@ internal class LocalBackupRepository(
             checkIns = database.checkIns().getAll().map { it.toDomain() },
             sessions = database.workouts().getSessions().map { it.toDomain() },
             sets = database.workouts().getSets().map { it.toDomain() },
+            marks = database.baselines().getAll().map { it.toDomain() },
+            gyms = database.gyms().getAll().mapNotNull { it.toDomain() },
+            activeGymId = preferences.activeGymId.first(),
+            occupancy = database.gyms().getReports().map { it.toDomain() },
+            coach = preferences.coachSettings.first(),
+            customFoods = database.foods().getCustom().map { it.toDomain() },
+            // Nothing refers to these rows, so their identifiers stay behind.
+            meals = database.diary().getMeals().filter { it.items.isNotEmpty() }.map { it.toDomain().copy(id = 0) },
+            foodEntries = database.diary().getEntries().map { it.toDomain().copy(id = 0) },
+            water = database.diary().getWater().map { it.toDomain().copy(id = 0) },
+            waterAdjustmentMl = preferences.waterAdjustmentMl.first(),
         )
     }
 
@@ -85,7 +105,29 @@ internal class LocalBackupRepository(
         )
         database.workouts().insertSets(snapshot.sets.map { it.toEntity() })
 
-        preferences.replaceAll(snapshot.profile, snapshot.usualGym)
+        replaceCoachData(snapshot)
+
+        preferences.replaceAll(
+            snapshot.profile, snapshot.usualGym, snapshot.coach, snapshot.activeGymId, snapshot.waterAdjustmentMl,
+        )
+    }
+
+    private suspend fun replaceCoachData(snapshot: BackupSnapshot) {
+        database.baselines().deleteAll()
+        database.gyms().deleteAll()
+        database.gyms().deleteAllReports()
+        database.diary().deleteAllMeals()
+        database.diary().deleteAllEntries()
+        database.diary().deleteAllWater()
+        database.foods().deleteAllCustom()
+
+        database.baselines().save(snapshot.marks.map { it.toEntity() })
+        database.gyms().save(snapshot.gyms.map { it.toEntity() })
+        database.gyms().insertReports(snapshot.occupancy.map { it.toEntity() })
+        database.foods().insertAll(snapshot.customFoods.map { it.toEntity() })
+        snapshot.meals.forEach { database.diary().saveMeal(it.toEntity(), it.toItemEntities()) }
+        database.diary().insertEntries(snapshot.foodEntries.map { it.toEntity() })
+        database.diary().insertWater(snapshot.water.map { it.toEntity() })
     }
 
     /** Null when there is more than [limit] bytes: the user may pick any file, even a huge video. */

@@ -11,13 +11,18 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
+import io.github.danix29.irontier.domain.body.BodyMeasurements
+import io.github.danix29.irontier.domain.catalog.Joint
 import io.github.danix29.irontier.domain.checkin.GeoPoint
+import io.github.danix29.irontier.domain.coach.CoachSettings
 import io.github.danix29.irontier.domain.model.ActivityLevel
 import io.github.danix29.irontier.domain.model.BiologicalSex
 import io.github.danix29.irontier.domain.model.Equipment
 import io.github.danix29.irontier.domain.model.ExperienceLevel
 import io.github.danix29.irontier.domain.model.TrainingGoal
 import io.github.danix29.irontier.domain.model.UserProfile
+import io.github.danix29.irontier.domain.nutrition.HydrationPlanner
+import io.github.danix29.irontier.domain.repository.CoachRepository
 import io.github.danix29.irontier.domain.repository.GymRepository
 import io.github.danix29.irontier.domain.repository.ProfileRepository
 import io.github.danix29.irontier.domain.repository.SettingsRepository
@@ -36,7 +41,7 @@ import kotlinx.coroutines.flow.map
 @Singleton
 internal class UserPreferencesStore @Inject constructor(
     private val dataStore: DataStore<Preferences>,
-) : ProfileRepository, GymRepository, SettingsRepository {
+) : ProfileRepository, GymRepository, SettingsRepository, CoachRepository {
     private val preferences: Flow<Preferences> = dataStore.data.catch { error ->
         if (error !is IOException) throw error
         Log.w(TAG, "preferences could not be read", error)
@@ -48,6 +53,25 @@ internal class UserPreferencesStore @Inject constructor(
     override val usualGym: Flow<GeoPoint?> = preferences.map(::readGym).distinctUntilChanged()
 
     override val settings: Flow<TrainingSettings> = preferences.map(::readSettings).distinctUntilChanged()
+
+    override val coachSettings: Flow<CoachSettings> = preferences.map(::readCoach).distinctUntilChanged()
+
+    /** Null until the user chooses one. */
+    val activeGymId: Flow<String?> = preferences.map { it[ACTIVE_GYM] }.distinctUntilChanged()
+
+    val waterAdjustmentMl: Flow<Int> = preferences.map { it[WATER_ADJUSTMENT] ?: 0 }.distinctUntilChanged()
+
+    override suspend fun save(settings: CoachSettings) {
+        dataStore.edit { it.write(settings) }
+    }
+
+    suspend fun saveActiveGym(id: String) {
+        dataStore.edit { it[ACTIVE_GYM] = id }
+    }
+
+    suspend fun saveWaterAdjustment(milliliters: Int) {
+        dataStore.edit { it[WATER_ADJUSTMENT] = milliliters.coerceIn(HydrationPlanner.ADJUSTMENT_RANGE_ML) }
+    }
 
     override suspend fun save(settings: TrainingSettings) {
         dataStore.edit {
@@ -72,12 +96,21 @@ internal class UserPreferencesStore @Inject constructor(
         }
     }
 
-    /** Replaces both values in one atomic write; null clears them. Settings belong to the phone and stay. */
-    suspend fun replaceAll(profile: UserProfile?, usualGym: GeoPoint?) {
+    /** Replaces everything in one atomic write; null clears it. Settings belong to the phone and stay. */
+    suspend fun replaceAll(
+        profile: UserProfile?,
+        usualGym: GeoPoint?,
+        coach: CoachSettings = CoachSettings(),
+        activeGymId: String? = null,
+        waterAdjustmentMl: Int = 0,
+    ) {
         dataStore.edit {
             USER_KEYS.forEach { key -> it.remove(key) }
             if (profile != null) it.write(profile)
             if (usualGym != null) it.write(usualGym)
+            it.write(coach)
+            if (activeGymId != null) it[ACTIVE_GYM] = activeGymId
+            it[WATER_ADJUSTMENT] = waterAdjustmentMl.coerceIn(HydrationPlanner.ADJUSTMENT_RANGE_ML)
         }
     }
 
@@ -90,6 +123,19 @@ internal class UserPreferencesStore @Inject constructor(
         this[GOAL] = profile.goal.name
         this[ACTIVITY] = profile.activity.name
         this[TRAINING_DAYS] = profile.trainingDaysPerWeek
+        writeOrRemove(BODY_FAT, profile.bodyFatPercent)
+        writeOrRemove(NECK_CM, profile.measurements?.neckCm)
+        writeOrRemove(WAIST_CM, profile.measurements?.waistCm)
+        writeOrRemove(HIP_CM, profile.measurements?.hipCm)
+    }
+
+    private fun <T : Any> MutablePreferences.writeOrRemove(key: Preferences.Key<T>, value: T?) {
+        if (value == null) remove(key) else this[key] = value
+    }
+
+    private fun MutablePreferences.write(coach: CoachSettings) {
+        this[DISCOMFORT] = coach.discomfort.mapTo(mutableSetOf()) { it.name }
+        writeOrRemove(SESSION_MINUTES, coach.sessionMinutes)
     }
 
     private fun MutablePreferences.write(gym: GeoPoint) {
@@ -107,8 +153,21 @@ internal class UserPreferencesStore @Inject constructor(
             goal = TrainingGoal.valueOf(preferences[GOAL] ?: return null),
             activity = ActivityLevel.valueOf(preferences[ACTIVITY] ?: return null),
             trainingDaysPerWeek = preferences[TRAINING_DAYS] ?: return null,
+            bodyFatPercent = preferences[BODY_FAT],
+            measurements = readMeasurements(preferences),
         )
     }
+
+    private fun readMeasurements(preferences: Preferences): BodyMeasurements? = BodyMeasurements(
+        neckCm = preferences[NECK_CM] ?: return null,
+        waistCm = preferences[WAIST_CM] ?: return null,
+        hipCm = preferences[HIP_CM],
+    )
+
+    private fun readCoach(preferences: Preferences) = CoachSettings(
+        discomfort = Joint.entries.filterTo(mutableSetOf()) { it.name in preferences[DISCOMFORT].orEmpty() },
+        sessionMinutes = preferences[SESSION_MINUTES]?.takeIf { it in CoachSettings.MINUTES_RANGE },
+    )
 
     private fun readGym(preferences: Preferences): GeoPoint? = readOrNull("usual gym") {
         GeoPoint(
@@ -156,8 +215,17 @@ internal class UserPreferencesStore @Inject constructor(
         private val TRAINING_DAYS = intPreferencesKey("training_days")
         private val GYM_LATITUDE = doublePreferencesKey("gym_latitude")
         private val GYM_LONGITUDE = doublePreferencesKey("gym_longitude")
+        private val BODY_FAT = doublePreferencesKey("body_fat_percent")
+        private val NECK_CM = doublePreferencesKey("neck_cm")
+        private val WAIST_CM = doublePreferencesKey("waist_cm")
+        private val HIP_CM = doublePreferencesKey("hip_cm")
+        private val DISCOMFORT = stringSetPreferencesKey("discomfort")
+        private val SESSION_MINUTES = intPreferencesKey("session_minutes")
+        private val ACTIVE_GYM = stringPreferencesKey("active_gym")
+        private val WATER_ADJUSTMENT = intPreferencesKey("water_adjustment_ml")
         private val USER_KEYS = listOf(
             SEX, BIRTH_DATE, WEIGHT_KG, HEIGHT_CM, EXPERIENCE, GOAL, ACTIVITY, TRAINING_DAYS, GYM_LATITUDE, GYM_LONGITUDE,
+            BODY_FAT, NECK_CM, WAIST_CM, HIP_CM, DISCOMFORT, SESSION_MINUTES, ACTIVE_GYM, WATER_ADJUSTMENT,
         )
         private val REST_SOUND = booleanPreferencesKey("rest_sound")
         private val REST_VIBRATION = booleanPreferencesKey("rest_vibration")

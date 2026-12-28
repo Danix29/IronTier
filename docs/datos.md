@@ -38,14 +38,14 @@ Solo **añade**: ninguna tabla existente se borra ni se reescribe, así que una 
 | Cambio | Contenido |
 |---|---|
 | `baseline_marks` (nueva) | Una marca por ejercicio: variante, peso, repeticiones o segundos y fecha. No son series: no cuentan para fatiga, volumen ni duelos |
-| `gym_profiles`, `gym_stations` (nuevas) | Gimnasios con su horario, afluencia, pesos disponibles y unidades de cada puesto |
+| `gym_profiles` (nueva) | Gimnasios propios y los de serie que hayas cambiado, cada uno en un JSON con puestos, pesos, horario y afluencia: siempre se lee y se escribe entero. Los de serie sin cambios viven en el código, así que corregirlos no exige otra migración |
 | `occupancy_reports` (nueva) | Avisos de Vacío, Normal o Lleno por gimnasio |
 | `foods` (nueva) | Alimentos de serie y propios, por 100 g, con un nombre sin acentos indexado para buscar |
 | `food_entries`, `water_entries` (nuevas) | Diario por día. Cada registro guarda sus nutrientes, así que editar un alimento no cambia el pasado |
 | `meals`, `meal_items` (nuevas) | Comidas favoritas |
-| `routine_exercises`, `session_exercises` | Columnas nuevas `weight_kg` y `tempo`, nulas en lo que ya existía |
+| `routine_exercises`, `session_exercises` | Columnas nuevas `weight_kg`, `tempo` y `superset`, nulas en lo que ya existía |
 
-Tras crear las tablas, la migración llama a `CatalogSeeder.seed(db)`, que precarga alimentos y el gimnasio. La composición corporal, el gimnasio en uso y los controles del entrenador van en DataStore: una clave ausente se lee como «sin dato».
+Tras crear las tablas, la migración llama a `CatalogSeeder.seed(db)`, que precarga los alimentos. La composición corporal, el gimnasio en uso y los controles del entrenador van en DataStore: una clave ausente se lee como «sin dato».
 
 La **copia de seguridad** pasa a la versión 2. Las copias 1 se siguen importando: los campos nuevos tienen valor por defecto.
 
@@ -60,4 +60,4 @@ Un único archivo JSON con `format`, `version` y todos los datos del usuario, si
 
 ## CSV
 
-`SetCsv` exporta una fila por serie, solo como salida: no se puede importar. Sigue RFC 4180, con coma como separador, punto decimal y fechas UTC. Los textos que empiezan por `=`, `+`, `-` o `@` se neutralizan para que una hoja de cálculo no los ejecute como fórmulas.
+Hay dos, solo como salida: no se pueden importar. `SetCsv` escribe una fila por serie y `DiaryCsv` una por alimento o vaso de agua. Siguen RFC 4180, con coma como separador, punto decimal y fechas UTC. Los textos que empiezan por `=`, `+`, `-` o `@` se neutralizan para que una hoja de cálculo no los ejecute como fórmulas.

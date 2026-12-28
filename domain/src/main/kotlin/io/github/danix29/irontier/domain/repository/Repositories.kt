@@ -209,6 +209,9 @@ interface BackupRepository {
     /** Writes one row per set, for spreadsheets. It cannot be imported back. Returns the number of sets. */
     suspend fun exportCsv(output: OutputStream): Int
 
+    /** Writes one row per food or drink logged. Returns how many. */
+    suspend fun exportDiaryCsv(output: OutputStream): Int
+
     /** Replaces all user data, or changes nothing if the file is not valid. */
     suspend fun import(input: InputStream): ImportResult
 }

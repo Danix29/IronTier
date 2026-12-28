@@ -2,14 +2,27 @@ package io.github.danix29.irontier.data.backup
 
 import io.github.danix29.irontier.data.CHECK_IN
 import io.github.danix29.irontier.data.CUSTOM_EXERCISE
+import io.github.danix29.irontier.data.CUSTOM_FOOD
+import io.github.danix29.irontier.data.DAY
+import io.github.danix29.irontier.data.DETAILED_EXERCISE
+import io.github.danix29.irontier.data.FOOD_ENTRY
 import io.github.danix29.irontier.data.GYM
+import io.github.danix29.irontier.data.MY_GYM
 import io.github.danix29.irontier.data.NOW
 import io.github.danix29.irontier.data.PROFILE
+import io.github.danix29.irontier.data.PULL_UP_MARK
+import io.github.danix29.irontier.data.REPORT
 import io.github.danix29.irontier.data.performedSet
 import io.github.danix29.irontier.data.routineExercise
+import io.github.danix29.irontier.domain.body.BodyMeasurements
+import io.github.danix29.irontier.domain.catalog.Joint
+import io.github.danix29.irontier.domain.coach.CoachSettings
 import io.github.danix29.irontier.domain.model.MainLift
 import io.github.danix29.irontier.domain.model.StrengthStandard
 import io.github.danix29.irontier.domain.model.WorkoutSession
+import io.github.danix29.irontier.domain.nutrition.MealItem
+import io.github.danix29.irontier.domain.nutrition.SavedMeal
+import io.github.danix29.irontier.domain.nutrition.WaterEntry
 import io.github.danix29.irontier.domain.routine.Routine
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -29,12 +42,56 @@ internal val SNAPSHOT = BackupSnapshot(
     sets = listOf(performedSet(session = 7)),
 )
 
+/** Everything a version 2 file can carry. */
+internal val FULL_SNAPSHOT = SNAPSHOT.copy(
+    profile = PROFILE.copy(bodyFatPercent = 22.5, measurements = BodyMeasurements(33.0, 70.0, 96.0)),
+    routines = SNAPSHOT.routines + Routine("Detallada", listOf(DETAILED_EXERCISE), id = 4),
+    marks = listOf(PULL_UP_MARK),
+    gyms = listOf(MY_GYM),
+    activeGymId = MY_GYM.id,
+    occupancy = listOf(REPORT),
+    coach = CoachSettings(setOf(Joint.SHOULDER), sessionMinutes = 45),
+    customFoods = listOf(CUSTOM_FOOD),
+    meals = listOf(SavedMeal("Merienda", listOf(MealItem(CUSTOM_FOOD.id, 80.0)))),
+    foodEntries = listOf(FOOD_ENTRY),
+    water = listOf(WaterEntry(DAY, 500, NOW)),
+    waterAdjustmentMl = 250,
+)
+
 class BackupCodecTest {
+    private val golden2 = checkNotNull(javaClass.getResource("/backup-v2.json")).readText()
+
     private val golden = checkNotNull(javaClass.getResource("/backup-v1.json")).readText()
 
     @Test
     fun `a file written by version 1 can always be read`() {
         assertEquals(SNAPSHOT, BackupCodec.decode(golden))
+    }
+
+    @Test
+    fun `a file written by version 2 can always be read`() {
+        assertEquals(FULL_SNAPSHOT, BackupCodec.decode(golden2))
+        assertEquals(FULL_SNAPSHOT, BackupCodec.decode(BackupCodec.encode(FULL_SNAPSHOT, NOW)))
+    }
+
+    @ParameterizedTest(name = "{2}")
+    @CsvSource(
+        delimiter = '|',
+        value = [
+            "\"foodId\": \"custom_food_1\", \"grams\": 80.0 } | \"foodId\": \"nope\", \"grams\": 80.0 } | meal with a missing food",
+            "\"3-1-1-0\" | \"rápido\" | unreadable tempo",
+            "\"variant\": \"PULL_UP_WEIGHTED\" | \"variant\": \"DIP_STRICT\" | variant of another exercise",
+            "\"hour\": 19 | \"hour\": 24 | impossible hour",
+            "\"bodyFatPercent\": 22.5 | \"bodyFatPercent\": 0.5 | impossible body fat",
+            "\"barKg\": 15.0 | \"barKg\": -1.0 | impossible bar",
+            "\"date\": \"2026-12-28\" | \"date\": \"2026-13-28\" | impossible day",
+        ],
+    )
+    fun `damaged content of version 2 is rejected`(original: String, damaged: String, case: String) {
+        val content = golden2.replace(original, damaged)
+
+        assertFalse(content == golden2, "the replacement for '$case' did not match")
+        assertThrows<InvalidBackupException> { BackupCodec.decode(content) }
     }
 
     @Test
@@ -70,9 +127,9 @@ class BackupCodecTest {
 
     @Test
     fun `a newer version is reported as such even if its content changed`() {
-        val newer = """{ "format": "irontier-backup", "version": 2, "sets": "otra cosa" }"""
+        val newer = """{ "format": "irontier-backup", "version": 3, "sets": "otra cosa" }"""
 
-        assertEquals(2, assertThrows<UnsupportedBackupVersionException> { BackupCodec.decode(newer) }.version)
+        assertEquals(3, assertThrows<UnsupportedBackupVersionException> { BackupCodec.decode(newer) }.version)
     }
 
     @ParameterizedTest

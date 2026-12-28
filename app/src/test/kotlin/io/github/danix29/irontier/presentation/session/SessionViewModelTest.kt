@@ -9,7 +9,6 @@ import io.github.danix29.irontier.domain.FakeRestTimer
 import io.github.danix29.irontier.domain.InMemoryStore
 import io.github.danix29.irontier.domain.catalog.ExerciseCatalog
 import io.github.danix29.irontier.domain.routine.ProgressionEngine
-import io.github.danix29.irontier.domain.routine.WarmUpPlanner
 import io.github.danix29.irontier.domain.session.ObserveActiveWorkout
 import io.github.danix29.irontier.domain.session.Workout
 import io.github.danix29.irontier.domain.social.GhostDelta
@@ -46,7 +45,7 @@ class SessionViewModelTest {
 
     private suspend fun TestScope.open(workout: Workout = WORKOUT): SessionViewModel {
         store.startSession(NOW, 1, workout)
-        val observe = ObserveActiveWorkout(store, store, store, ProgressionEngine(), WarmUpPlanner(), clock)
+        val observe = ObserveActiveWorkout(store, store, store, store, ProgressionEngine(), clock)
         val viewModel = SessionViewModel(observe, store, store, timer, social, social, social, clock)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
         return viewModel

@@ -5,6 +5,8 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 import io.github.danix29.irontier.domain.catalog.ExerciseCatalog
 import io.github.danix29.irontier.domain.catalog.MobilityCatalog
+import io.github.danix29.irontier.domain.nutrition.FoodCatalog
+import io.github.danix29.irontier.domain.nutrition.FoodSearch
 
 /**
  * Writes the built-in catalog. It is idempotent, so a migration can call it again when the catalog changes.
@@ -30,6 +32,25 @@ internal object CatalogSeeder {
                     put("standard", converters.standardToJson(exercise.standard))
                     put("min_experience", exercise.minExperience.name)
                     put("is_custom", exercise.isCustom)
+                },
+            )
+        }
+        FoodCatalog.foods.forEach { food ->
+            db.insertOrUpdate(
+                table = "foods",
+                id = food.id,
+                values = ContentValues().apply {
+                    put("id", food.id)
+                    put("name", food.name)
+                    put("search_name", FoodSearch.normalize(food.name))
+                    put("kcal", food.per100g.kcal)
+                    put("protein", food.per100g.protein)
+                    put("carbs", food.per100g.carbs)
+                    put("fat", food.per100g.fat)
+                    put("fiber", food.per100g.fiber)
+                    put("portion_grams", food.portionGrams)
+                    put("portion_label", food.portionLabel)
+                    put("is_custom", food.isCustom)
                 },
             )
         }
