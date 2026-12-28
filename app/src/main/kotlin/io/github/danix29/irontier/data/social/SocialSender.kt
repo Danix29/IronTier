@@ -23,6 +23,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+/** Key of the last summary the server accepted. Without it, the next sync sends the summary again. */
+internal const val SENT_SUMMARY = "sent_summary"
+
 /** Everything that leaves the phone goes through here, one thing at a time and with the privacy settings always first. */
 @Singleton
 internal class SocialSender @Inject constructor(
@@ -69,10 +72,7 @@ internal class SocialSender @Inject constructor(
 
     private suspend fun upload(finished: FinishedSession) {
         val privacy = preferences.privacy.first()
-        val startedAt = finished.session.startedAt
-        val history = finished.sets.map { it.exerciseId }.distinct()
-            .flatMap { workouts.setsOf(it) }
-            .filter { it.sessionId != finished.session.id && it.completedAt < startedAt }
+        val history = workouts.setsBefore(finished.session, finished.sets.mapTo(mutableSetOf()) { it.exerciseId })
         val catalog = exercises.exercises.first().associateBy { it.id }
         val shared = SharedSession.of(finished, history, catalog, privacy.hideLocation) ?: return
         api.send(vault.identity(), "POST", "/v1/sessions", SessionDto.serializer(), SessionDto(shared))
@@ -103,7 +103,6 @@ internal class SocialSender @Inject constructor(
 
     private companion object {
         const val TAG = "SocialSender"
-        const val SENT_SUMMARY = "sent_summary"
 
         /** The server deletes photos after this time. */
         val PHOTO_LIFE: Duration = Duration.ofHours(48)

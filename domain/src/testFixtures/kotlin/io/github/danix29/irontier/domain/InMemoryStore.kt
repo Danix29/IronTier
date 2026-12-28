@@ -182,6 +182,9 @@ class InMemoryStore(
 
     override val finishedStarts: Flow<List<Instant>> = finished.map { sessions -> sessions.map { it.startedAt }.sorted() }
 
+    override suspend fun setsBefore(session: WorkoutSession, exerciseIds: Set<String>): List<PerformedSet> =
+        sets.value.filter { it.exerciseId in exerciseIds && it.sessionId != session.id && it.completedAt < session.startedAt }
+
     override suspend fun setsOf(exerciseId: String): List<PerformedSet> = sets.value.filter { it.exerciseId == exerciseId }
 
     override suspend fun finishedSession(id: Long): FinishedSession? = finished.value.firstOrNull { it.id == id }?.let { session ->

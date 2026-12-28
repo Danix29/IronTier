@@ -127,6 +127,10 @@ internal class WebStore(initial: BackupSnapshot = EMPTY, settings: TrainingSetti
 
     override val finishedStarts = startsOf { true }
 
+    override suspend fun setsBefore(session: WorkoutSession, exerciseIds: Set<String>): List<PerformedSet> = state.value.sets
+        .filter { it.exerciseId in exerciseIds && it.sessionId != session.id && it.completedAt < session.startedAt }
+        .sortedBy { it.completedAt }
+
     override suspend fun setsOf(exerciseId: String): List<PerformedSet> =
         state.value.sets.filter { it.exerciseId == exerciseId }.sortedBy { it.completedAt }
 

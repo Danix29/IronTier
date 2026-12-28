@@ -15,16 +15,21 @@ import io.github.danix29.irontier.domain.repository.GymRepository
 import io.github.danix29.irontier.domain.repository.SettingsRepository
 import io.github.danix29.irontier.domain.session.RestTimer
 import io.github.danix29.irontier.domain.settings.TrainingSettings
+import io.github.danix29.irontier.domain.social.GhostRepository
+import io.github.danix29.irontier.domain.social.LiveRooms
 import java.io.IOException
 import java.time.Clock
 import java.time.LocalDate
 import java.time.ZoneId
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -43,6 +48,8 @@ class SettingsViewModel @Inject constructor(
     private val gym: GymRepository,
     private val backup: BackupRepository,
     private val restTimer: RestTimer,
+    private val rooms: LiveRooms,
+    private val ghosts: GhostRepository,
     private val clock: Clock,
 ) : ViewModel() {
     val state: StateFlow<SettingsState?> = combine(
@@ -50,6 +57,11 @@ class SettingsViewModel @Inject constructor(
         gym.usualGym,
     ) { settings, gym -> SettingsState(settings, gym != null) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private val mutableIsBusy = MutableStateFlow(false)
+
+    /** Two operations at once could export half of what the other one is replacing. */
+    val isBusy: StateFlow<Boolean> = mutableIsBusy.asStateFlow()
 
     private val messageChannel = Channel<FileMessage>(Channel.BUFFERED)
     val messages: Flow<FileMessage> = messageChannel.receiveAsFlow()
@@ -81,7 +93,10 @@ class SettingsViewModel @Inject constructor(
     fun importBackup(uri: Uri) = fileOperation(R.string.import_failed) {
         when (val result = open(context.contentResolver.openInputStream(uri)).use { backup.import(it) }) {
             is ImportResult.Success -> {
+                // All three belonged to the session just replaced.
                 restTimer.stop()
+                rooms.leave()
+                ghosts.dismiss()
                 FileMessage(R.string.import_done, result.summary.sets)
             }
             is ImportResult.UnsupportedVersion -> FileMessage(R.string.import_newer)
@@ -91,17 +106,19 @@ class SettingsViewModel @Inject constructor(
 
     private fun <T : Any> open(stream: T?): T = stream ?: throw IOException("the file could not be opened")
 
-    /** File providers are other apps, so besides I/O errors they may refuse access. */
+    /** File providers are other apps and may throw anything, and the phone may be full. */
     private fun fileOperation(@StringRes failure: Int, operation: suspend () -> FileMessage) {
+        if (!mutableIsBusy.compareAndSet(expect = false, update = true)) return
         viewModelScope.launch {
             val message = try {
                 withContext(Dispatchers.IO) { operation() }
-            } catch (error: IOException) {
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
                 Log.w(TAG, "file operation failed", error)
                 FileMessage(failure)
-            } catch (error: SecurityException) {
-                Log.w(TAG, "file operation refused", error)
-                FileMessage(failure)
+            } finally {
+                mutableIsBusy.value = false
             }
             messageChannel.send(message)
         }

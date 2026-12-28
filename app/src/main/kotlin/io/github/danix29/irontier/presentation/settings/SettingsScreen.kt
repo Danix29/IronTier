@@ -65,6 +65,7 @@ class SettingsNavigation(
 @Composable
 fun SettingsRoute(navigation: SettingsNavigation, viewModel: SettingsViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
     val current = state ?: return Loading()
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -92,6 +93,7 @@ fun SettingsRoute(navigation: SettingsNavigation, viewModel: SettingsViewModel =
         SettingsScreen(
             state = current,
             isExactAlarmAllowed = isExact,
+            isBusy = isBusy,
             navigation = navigation,
             onChange = viewModel::save,
             onForgetGym = viewModel::forgetGym,
@@ -121,6 +123,7 @@ fun SettingsRoute(navigation: SettingsNavigation, viewModel: SettingsViewModel =
 fun SettingsScreen(
     state: SettingsState,
     isExactAlarmAllowed: Boolean,
+    isBusy: Boolean,
     navigation: SettingsNavigation,
     onChange: (TrainingSettings) -> Unit,
     onForgetGym: () -> Unit,
@@ -187,10 +190,10 @@ fun SettingsScreen(
         item { Hint(stringResource(R.string.data_detail)) }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                QuietButton(stringResource(R.string.export_json), onExportJson, Modifier.fillMaxWidth())
-                QuietButton(stringResource(R.string.import_json), onImport, Modifier.fillMaxWidth())
-                QuietButton(stringResource(R.string.export_csv), onExportCsv, Modifier.fillMaxWidth())
-                QuietButton(stringResource(R.string.export_diary), onExportDiary, Modifier.fillMaxWidth())
+                QuietButton(stringResource(R.string.export_json), onExportJson, Modifier.fillMaxWidth(), enabled = !isBusy)
+                QuietButton(stringResource(R.string.import_json), onImport, Modifier.fillMaxWidth(), enabled = !isBusy)
+                QuietButton(stringResource(R.string.export_csv), onExportCsv, Modifier.fillMaxWidth(), enabled = !isBusy)
+                QuietButton(stringResource(R.string.export_diary), onExportDiary, Modifier.fillMaxWidth(), enabled = !isBusy)
             }
         }
     }
