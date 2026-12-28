@@ -59,6 +59,15 @@ class CelebrateRanksTest {
     }
 
     @Test
+    fun `a rise waits for the end of the session`() = runTest {
+        celebrate(report(MuscleGroup.CHEST to Tier.GOLD))
+        val risen = report(MuscleGroup.CHEST to Tier.PLATINUM)
+
+        assertEquals(emptyList<RankUp>(), celebrate(risen, isTraining = true))
+        assertEquals(1, celebrate(risen).size)
+    }
+
+    @Test
     fun `the highest tier comes first`() = runTest {
         celebrate(report())
 
