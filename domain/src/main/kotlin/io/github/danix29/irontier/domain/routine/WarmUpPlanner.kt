@@ -1,6 +1,5 @@
 package io.github.danix29.irontier.domain.routine
 
-import io.github.danix29.irontier.domain.catalog.MobilityCatalog
 import io.github.danix29.irontier.domain.catalog.MobilityDrill
 import io.github.danix29.irontier.domain.model.Equipment
 import io.github.danix29.irontier.domain.model.LoadType
@@ -8,13 +7,14 @@ import io.github.danix29.irontier.domain.model.Mechanic
 
 /** Mobility for the muscles of the day, then approach sets for the first two loaded compounds. */
 class WarmUpPlanner {
-    fun plan(exercises: List<PlannedExercise>): WarmUp = WarmUp(drillsFor(exercises), rampSetsFor(exercises))
+    fun plan(exercises: List<PlannedExercise>, drills: List<MobilityDrill>): WarmUp =
+        WarmUp(drillsFor(exercises, drills), rampSetsFor(exercises))
 
-    private fun drillsFor(exercises: List<PlannedExercise>): List<MobilityDrill> {
+    private fun drillsFor(exercises: List<PlannedExercise>, drills: List<MobilityDrill>): List<MobilityDrill> {
         val pending = exercises.flatMap { it.exercise.primaryMuscles }.toMutableSet()
         val chosen = mutableListOf<MobilityDrill>()
         while (pending.isNotEmpty() && chosen.size < MAX_DRILLS) {
-            val best = MobilityCatalog.drills.maxBy { drill -> drill.muscles.count { it in pending } }
+            val best = drills.maxByOrNull { drill -> drill.muscles.count { it in pending } } ?: break
             if (!pending.removeAll(best.muscles)) break
             chosen += best
         }

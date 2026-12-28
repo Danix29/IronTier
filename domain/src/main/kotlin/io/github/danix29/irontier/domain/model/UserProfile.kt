@@ -1,5 +1,8 @@
 package io.github.danix29.irontier.domain.model
 
+import java.time.LocalDate
+import java.time.Period
+
 enum class BiologicalSex { MALE, FEMALE }
 
 enum class ExperienceLevel { BEGINNER, INTERMEDIATE, ADVANCED }
@@ -17,7 +20,7 @@ enum class ActivityLevel(val factor: Double) {
 
 data class UserProfile(
     val sex: BiologicalSex,
-    val ageYears: Int,
+    val birthDate: LocalDate,
     val weightKg: Double,
     val heightCm: Double,
     val experience: ExperienceLevel,
@@ -26,7 +29,6 @@ data class UserProfile(
     val trainingDaysPerWeek: Int,
 ) {
     init {
-        require(ageYears in AGE_RANGE) { "ageYears must be in $AGE_RANGE, was $ageYears" }
         require(weightKg in WEIGHT_RANGE_KG) { "weightKg must be in $WEIGHT_RANGE_KG, was $weightKg" }
         require(heightCm in HEIGHT_RANGE_CM) { "heightCm must be in $HEIGHT_RANGE_CM, was $heightCm" }
         require(trainingDaysPerWeek in TRAINING_DAYS_RANGE) {
@@ -34,7 +36,10 @@ data class UserProfile(
         }
     }
 
+    fun ageOn(date: LocalDate): Int = Period.between(birthDate, date).years
+
     companion object {
+        /** Checked where age matters, because it depends on the current date. */
         val AGE_RANGE = 14..100
         val WEIGHT_RANGE_KG = 30.0..300.0
         val HEIGHT_RANGE_CM = 120.0..230.0
