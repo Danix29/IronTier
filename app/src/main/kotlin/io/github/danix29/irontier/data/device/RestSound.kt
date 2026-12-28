@@ -5,7 +5,9 @@ import android.media.AudioAttributes
 import android.media.RingtoneManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /** Returns once the sound has been heard, which keeps the process awake until then. */
 internal fun interface RestSound {
@@ -14,9 +16,10 @@ internal fun interface RestSound {
 
 /** The user's own notification sound, with notification usage, so silent mode is respected. */
 internal class NotificationSound @Inject constructor(@param:ApplicationContext private val context: Context) : RestSound {
-    override suspend fun play() {
-        val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION) ?: return
-        val ringtone = RingtoneManager.getRingtone(context, uri) ?: return
+    /** Opening the sound asks other processes and reads a file. */
+    override suspend fun play() = withContext(Dispatchers.IO) {
+        val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION) ?: return@withContext
+        val ringtone = RingtoneManager.getRingtone(context, uri) ?: return@withContext
         ringtone.audioAttributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_NOTIFICATION)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)

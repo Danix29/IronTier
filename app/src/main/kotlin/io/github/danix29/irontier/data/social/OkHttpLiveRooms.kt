@@ -155,6 +155,7 @@ internal class OkHttpLiveRooms @Inject constructor(
             retryNow.tryReceive()
             val end = connect(code, identity) { event ->
                 failures = 0
+                wasRepeated = false
                 change { current ->
                     val room = (current as? RoomState.Open)?.takeIf { it.code == code }?.room ?: LiveRoom()
                     RoomState.Open(code, room.after(event), isConnected = true)
@@ -162,7 +163,7 @@ internal class OkHttpLiveRooms @Inject constructor(
                 entered.complete(Unit)
                 mutableEvents.tryEmit(event)
             }
-            if (!isForeground.value) {
+            if (end.isPaused || !isForeground.value) {
                 failures = 0
                 change { if (it is RoomState.Open) it.copy(isConnected = false) else it }
                 continue
@@ -187,7 +188,14 @@ internal class OkHttpLiveRooms @Inject constructor(
         }
     }
 
-    private class End(val closeCode: Int? = null, val status: Int? = null, val refusal: ByteArray? = null, val error: Throwable? = null)
+    /** @property isPaused closed on purpose, although the app may already be in sight again. */
+    private class End(
+        val closeCode: Int? = null,
+        val status: Int? = null,
+        val refusal: ByteArray? = null,
+        val error: Throwable? = null,
+        val isPaused: Boolean = false,
+    )
 
     private fun End.reason(): RoomEnd? = when {
         closeCode == CLOSE_REPLACED -> RoomEnd.REPLACED
@@ -227,7 +235,7 @@ internal class OkHttpLiveRooms @Inject constructor(
         socket = connection
         val pausing = launch {
             isForeground.first { !it }
-            frames.trySend(End())
+            frames.trySend(End(isPaused = true))
         }
         try {
             var frame = frames.receive()

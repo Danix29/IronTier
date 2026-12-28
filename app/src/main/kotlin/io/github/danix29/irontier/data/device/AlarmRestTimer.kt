@@ -29,6 +29,8 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * One alarm per rest, with no service and no wake lock, so the phone can sleep in between.
@@ -46,6 +48,9 @@ internal class AlarmRestTimer @Inject constructor(
     private val alarms = checkNotNull(context.getSystemService<AlarmManager>())
     private var inProcessAlarm: AlarmManager.OnAlarmListener? = null
 
+    /** The session, the notification and an import may change it at the same time, from different threads. */
+    private val changing = Mutex()
+
     override val rest: Flow<RestPeriod?> = dataStore.data
         .catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
         .map { stored ->
@@ -54,20 +59,22 @@ internal class AlarmRestTimer @Inject constructor(
         }
         .distinctUntilChanged()
 
-    override suspend fun start(duration: Duration) {
-        if (duration <= Duration.ZERO) return stop()
-        schedule(RestPeriod(clock.instant() + duration, duration))
+    override suspend fun start(duration: Duration) = changing.withLock {
+        if (duration <= Duration.ZERO) clear() else schedule(RestPeriod(clock.instant() + duration, duration))
     }
 
-    override suspend fun extend(by: Duration) {
-        val current = rest.first() ?: return
+    override suspend fun extend(by: Duration) = changing.withLock {
+        val current = rest.first()
         val now = clock.instant()
-        if (current.isOver(now)) return
-        val endsAt = current.endsAt + by
-        if (endsAt <= now) stop() else schedule(RestPeriod(endsAt, current.total + by))
+        if (current != null && !current.isOver(now)) {
+            val endsAt = current.endsAt + by
+            if (endsAt <= now) clear() else schedule(RestPeriod(endsAt, current.total + by))
+        }
     }
 
-    override suspend fun stop() {
+    override suspend fun stop() = changing.withLock { clear() }
+
+    private suspend fun clear() {
         cancelAlarms()
         alerts.dismiss()
         dataStore.edit {

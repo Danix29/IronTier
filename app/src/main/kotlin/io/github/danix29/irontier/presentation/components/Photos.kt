@@ -22,6 +22,8 @@ internal class PhotoLoader {
         override fun sizeOf(key: Any, value: ImageBitmap) = value.asAndroidBitmap().allocationByteCount
     }
 
+    fun clear() = cache.evictAll()
+
     fun inMemory(source: Any): ImageBitmap? = cache[source]
 
     /** Null when it is missing or damaged. */
@@ -49,6 +51,9 @@ internal class PhotoLoader {
 }
 
 private val loader = PhotoLoader()
+
+/** When the data or the account they belong to are gone. */
+internal fun forgetPhotos() = loader.clear()
 
 /** @property image null when the photo is missing or damaged. */
 class LoadedPhoto(val image: ImageBitmap?)

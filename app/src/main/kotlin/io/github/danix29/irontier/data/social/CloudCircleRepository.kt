@@ -23,9 +23,11 @@ import java.time.ZoneId
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.serialization.DeserializationStrategy
@@ -168,7 +170,7 @@ internal fun <T, R> SocialDao.stored(key: String, strategy: DeserializationStrat
             Log.w("SocialDao", "stored $key is damaged: ${error.javaClass.simpleName}")
             null
         }
-    }
+    }.flowOn(Dispatchers.Default)
 
 private suspend fun <T> SocialDao.store(key: String, serializer: kotlinx.serialization.SerializationStrategy<T>, value: T) =
     put(SocialCacheEntity(key, etag = null, body = SocialJson.encodeToString(serializer, value)))

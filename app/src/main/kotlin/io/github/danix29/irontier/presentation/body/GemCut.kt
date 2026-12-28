@@ -23,13 +23,17 @@ internal class GemCut(val corners: FloatArray, val normals: FloatArray, val ston
     val size: Int get() = normals.size / 3
 
     companion object {
-        /** @param paths SVG data limited to absolute M, C, L and Z, on a figure [width] wide that is mirrored. */
-        fun of(paths: List<String>, width: Float): GemCut {
+        /**
+         * @param paths SVG data limited to absolute M, C, L and Z.
+         * @param mirrorWidth width of the figure when the paths are only its left half; null for a whole shape.
+         */
+        fun of(paths: List<String>, mirrorWidth: Float?): GemCut {
             val corners = mutableListOf<Float>()
             val normals = mutableListOf<Float>()
             val stones = mutableListOf<Stone>()
             paths.flatMap(::contours).forEach { half ->
-                listOf(half, half.map { Point(width - it.x, it.y) }).forEach { stones += cut(it, corners, normals) }
+                stones += cut(half, corners, normals)
+                if (mirrorWidth != null) stones += cut(half.map { Point(mirrorWidth - it.x, it.y) }, corners, normals)
             }
             return GemCut(corners.toFloatArray(), normals.toFloatArray(), stones)
         }

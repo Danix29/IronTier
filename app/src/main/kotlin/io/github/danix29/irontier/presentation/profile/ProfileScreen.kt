@@ -136,12 +136,13 @@ private fun BodyFatFields(form: ProfileForm, today: LocalDate, onChange: (Profil
             BodyFatInput.TAPE -> {
                 Hint(stringResource(if (form.sex == BiologicalSex.FEMALE) R.string.tape_how_female else R.string.tape_how_male))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    NumberField(form.neck, R.string.neck, { onChange(form.copy(neck = it)) }, Modifier.weight(1f), 5, false, true)
-                    NumberField(form.waist, R.string.waist, { onChange(form.copy(waist = it)) }, Modifier.weight(1f), 5, false, true)
+                    NumberField(form.neck, R.string.neck, { onChange(form.copy(neck = it)) }, Modifier.weight(1f), 5, form.neck.length > 1 && !form.isNeckValid, true)
+                    NumberField(form.waist, R.string.waist, { onChange(form.copy(waist = it)) }, Modifier.weight(1f), 5, form.waist.length > 1 && !form.isWaistValid || form.isWaistTooSmall, true)
                     if (form.sex == BiologicalSex.FEMALE) {
-                        NumberField(form.hip, R.string.hip, { onChange(form.copy(hip = it)) }, Modifier.weight(1f), 5, false, true)
+                        NumberField(form.hip, R.string.hip, { onChange(form.copy(hip = it)) }, Modifier.weight(1f), 5, form.hip.length > 1 && !form.isHipValid, true)
                     }
                 }
+                if (form.isWaistTooSmall) Hint(stringResource(R.string.waist_too_small))
             }
         }
         form.composition(today)?.let { CompositionPanel(it) }

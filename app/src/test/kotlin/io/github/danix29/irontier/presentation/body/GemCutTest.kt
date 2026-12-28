@@ -39,6 +39,21 @@ class GemCutTest {
     }
 
     @Test
+    fun `a whole shape is cut once`() {
+        val cut = GemCut.of(listOf("M20,2 L34,9 L38,22 L28,37 L12,37 L2,22 L6,9 Z"), mirrorWidth = null)
+
+        assertEquals(1, cut.stones.size)
+        assertTrue(cut.size <= 60, "${cut.size}")
+    }
+
+    @Test
+    fun `the shader has room for every piece of a muscle`() = listOf(BodyPaths.front, BodyPaths.back).forEach { side ->
+        side.groupBy({ it.first }, { it.second }).forEach { (muscle, paths) ->
+            assertTrue(GemCut.of(paths, 200f).stones.size <= MAX_STONES, "$muscle")
+        }
+    }
+
+    @Test
     fun `facets face the viewer`() = cuts.forEach { (muscle, cut) ->
         cut.normals.toList().chunked(3).forEach { (x, y, z) ->
             assertTrue(z > 0, "$muscle")
