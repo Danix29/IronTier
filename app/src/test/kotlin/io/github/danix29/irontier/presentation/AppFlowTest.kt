@@ -247,6 +247,12 @@ class AppFlowTest {
         waitFor("Proteína")
         tap("Ajustes")
         waitFor("Perfil")
+        scrollTo("Compartir IronTier")
+        tap("Compartir IronTier")
+        compose.onNodeWithContentDescription("Código QR para instalar IronTier").assertExists()
+        compose.onNodeWithText("Enviar enlace").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Volver").performClick()
+        waitFor("Perfil")
         scrollTo("Exportar series a CSV")
         compose.onNodeWithText("Exportar series a CSV").assertIsDisplayed()
     }

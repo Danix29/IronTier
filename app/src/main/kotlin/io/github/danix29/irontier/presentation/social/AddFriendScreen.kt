@@ -116,7 +116,7 @@ fun CodeField(value: String, label: String, hint: String?, onChange: (String) ->
     )
 }
 
-private fun shareText(context: Context, text: String) {
+internal fun shareText(context: Context, text: String) {
     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
     context.startActivity(Intent.createChooser(send, null))
 }
