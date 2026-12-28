@@ -1,8 +1,11 @@
 package io.github.danix29.irontier.domain.nutrition
 
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 
 class RecipeRecommenderTest {
     private val foods = FoodCatalog.byId
@@ -52,6 +55,38 @@ class RecipeRecommenderTest {
                 assertTrue(item.grams > 0)
             }
         }
+    }
+
+    @Test
+    fun `whole pieces are made up for with the rest of the dish`() {
+        val scales = (4..16).map { it / 8.0 }
+        for (recipe in RecipeCatalog.recipes) for (kcal in listOf(300.0, 700.0)) {
+            val target = lunch * (kcal / 800)
+            fun nutrients(role: IngredientRole, factor: Double) = recipe.ingredients.filter { it.role == role }.fold(Nutrients.ZERO) { sum, item ->
+                val step = item.unitGrams ?: 5.0
+                sum + foods.getValue(item.foodId).nutrients((item.grams * factor / step).roundToInt().coerceAtLeast(1) * step)
+            }
+            val (proteins, carbs, fats) = listOf(IngredientRole.PROTEIN, IngredientRole.CARBS, IngredientRole.FAT).map { role -> scales.map { nutrients(role, it) } }
+            val fixed = nutrients(IngredientRole.FIXED, 1.0)
+            val best = proteins.maxOf { protein -> carbs.maxOf { carb -> fats.maxOf { fat -> fit(fixed + protein + carb + fat, target) } } }
+            assertEquals(best, RecipeRecommender.scale(recipe, target, foods).fit, 1e-9, "${recipe.id} $kcal")
+        }
+    }
+
+    private fun fit(actual: Nutrients, target: Nutrients): Double {
+        val main = abs(actual.kcal - target.kcal) + 4 * abs(actual.protein - target.protein)
+        val rest = 4 * abs(actual.carbs - target.carbs) + 9 * abs(actual.fat - target.fat)
+        return 1 / (1 + (1.5 * main + 0.5 * rest) / target.kcal)
+    }
+
+    @Test
+    fun `an impossible target is refused instead of giving absurd portions`() {
+        for (kcal in listOf(0.0, -100.0, Double.NaN, Double.POSITIVE_INFINITY)) {
+            assertTrue(recommend(lunch.copy(kcal = kcal)).isEmpty(), "$kcal")
+            assertThrows<IllegalArgumentException> { RecipeRecommender.scale(RecipeCatalog.recipes.first(), lunch.copy(kcal = kcal), foods) }
+        }
+        assertThrows<IllegalArgumentException> { Ingredient("egg", 60.0, IngredientRole.PROTEIN, unitGrams = 0.0) }
+        assertThrows<IllegalArgumentException> { Ingredient("egg", -1.0, IngredientRole.PROTEIN) }
     }
 
     @Test

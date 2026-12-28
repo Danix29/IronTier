@@ -3,6 +3,7 @@ package io.github.danix29.irontier.domain.coach
 import io.github.danix29.irontier.domain.NOW
 import io.github.danix29.irontier.domain.body.BaselineMark
 import io.github.danix29.irontier.domain.gym.GymLoads
+import io.github.danix29.irontier.domain.model.PerformedSet
 import io.github.danix29.irontier.domain.model.TrainingGoal
 import io.github.danix29.irontier.domain.profile
 import io.github.danix29.irontier.domain.routine.ProgressionDecision
@@ -12,6 +13,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 
 class LoadMathTest {
     private val loads = GymLoads()
@@ -35,6 +37,39 @@ class LoadMathTest {
         assertEquals(listOf(25.0, 5.0, 1.25), LoadMath.platesPerSide(82.5, bench, loads))
         assertEquals(emptyList<Double>(), LoadMath.platesPerSide(20.0, bench, loads))
         assertNull(LoadMath.platesPerSide(40.0, CATALOG.getValue("lat_pulldown"), loads))
+    }
+
+    @Test
+    fun `R052 the plates add up with any set of plates`() {
+        val bench = CATALOG.getValue("bench_press")
+        val few = GymLoads(platesKg = listOf(25.0, 15.0))
+        assertEquals(listOf(15.0, 15.0), LoadMath.platesPerSide(80.0, bench, few))
+        assertEquals(70.0, LoadMath.roundDown(79.0, bench, few))
+        assertEquals(listOf(25.0), LoadMath.platesPerSide(70.0, bench, few))
+        assertEquals(50.0, LoadMath.nextUp(20.0, bench, few))
+        assertEquals(50.0, LoadMath.nextDown(70.0, bench, few))
+        for (plates in listOf(few.platesKg, listOf(20.0, 7.5), listOf(1.25), listOf(10.0, 0.25), GymLoads().platesKg)) {
+            val odd = GymLoads(barKg = 15.0, platesKg = plates)
+            for (kg in 15..300) {
+                val loadable = LoadMath.roundDown(kg + 0.4, bench, odd)
+                assertEquals(loadable, 15 + 2 * LoadMath.platesPerSide(loadable, bench, odd)!!.sum(), 1e-9, "$plates $kg")
+                assertEquals(loadable, LoadMath.roundDown(loadable, bench, odd), 1e-9)
+                assertTrue(loadable <= kg + 0.4 && LoadMath.nextUp(loadable, bench, odd)!! > kg + 0.4, "$plates $kg")
+            }
+        }
+    }
+
+    @Test
+    fun `no load goes over what can be saved, and nonsense is refused`() {
+        for (id in listOf("bench_press", "leg_press", "lat_pulldown", "pull_up")) {
+            val exercise = CATALOG.getValue(id)
+            assertTrue(round(id, 5000.0) <= PerformedSet.MAX_WEIGHT_KG, id)
+            assertNull(LoadMath.nextUp(PerformedSet.MAX_WEIGHT_KG, exercise, loads), id)
+            assertThrows<IllegalArgumentException> { round(id, Double.NaN) }
+        }
+        val giant = assign("leg_press", context(history = session("leg_press", 3, 999.0, 10)))
+        assertTrue(giant.toRoutineExercise().weightKg!! <= PerformedSet.MAX_WEIGHT_KG)
+        assertThrows<IllegalArgumentException> { GymLoads(platesKg = listOf(20.0, 0.1)) }
     }
 
     @Test

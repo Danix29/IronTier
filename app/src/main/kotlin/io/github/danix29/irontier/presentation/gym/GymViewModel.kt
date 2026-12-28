@@ -59,7 +59,7 @@ class GymViewModel @Inject constructor(private val gyms: GymProfileRepository, p
 
 /** Without units the station is not in the gym, and at least one has to be left. */
 internal fun GymProfile.withUnits(station: Station, units: Int): GymProfile = when {
-    units > GymProfile.UNITS_RANGE.last -> this
+    units > GymProfile.UNITS_RANGE.last || units <= 0 && stations.keys == setOf(station) -> this
     units > 0 -> copy(stations = stations + (station to units))
     else -> copy(stations = stations - station)
 }
