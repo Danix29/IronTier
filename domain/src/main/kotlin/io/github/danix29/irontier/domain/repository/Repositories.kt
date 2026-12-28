@@ -15,6 +15,10 @@ import io.github.danix29.irontier.domain.model.FinishedSession
 import io.github.danix29.irontier.domain.model.PerformedSet
 import io.github.danix29.irontier.domain.model.UserProfile
 import io.github.danix29.irontier.domain.model.WorkoutSession
+import io.github.danix29.irontier.domain.nutrition.Food
+import io.github.danix29.irontier.domain.nutrition.FoodEntry
+import io.github.danix29.irontier.domain.nutrition.SavedMeal
+import io.github.danix29.irontier.domain.nutrition.WaterEntry
 import io.github.danix29.irontier.domain.routine.Routine
 import io.github.danix29.irontier.domain.routine.RoutineExercise
 import io.github.danix29.irontier.domain.session.Workout
@@ -23,6 +27,7 @@ import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
 import java.time.Instant
+import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 
 interface ProfileRepository {
@@ -74,6 +79,49 @@ interface GymProfileRepository {
     suspend fun selectGym(id: String)
 
     suspend fun addReport(report: OccupancyReport)
+}
+
+/** Foods of the catalog and those created by the user. Never leaves the phone. */
+interface FoodRepository {
+    val foods: Flow<List<Food>>
+
+    suspend fun search(query: String, limit: Int): List<Food>
+
+    /** The last ones logged, newest first. */
+    suspend fun recentFoods(limit: Int): List<Food>
+
+    /** Creates or updates a custom food. Built-in ones are read-only. */
+    suspend fun saveFood(food: Food)
+
+    /** Deletes a custom food and takes it out of the favourite meals. What was logged is kept. */
+    suspend fun deleteFood(id: String)
+}
+
+interface DiaryRepository {
+    fun entriesOn(date: LocalDate): Flow<List<FoodEntry>>
+
+    suspend fun log(entries: List<FoodEntry>)
+
+    suspend fun deleteEntry(id: Long)
+
+    val meals: Flow<List<SavedMeal>>
+
+    suspend fun saveMeal(meal: SavedMeal)
+
+    suspend fun deleteMeal(id: Long)
+
+    /** Millilitres drunk that day. */
+    fun waterOn(date: LocalDate): Flow<Int>
+
+    suspend fun addWater(entry: WaterEntry)
+
+    /** Takes back the last drink of the day, if any. */
+    suspend fun undoWater(date: LocalDate)
+
+    /** What the user adds to or takes off the calculated goal. */
+    val waterAdjustmentMl: Flow<Int>
+
+    suspend fun saveWaterAdjustment(milliliters: Int)
 }
 
 interface SettingsRepository {
