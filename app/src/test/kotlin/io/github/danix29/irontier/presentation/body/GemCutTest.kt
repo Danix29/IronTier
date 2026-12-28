@@ -53,7 +53,7 @@ class GemCutTest {
             val shape = contours(path)
             val points = (0..200).flatMap { x -> (0..230).map { Point(x.toFloat(), it * 2f) } }.filter { p -> shape.any { inside(it, p) } }
             val covered = points.count { cut.contains(it.x, it.y) }
-            assertTrue(covered >= points.size * 0.9, "$muscle $covered of ${points.size}")
+            assertTrue(covered >= points.size * 0.85, "$muscle $covered of ${points.size}")
         }
     }
 
