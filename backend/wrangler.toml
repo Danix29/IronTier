@@ -1,0 +1,48 @@
+name = "irontier-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true
+preview_urls = false
+
+# Resource ids are not secrets: they are useless without an authenticated Cloudflare account.
+[[d1_databases]]
+binding = "DB"
+database_name = "irontier-db"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[[kv_namespaces]]
+binding = "EPHEMERAL_PHOTOS"
+id = "00000000000000000000000000000000"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "LiveRoom"
+
+# SQLite storage is the only kind of Durable Object available on the Workers Free plan.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["LiveRoom"]
+
+[[ratelimits]]
+name = "LIMIT_IP"
+namespace_id = "7101"
+simple = { limit = 120, period = 60 }
+
+[[ratelimits]]
+name = "LIMIT_USER"
+namespace_id = "7102"
+simple = { limit = 60, period = 60 }
+
+# Registration, friend codes, rooms and photos.
+[[ratelimits]]
+name = "LIMIT_SENSITIVE"
+namespace_id = "7103"
+simple = { limit = 10, period = 60 }
+
+# Only what the Worker logs itself: requests carry user ids and are not recorded.
+[observability]
+enabled = true
+
+[observability.logs]
+invocation_logs = false

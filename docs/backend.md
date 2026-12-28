@@ -1,0 +1,110 @@
+# Backend
+
+Worker de Cloudflare en [`/backend`](../backend), escrito en TypeScript con Hono. Todo cabe en el plan gratuito. La app funciona igual sin él: solo lo usa quien activa el modo online.
+
+| Pieza | Para qué | Dónde |
+|---|---|---|
+| Worker + Hono | API HTTP firmada | `src/index.ts`, `accounts.ts`, `sessions.ts`, `rooms.ts` |
+| D1 (SQLite) | Perfiles, amistades, Tiers, récords, feed y fantasmas | `migrations/0001_schema.sql` |
+| KV | Fotos que se borran solas a las 48 h | `src/photos.ts` |
+| Durable Object `LiveRoom` | Salas en directo por WebSocket | `src/room.ts` |
+
+## Probar en local
+
+No hacen falta cuenta ni credenciales.
+
+```bash
+cd backend
+npm ci
+npm test          # tipos + Vitest dentro del runtime real de Workers
+npm run dev       # http://127.0.0.1:8787, con D1, KV y salas locales
+npm run smoke     # recorrido completo contra ese servidor (en otra terminal)
+```
+
+Para que la app use el Worker local, añade a `local.properties` y conecta el móvil por USB:
+
+```properties
+irontier.apiUrl=http://127.0.0.1:8787
+```
+
+```bash
+adb reverse tcp:8787 tcp:8787
+```
+
+Solo la build de debug acepta HTTP, y solo hacia `127.0.0.1`.
+
+## Autenticación
+
+No hay contraseñas ni proveedores externos. Cada móvil crea un par de claves **Ed25519** y firma todas las peticiones, también la apertura del WebSocket:
+
+```
+Authorization: IronTier <id>.<milisegundos>.<firma base64url>
+
+firma = Ed25519(clave privada, "irontier-v1\n" + método + "\n" + ruta y query + "\n" + milisegundos + "\n" + hex(SHA-256(cuerpo)))
+id    = base64url(SHA-256(clave pública))[0..22]
+```
+
+- El identificador sale de la clave, así que nadie puede registrar el de otra persona. Registrar otra vez la misma clave devuelve la misma cuenta: así funciona la recuperación.
+- El servidor solo guarda la clave pública. Una copia robada de D1 no permite suplantar a nadie.
+- Se rechazan firmas con más de 5 minutos de desfase (`clock_skew`). Dentro de ese margen una petición podría repetirse, pero solo rompiendo TLS, y las escrituras son idempotentes.
+
+## API
+
+Los errores son `{"error": "<código>"}`. Las lecturas de JSON llevan `ETag` y responden `304` sin cuerpo si nada ha cambiado.
+
+| Ruta | Qué hace |
+|---|---|
+| `POST /v1/users` | Registra la clave pública y asigna el código `IRON-XXXX` |
+| `PUT /v1/me` | Sincroniza nombre, privacidad, Tiers, volumen semanal, racha y récords |
+| `DELETE /v1/me` | Borra la cuenta y todo lo que compartió |
+| `GET /v1/friends` | Amigos con su resumen y solicitudes pendientes |
+| `POST /v1/friends` | Pide amistad con un código |
+| `POST /v1/friends/:id/accept`, `DELETE /v1/friends/:id` | Acepta, rechaza o elimina |
+| `POST /v1/sessions`, `DELETE /v1/sessions/:id` | Publica o borra una sesión |
+| `GET /v1/feed?before=` | Sesiones propias y de amigos, solo texto, de 30 en 30 |
+| `GET /v1/users/:id/sessions/:id/ghost` | Sesión serie a serie para el modo fantasma |
+| `PUT /v1/sessions/:id/photo`, `GET /v1/users/:id/sessions/:id/photo` | Sube o descarga la foto, solo bajo demanda |
+| `POST /v1/rooms`, `GET /v1/rooms/:code/socket` | Crea una sala o entra en ella |
+
+## Salas en directo
+
+El servidor pone siempre el remitente (`u`) a partir de la firma, diga lo que diga el mensaje.
+
+| Mensaje | Contenido |
+|---|---|
+| `{t:"here", m:[[id, nombre]]}` | Quién está dentro, al entrar |
+| `{t:"join", u, n}`, `{t:"left", u}` | Entradas y salidas |
+| `{t:"set", u, ex, w, r, rir, pr}` | Serie terminada; `pr` avisa de un récord |
+| `{t:"rest", u, s}` | Pulso de descanso |
+
+La sala usa la **WebSocket Hibernation API**: entre mensajes se descarga de memoria sin cortar las conexiones, y los `ping` se responden sin despertarla. Admite 8 personas y 30 mensajes por minuto y persona. Se borra 10 minutos después de quedar vacía, o a las 6 horas.
+
+## Privacidad en el servidor
+
+La app ya no envía lo que está oculto, y el Worker lo comprueba otra vez antes de guardar:
+
+- **Peso corporal y ubicación:** se descartan si están ocultos. Al volver a ocultar la ubicación se borran también las guardadas.
+- **Fotos:** solo WebP de 80 KB como máximo y sin metadatos. Se rechazan si no has activado compartirlas, y se borran al desactivarlo.
+- **Modo invisible:** no acepta sesiones nuevas y tus amigos dejan de ver las anteriores.
+- **Quién lee:** cada consulta comprueba la amistad en SQL. A un extraño se le responde `404`, sin revelar si algo existe.
+
+Las marcas las calcula el móvil. El servidor valida rangos, pero no puede demostrar que alguien levantó de verdad ese peso.
+
+## Límites y coste
+
+Sin tarjeta ni plan de pago, pasarse de una cuota hace fallar peticiones hasta medianoche UTC; nunca genera un cobro.
+
+- Por minuto: 120 peticiones por IP, 60 por usuario y 10 en registro, códigos de amigo, salas y fotos. Cloudflare aplica estos límites de forma aproximada y en cada centro de datos por separado.
+- Por usuario: 50 amistades, las últimas 60 sesiones y 10 fotos activas.
+- Un test ejecuta `EXPLAIN QUERY PLAN` sobre todas las consultas y falla si alguna recorre una tabla entera.
+
+## Despliegue
+
+Cada push a `main` que cambie `/backend` pasa los tests, aplica las migraciones y despliega. Usa dos secretos de GitHub: `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID`. A mano, con sesión de Wrangler:
+
+```bash
+npm run deploy
+npm run smoke -- https://<worker>.workers.dev
+```
+
+El smoke test crea dos cuentas, usa todos los servicios y las borra al terminar.
