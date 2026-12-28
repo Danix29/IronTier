@@ -106,7 +106,15 @@ private fun WarmUpPanel(warmUp: CoachedWarmUp, names: Map<String, String>) {
     var isExpanded by rememberSaveable { mutableStateOf(false) }
     Panel(onClick = { isExpanded = !isExpanded }) {
         Text(stringResource(R.string.warm_up), style = MaterialTheme.typography.titleMedium)
-        Hint(stringResource(R.string.warm_up_summary, (warmUp.seconds + 59) / 60, warmUp.cardioMinutes, warmUp.drills.size))
+        Hint(
+            pluralStringResource(
+                R.plurals.warm_up_summary,
+                warmUp.drills.size,
+                (warmUp.seconds + 59) / 60,
+                warmUp.cardioMinutes,
+                warmUp.drills.size,
+            ),
+        )
         AnimatedVisibility(isExpanded) {
             Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 warmUp.drills.forEach { TwoColumns(it.name, it.prescription) }

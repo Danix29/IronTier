@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -235,7 +236,8 @@ private fun VersusSummary(versus: Versus) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(stringResource(R.string.versus_score, versus.wins, versus.losses), style = MaterialTheme.typography.headlineSmall)
         val closest = versus.conquests.take(CLOSEST_SHOWN).map {
-            stringResource(R.string.versus_closest_item, stringResource(it.muscle.label), points(it.gap).coerceAtLeast(1))
+            val points = points(it.gap).coerceAtLeast(1)
+            pluralStringResource(R.plurals.versus_closest_item, points, stringResource(it.muscle.label), points)
         }
         Hint(
             if (closest.isEmpty()) {

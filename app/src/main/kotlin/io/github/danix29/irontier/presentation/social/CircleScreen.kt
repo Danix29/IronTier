@@ -271,7 +271,7 @@ private fun Challenge(challenge: ChallengeState, ownId: String) {
             stringResource(R.string.challenge_title, stringResource(challenge.muscle.label)),
             style = MaterialTheme.typography.titleMedium,
         )
-        Hint(stringResource(R.string.challenge_detail, challenge.target))
+        Hint(pluralStringResource(R.plurals.challenge_detail, challenge.target, challenge.target))
         Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             challenge.progress.forEach { member ->
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -382,7 +382,7 @@ private fun CrownPanel(crown: Crown, exercise: String, ownId: String) {
                     style = if (isLeader) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.bodyLarge,
                 )
                 Text(
-                    stringResource(R.string.crown_points, points(entry.record.score)),
+                    points(entry.record.score).let { pluralStringResource(R.plurals.crown_points, it, it) },
                     style = MaterialTheme.typography.titleLarge,
                     color = tier.color,
                 )
@@ -459,7 +459,7 @@ private fun FriendPanel(friend: Friend, onOpen: () -> Unit) {
 
 @Composable
 fun StreakText(streak: Streak, modifier: Modifier = Modifier) {
-    val progress = stringResource(R.string.streak_progress, streak.daysThisWeek, streak.target)
+    val progress = pluralStringResource(R.plurals.streak_progress, streak.target, streak.daysThisWeek, streak.target)
     Hint(
         if (streak.weeks == 0) {
             progress
