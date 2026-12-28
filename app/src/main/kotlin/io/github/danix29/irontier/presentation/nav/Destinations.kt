@@ -38,6 +38,22 @@ data class FriendDestination(val friendId: String) {
 @Serializable
 data object SessionDestination
 
+/** @property slot name of the meal. */
+@Serializable
+data class FoodDestination(val epochDay: Long, val slot: String) {
+    companion object {
+        fun from(savedState: SavedStateHandle) = savedState.toRoute<FoodDestination>()
+    }
+}
+
+/** @property slot name of the meal. */
+@Serializable
+data class RecipesDestination(val epochDay: Long, val slot: String) {
+    companion object {
+        fun from(savedState: SavedStateHandle) = savedState.toRoute<RecipesDestination>()
+    }
+}
+
 @Serializable
 data object ProfileDestination
 
