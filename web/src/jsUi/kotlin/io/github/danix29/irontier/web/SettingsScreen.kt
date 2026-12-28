@@ -49,11 +49,11 @@ internal fun Ui.settingsScreen(graph: Graph) = scope("settings") {
 private fun export(graph: Graph, kind: String) {
     val data = graph.store.data.value
     val now = graph.clock.instant()
-    val exercises = (ExerciseCatalog.exercises + data.customExercises).associateBy { it.id }
+    val exerciseNames = (ExerciseCatalog.exercises + data.customExercises).associate { it.id to it.name }
     val content = when (kind) {
         "json" -> BackupCodec.encode(data, now)
-        "csv" -> SetCsv.encode(data.sets.sortedBy { it.completedAt }, exercises)
-        else -> DiaryCsv.encode(data.foodEntries, data.water)
+        "csv" -> buildString { SetCsv.write(this, data.sets.sortedBy { it.completedAt }.asSequence(), exerciseNames) }
+        else -> buildString { DiaryCsv.write(this, data.foodEntries.asSequence(), data.water.asSequence()) }
     }
     saveFile("irontier-${now.atZone(graph.zone).toLocalDate()}.$kind", if (kind == "json") "application/json" else "text/csv", content)
 }
