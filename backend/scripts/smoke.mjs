@@ -88,6 +88,7 @@ function webp(size) {
   bytes.writeUInt32LE(size - 8, 4);
   bytes.write("WEBPVP8 ", 8);
   bytes.writeUInt32LE(size - 20, 16);
+  bytes.set([0x10, 0, 0, 0x9d, 0x01, 0x2a], 20); // Key frame and start code.
   return bytes;
 }
 

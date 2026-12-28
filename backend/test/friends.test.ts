@@ -78,6 +78,81 @@ describe("friend requests", () => {
   });
 });
 
+describe("limits of friends", () => {
+  /** Straight to the database: registering fifty people would take a while. */
+  async function strangers(count: number, statusOf: { mine: string; theirs: string }, me: Client): Promise<string[]> {
+    const ids = Array.from({ length: count }, () => crypto.randomUUID().replaceAll("-", "").slice(0, 22));
+    const db = env.DB;
+    await db.batch(ids.flatMap((id, i) => [
+      db.prepare("INSERT INTO users (id, public_key, friend_code, name, created_at) VALUES (?, '', ?, ?, 0)").bind(id, id, `S${i}`),
+      db.prepare("INSERT INTO friendships VALUES (?, ?, ?, 0)").bind(me.id, id, statusOf.mine),
+      db.prepare("INSERT INTO friendships VALUES (?, ?, ?, 0)").bind(id, me.id, statusOf.theirs),
+    ]));
+    return ids;
+  }
+  const RECEIVED = { mine: "incoming", theirs: "outgoing" };
+  const ACCEPTED = { mine: "accepted", theirs: "accepted" };
+
+  it("unwanted requests do not stop who receives them from making friends", async () => {
+    const [ana, luis] = await pair();
+    await strangers(50, RECEIVED, ana);
+
+    expect((await ana.send("POST", "/v1/friends", { code: luis.friendCode })).status).toBe(201);
+  });
+
+  it("nobody receives more than fifty requests", async () => {
+    const [ana, luis] = await pair();
+    await strangers(50, RECEIVED, ana);
+
+    const response = await luis.send("POST", "/v1/friends", { code: ana.friendCode });
+
+    expect([response.status, await errorOf(response)]).toEqual([409, "too_many_requests_pending"]);
+    expect(await luis.get<Friends>("/v1/friends")).toEqual({ friends: [], incoming: [], outgoing: [] });
+  });
+
+  it("nobody has more than fifty friends, whoever accepts", async () => {
+    const [ana, luis] = await pair();
+    const [last] = await strangers(1, RECEIVED, ana);
+    await luis.send("POST", "/v1/friends", { code: ana.friendCode });
+    await strangers(49, ACCEPTED, ana);
+
+    expect((await ana.send("POST", `/v1/friends/${last}/accept`)).status).toBe(204);
+    const accepting = await ana.send("POST", `/v1/friends/${luis.id}/accept`);
+    const asking = await ana.send("POST", "/v1/friends", { code: luis.friendCode });
+
+    expect([accepting.status, await errorOf(accepting)]).toEqual([409, "too_many_friends"]);
+    expect([asking.status, await errorOf(asking)]).toEqual([409, "too_many_friends"]);
+    expect((await ana.get<Friends>("/v1/friends")).friends).toHaveLength(50);
+    expect((await luis.get<Friends>("/v1/friends")).friends).toEqual([]);
+  });
+
+  it("a request cannot be accepted when the sender has no room left", async () => {
+    const [ana, luis] = await pair();
+    await luis.send("POST", "/v1/friends", { code: ana.friendCode });
+    await strangers(50, ACCEPTED, luis);
+
+    expect((await ana.send("POST", `/v1/friends/${luis.id}/accept`)).status).toBe(409);
+  });
+
+  it("holds when many requests arrive at once", async () => {
+    const [ana, ...others] = await Promise.all(["Ana", "B", "C", "D", "E"].map((name) => Client.registered(name)));
+    await strangers(48, ACCEPTED, ana!);
+
+    const responses = await Promise.all(others.map((other) => ana!.send("POST", "/v1/friends", { code: other.friendCode })));
+
+    expect(responses.map((response) => response.status).sort()).toEqual([201, 201, 409, 409]);
+  });
+
+  it("the order of sent requests says nothing about the hidden names", async () => {
+    const [ana, ...others] = await Promise.all(["Ana", "Zoe", "Bea", "Mar", "Carla", "Teo"].map((name) => Client.registered(name)));
+    for (const other of others) await ana!.send("POST", "/v1/friends", { code: other.friendCode });
+
+    const { outgoing } = await ana!.get<Friends>("/v1/friends");
+
+    expect(outgoing.map((request) => request.id)).toEqual(others.map((other) => other.id).sort());
+  });
+});
+
 describe("summary", () => {
   it("reaches friends", async () => {
     const [ana, luis] = await pair();

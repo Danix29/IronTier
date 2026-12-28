@@ -1,4 +1,4 @@
-import { env, evictDurableObject, runDurableObjectAlarm, SELF } from "cloudflare:test";
+import { env, evictDurableObject, runDurableObjectAlarm, runInDurableObject, SELF } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import { Client } from "./client";
 
@@ -150,6 +150,78 @@ describe("room", () => {
     for (let i = 0; i < 40; i++) peer.send({ t: "rest", s: 60 });
 
     await vi.waitFor(() => expect(peer.closed).toBe(1008));
+  });
+
+  it("tells the others that who floods it has gone, once", async () => {
+    const [ana, luis] = await pair();
+    const code = await open(ana);
+    const [witness, flooder] = [await join(ana, code), await join(luis, code)];
+
+    for (let i = 0; i < 40; i++) flooder.send({ t: "rest", s: 60 });
+
+    expect(await witness.waitFor("left")).toEqual({ t: "left", u: luis.id });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(witness.received.filter((message) => message.t === "left")).toHaveLength(1);
+  });
+
+  it("does not open once expired, even if its alarm has not run yet", async () => {
+    const ana = await Client.registered();
+    const code = await open(ana);
+    await runInDurableObject(stubOf(code), (_, state) => state.storage.put("expiresAt", Date.now() - 1));
+
+    const path = `/v1/rooms/${code}/socket`;
+    const response = await SELF.fetch(`https://api.test${path}`, {
+      headers: { authorization: await ana.authorization("GET", path, ""), upgrade: "websocket" },
+    });
+
+    expect(response.status).toBe(404);
+    expect(await runInDurableObject(stubOf(code), (_, state) => state.storage.get("expiresAt"))).toBeUndefined();
+  });
+
+  it("does not outlive its expiry when the last one leaves near the end", async () => {
+    const ana = await Client.registered();
+    const code = await open(ana);
+    const peer = await join(ana, code);
+    await peer.waitFor("here");
+    const expiresAt = Date.now() + 60_000;
+    await runInDurableObject(stubOf(code), async (_, state) => {
+      await state.storage.put("expiresAt", expiresAt);
+      await state.storage.deleteAlarm();
+    });
+
+    peer.socket.close(1000);
+
+    await vi.waitFor(async () =>
+      expect(await runInDurableObject(stubOf(code), (_, state) => state.storage.getAlarm())).toBe(expiresAt),
+    );
+  });
+
+  it("keeps going when one of its connections is broken", async () => {
+    const [ana, luis, eva] = await Promise.all(["Ana", "Luis", "Eva"].map((name) => Client.registered(name)));
+    const code = await open(ana!);
+    const [first, broken] = [await join(ana!, code), await join(luis!, code)];
+    await broken.waitFor("here");
+    // The room reaches its sockets through the same objects while it is awake.
+    await runInDurableObject(stubOf(code), (_, state) => {
+      const socket = state.getWebSockets(luis!.id)[0]!;
+      const getWebSockets = state.getWebSockets.bind(state);
+      const fail = () => {
+        throw new Error("broken");
+      };
+      const faulty = new Proxy(socket, {
+        get: (target, key) => {
+          if (key === "send") return fail;
+          const value = Reflect.get(target, key, target);
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      });
+      state.getWebSockets = (tag) => getWebSockets(tag).map((each) => (each === socket ? faulty : each));
+    });
+
+    const third = await join(eva!, code);
+
+    expect((await third.waitFor("here")).m).toHaveLength(3);
+    await vi.waitFor(() => expect(first.received).toContainEqual({ t: "join", u: eva!.id, n: "Eva" }));
   });
 
   it("only opens with a code that exists", async () => {
