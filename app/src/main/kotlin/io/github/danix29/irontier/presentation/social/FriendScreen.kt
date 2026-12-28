@@ -5,18 +5,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -51,8 +52,6 @@ import io.github.danix29.irontier.presentation.body.BodyMap
 import io.github.danix29.irontier.presentation.body.BodyView
 import io.github.danix29.irontier.presentation.components.ConfirmDialog
 import io.github.danix29.irontier.presentation.components.Hint
-import io.github.danix29.irontier.presentation.components.IconAction
-import io.github.danix29.irontier.presentation.components.IronIcons
 import io.github.danix29.irontier.presentation.components.IronScreen
 import io.github.danix29.irontier.presentation.components.Loading
 import io.github.danix29.irontier.presentation.components.ScreenHeader
@@ -123,7 +122,7 @@ enum class VersusMode { DUEL, COMPARE }
 fun FriendScreen(state: FriendState.Ready, onBack: () -> Unit, onRemove: () -> Unit) {
     val friend = state.friend
     val header: @Composable () -> Unit = {
-        IconAction(IronIcons.Close, stringResource(R.string.friend_remove), onRemove)
+        TextButton(onRemove) { Text(stringResource(R.string.remove), color = IronColors.ChalkMuted) }
     }
     val versus = state.versus
     if (versus == null) {

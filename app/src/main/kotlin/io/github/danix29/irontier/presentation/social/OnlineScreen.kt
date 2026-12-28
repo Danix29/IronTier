@@ -9,6 +9,7 @@ import android.os.PersistableBundle
 import android.view.WindowManager
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -122,7 +123,7 @@ fun OnlineScreen(state: OnlineState, isBusy: Boolean, recoveryKey: String?, acti
             return@IronScreen
         }
         item { SectionTitle(stringResource(R.string.privacy)) }
-        item { PrivacyToggles(state.privacy, actions.save) }
+        item { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { PrivacyToggles(state.privacy, actions.save) } }
         item { SectionTitle(stringResource(R.string.online_name)) }
         item { NameEditor(account.name, isBusy, actions.rename) }
         item { SectionTitle(stringResource(R.string.recovery_key)) }
@@ -213,7 +214,8 @@ private fun KeyPanel(key: String, onHide: () -> Unit) {
 /** Marked as sensitive, so Android does not show it in the clipboard preview. */
 private fun copySecret(context: Context, secret: String) {
     val clip = ClipData.newPlainText(context.getString(R.string.recovery_key), secret)
-    val sensitive = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) ClipDescription.EXTRA_IS_SENSITIVE else "android.content.extra.IS_SENSITIVE"
+    val sensitive =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) ClipDescription.EXTRA_IS_SENSITIVE else "android.content.extra.IS_SENSITIVE"
     clip.description.extras = PersistableBundle().apply { putBoolean(sensitive, true) }
     context.getSystemService<ClipboardManager>()?.setPrimaryClip(clip)
 }
