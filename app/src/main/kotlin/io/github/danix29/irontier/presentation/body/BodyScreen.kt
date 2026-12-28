@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
@@ -87,10 +88,10 @@ fun BodyRoute(viewModel: BodyViewModel = hiltViewModel()) {
 fun BodyScreen(map: AnatomyMap, modifier: Modifier = Modifier) {
     var mode by rememberSaveable { mutableStateOf(BodyMode.TIERS) }
     var selected by rememberSaveable { mutableStateOf<MuscleGroup?>(null) }
-    val colorOf = { muscle: MuscleGroup ->
+    val materialOf = { muscle: MuscleGroup ->
         when (mode) {
-            BodyMode.TIERS -> map.tiers.muscles.getValue(muscle).rank.tier.color
-            BodyMode.RECOVERY -> fatigueColor(map.recovery.getValue(muscle).fatigue)
+            BodyMode.TIERS -> map.tiers.muscles.getValue(muscle).rank.tier.material
+            BodyMode.RECOVERY -> fatigueColor(map.recovery.getValue(muscle).fatigue).material
         }
     }
 
@@ -104,7 +105,7 @@ fun BodyScreen(map: AnatomyMap, modifier: Modifier = Modifier) {
             val figureWidth = minOf(maxWidth / 2, maxHeight * (BodyFigure.WIDTH / BodyFigure.HEIGHT))
             Row {
                 BodyView.entries.forEach { view ->
-                    BodyMap(view, colorOf, selected, { selected = if (it == selected) null else it }, Modifier.width(figureWidth))
+                    BodyMap(view, materialOf, selected, { selected = if (it == selected) null else it }, Modifier.width(figureWidth))
                 }
             }
         }
@@ -207,8 +208,8 @@ private fun Legend(mode: BodyMode) {
         when (mode) {
             BodyMode.TIERS -> {
                 val tiers = Tier.entries - Tier.UNRANKED
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    tiers.forEach { Box(Modifier.weight(1f).height(8.dp).background(it.color, CircleShape)) }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    tiers.forEach { TierGem(it, Modifier.size(28.dp)) }
                 }
                 LegendEnds(stringResource(tiers.first().label), stringResource(tiers.last().label))
             }
