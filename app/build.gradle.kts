@@ -33,6 +33,9 @@ android {
 
     buildTypes {
         debug {
+            // Lives next to the signed release: another package, so other data, keys and file authorities.
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-dev"
             localApiUrl?.let { buildConfigField("String", "API_URL", "\"$it\"") }
         }
         release {
