@@ -12,6 +12,7 @@ import io.github.danix29.irontier.domain.model.PerformedSet
 import io.github.danix29.irontier.domain.model.TrainingGoal
 import io.github.danix29.irontier.domain.model.WorkoutSession
 import io.github.danix29.irontier.domain.profile
+import io.github.danix29.irontier.domain.repository.ExerciseRepository
 import io.github.danix29.irontier.domain.routine.ProgressionDecision
 import io.github.danix29.irontier.domain.routine.ProgressionEngine
 import io.github.danix29.irontier.domain.routine.RoutineExercise
@@ -20,12 +21,15 @@ import io.github.danix29.irontier.domain.routine.SetTarget
 import io.github.danix29.irontier.domain.set
 import java.time.Clock
 import java.time.ZoneOffset
+import java.util.concurrent.Executors
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.runTest
 
 private const val SESSION = 7L
 
@@ -50,6 +54,20 @@ class ActiveWorkoutTest {
     @Test
     fun `there is nothing to show without a session`() = runTest {
         assertNull(observe().first())
+    }
+
+    @Test
+    fun `the plan is calculated away from the thread of the screen`() = runTest {
+        open(planned("bench"))
+        val threads = mutableSetOf<String>()
+        val catalog = object : ExerciseRepository by store {
+            override val exercises = store.exercises.onEach { threads += Thread.currentThread().name }
+        }
+        Executors.newSingleThreadExecutor { Thread(it, "coach") }.asCoroutineDispatcher().use { coach ->
+            ObserveActiveWorkout(store, catalog, store, store, ProgressionEngine(), Clock.fixed(NOW, ZoneOffset.UTC), coach)().first()
+        }
+
+        assertTrue(threads.isNotEmpty() && threads.all { it.startsWith("coach") }, "$threads")
     }
 
     @Test

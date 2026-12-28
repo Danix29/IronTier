@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -110,7 +111,9 @@ fun OnlineRoute(onBack: () -> Unit, viewModel: OnlineViewModel = hiltViewModel()
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
     val key by viewModel.recoveryKey.collectAsStateWithLifecycle()
     val current = state ?: return Loading()
-    val actions = OnlineActions(viewModel::save, viewModel::rename, viewModel::showKey, viewModel::hideKey, viewModel::leave)
+    val actions = remember(viewModel) {
+        OnlineActions(viewModel::save, viewModel::rename, viewModel::showKey, viewModel::hideKey, viewModel::leave)
+    }
     if (key != null) HideFromScreenshots()
     WithMessages(viewModel.messages) { OnlineScreen(current, isBusy, key, actions, onBack) }
 }

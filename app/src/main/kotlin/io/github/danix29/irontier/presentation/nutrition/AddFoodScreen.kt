@@ -69,12 +69,10 @@ fun AddFoodRoute(onRecipes: () -> Unit, onBack: () -> Unit, viewModel: AddFoodVi
     val state by viewModel.state.collectAsStateWithLifecycle()
     val catalog by viewModel.catalog.collectAsStateWithLifecycle()
     val current = state ?: return Loading()
-    AddFoodScreen(
-        current,
-        AddFoodActions(viewModel::search, viewModel::log, { viewModel.log(it, catalog) }, viewModel::save, viewModel::delete, viewModel::delete),
-        onRecipes,
-        onBack,
-    )
+    val actions = remember(viewModel, catalog) {
+        AddFoodActions(viewModel::search, viewModel::log, { viewModel.log(it, catalog) }, viewModel::save, viewModel::delete, viewModel::delete)
+    }
+    AddFoodScreen(current, actions, onRecipes, onBack)
 }
 
 @Composable

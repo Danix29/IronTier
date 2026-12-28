@@ -19,6 +19,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -159,6 +161,8 @@ fun SessionScreen(
     substitutes: List<CoachItem>? = null,
 ) {
     val remaining = rememberRemaining(rest, now)
+    // Only the start and the end of the rest concern the whole screen, not each second.
+    val isResting by remember(remaining) { derivedStateOf { remaining.value > Duration.ZERO } }
     var showsList by rememberSaveable { mutableStateOf(false) }
     var isFinishing by rememberSaveable { mutableStateOf(false) }
     var isDiscarding by rememberSaveable { mutableStateOf(false) }
@@ -176,7 +180,7 @@ fun SessionScreen(
         },
         actions = {
             when {
-                rest != null && remaining != null -> RestPanel(rest, remaining, actions)
+                rest != null && isResting -> RestPanel(rest, { remaining.value }, actions)
                 state.isComplete && current?.isComplete == true ->
                     MainButton(stringResource(R.string.finish_session), { isFinishing = true })
                 current != null && state.draft != null -> SetInput(current, state.draft, state.workout.bodyWeightKg, actions)
@@ -363,7 +367,8 @@ private fun ColumnScope.SetInput(current: SessionExercise, draft: SetDraft, body
 }
 
 @Composable
-private fun RestPanel(rest: RestPeriod, remaining: Duration, actions: SessionActions) {
+private fun RestPanel(rest: RestPeriod, remainingNow: () -> Duration, actions: SessionActions) {
+    val remaining = remainingNow()
     val fraction = remaining.toMillis().toFloat() / rest.total.toMillis().coerceAtLeast(1)
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Hint(stringResource(R.string.resting))
@@ -470,11 +475,11 @@ private fun ExerciseList(state: SessionState.Active, actions: SessionActions, on
     }
 }
 
-/** Time left, updated once per second and only while the screen is visible. Null when there is no rest. */
+/** Time left, updated once per second and only while the screen is visible. Zero when there is no rest. */
 @Composable
-private fun rememberRemaining(rest: RestPeriod?, now: () -> Instant): Duration? {
+private fun rememberRemaining(rest: RestPeriod?, now: () -> Instant): State<Duration> {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val remaining = remember(rest) { mutableStateOf(rest?.remaining(now())) }
+    val remaining = remember(rest) { mutableStateOf(rest?.remaining(now()) ?: Duration.ZERO) }
     LaunchedEffect(rest, lifecycle) {
         if (rest == null) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -486,7 +491,7 @@ private fun rememberRemaining(rest: RestPeriod?, now: () -> Instant): Duration? 
             }
         }
     }
-    return remaining.value?.takeIf { it > Duration.ZERO }
+    return remaining
 }
 
 private const val MAX_RIR_SHOWN = 5
