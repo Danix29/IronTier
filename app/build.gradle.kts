@@ -190,12 +190,13 @@ androidComponents {
             }
             allowedPermissions = listOf(
                 "INTERNET", "CAMERA", "ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION", "SCHEDULE_EXACT_ALARM", "POST_NOTIFICATIONS",
-                "VIBRATE",
+                "VIBRATE", "REQUEST_INSTALL_PACKAGES", "UPDATE_PACKAGES_WITHOUT_USER_ACTION",
             ).map { "android.permission.$it" }
             // Added by androidx.core to keep receivers registered at run time private.
             allowedPermissions.add(variant.applicationId.map { "$it.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" })
             allowedComponents = setOf(
                 "io.github.danix29.irontier.data.device.RestAlarmReceiver",
+                "io.github.danix29.irontier.data.update.InstallResultReceiver",
                 // Of libraries. None of them does anything by itself.
                 "androidx.startup.InitializationProvider",
                 "androidx.profileinstaller.ProfileInstallReceiver",

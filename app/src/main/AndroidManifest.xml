@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Only for the optional online mode. What else may appear here is enforced by verifyNetworkHygiene. -->
+    <!-- For the optional online mode and to look for new versions. What else may appear here is enforced by verifyNetworkHygiene. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
@@ -9,6 +9,9 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- No store updates this app, so it updates itself. The user has to allow it once. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <!-- Without a camera everything but the check-in works. -->
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
@@ -39,6 +42,10 @@
 
         <receiver
             android:name=".data.device.RestAlarmReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".data.update.InstallResultReceiver"
             android:exported="false" />
     </application>
 </manifest>

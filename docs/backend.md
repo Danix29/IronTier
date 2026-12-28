@@ -68,6 +68,7 @@ Los errores son `{"error": "<código>"}`. Las lecturas de JSON llevan `ETag` y r
 | `PUT /v1/sessions/:id/photo`, `GET /v1/users/:id/sessions/:id/photo` | Sube o descarga la foto, solo bajo demanda |
 | `GET /v1/gyms/:id/occupancy`, `POST` | Afluencia media por hora, o un aviso nuevo |
 | `GET /android` | Lleva al APK de la última release de GitHub. Sin firma. Si aún no hay, vuelve a la página y lo dice |
+| `GET /android/version` | Lleva a `irontier.json`, con el que la app decide si se actualiza. Sin firma |
 | `POST /v1/rooms`, `GET /v1/rooms/:code/socket` | Crea una sala o entra en ella |
 
 ## Salas en directo

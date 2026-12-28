@@ -491,6 +491,21 @@
     <string name="error_rejected">El servidor no ha aceptado la petición. Comprueba si hay una versión nueva de la app.</string>
 
     <!-- Share the app -->
+    <string name="updates">Actualizaciones</string>
+    <string name="update_automatic">Actualizar sola</string>
+    <string name="update_automatic_detail">Al abrir la app busca si hay una versión nueva, la descarga y la instala cuando sales. Nunca durante un entrenamiento.</string>
+    <string name="update_installed">Tienes la versión %1$s.</string>
+    <string name="update_check">Buscar ahora</string>
+    <string name="update_none">Es la última.</string>
+    <string name="update_failed">No se ha podido buscar. Comprueba la conexión y prueba otra vez.</string>
+    <string name="update_downloading">Descargando la %1$s.</string>
+    <string name="update_ready">Versión %1$s lista.</string>
+    <string name="update_ready_alone">Se instalará sola cuando salgas.</string>
+    <string name="update_ready_tap">La app se cierra un momento y conserva tus datos.</string>
+    <string name="update_install">Actualizar</string>
+    <string name="update_allow_title">Deja que IronTier se actualice</string>
+    <string name="update_allow_text">Android lo pide una sola vez. En la pantalla que se abre, activa el permiso para instalar apps desde IronTier. Después vuelve y pulsa Actualizar.</string>
+    <string name="update_allow_confirm">Abrir ajustes</string>
     <string name="share_app">Compartir IronTier</string>
     <string name="share_app_row">Con un código QR o un enlace</string>
     <string name="share_app_text">Que escaneen este código con la cámara del móvil.</string>

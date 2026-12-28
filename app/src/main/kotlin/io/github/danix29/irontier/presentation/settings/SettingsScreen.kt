@@ -50,6 +50,7 @@ import io.github.danix29.irontier.presentation.components.label
 import io.github.danix29.irontier.presentation.session.canScheduleExactAlarms
 import io.github.danix29.irontier.presentation.session.openExactAlarmSettings
 import io.github.danix29.irontier.presentation.theme.IronColors
+import io.github.danix29.irontier.presentation.update.UpdateSettings
 import kotlinx.coroutines.launch
 
 class SettingsNavigation(
@@ -102,6 +103,7 @@ fun SettingsRoute(navigation: SettingsNavigation, viewModel: SettingsViewModel =
             onExportCsv = { exportCsv.launch(viewModel.fileName("csv")) },
             onExportDiary = { exportDiary.launch(viewModel.fileName("comidas.csv")) },
             onImport = { import.launch(arrayOf("*/*")) },
+            updates = { UpdateSettings() },
         )
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(12.dp)) {
             Snackbar(it, containerColor = IronColors.Chalk, contentColor = IronColors.Black, shape = ButtonShape)
@@ -132,6 +134,7 @@ fun SettingsScreen(
     onExportCsv: () -> Unit,
     onExportDiary: () -> Unit,
     onImport: () -> Unit,
+    updates: @Composable () -> Unit = {},
 ) {
     val settings = state.settings
     IronScreen(title = stringResource(R.string.nav_settings), isTopLevel = true) {
@@ -185,6 +188,9 @@ fun SettingsScreen(
             item { Hint(stringResource(R.string.exact_alarm_text)) }
             item { QuietButton(stringResource(R.string.exact_alarm_allow), onAllowExactAlarm, Modifier.fillMaxWidth()) }
         }
+
+        item { SectionTitle(stringResource(R.string.updates)) }
+        item { updates() }
 
         item { SectionTitle(stringResource(R.string.data)) }
         item { Hint(stringResource(R.string.data_detail)) }
