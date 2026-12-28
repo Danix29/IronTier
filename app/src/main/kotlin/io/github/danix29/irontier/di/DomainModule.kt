@@ -25,7 +25,9 @@ import io.github.danix29.irontier.domain.session.ObserveActiveWorkout
 import io.github.danix29.irontier.domain.session.StartWorkout
 import io.github.danix29.irontier.domain.social.ObserveSnapshot
 import io.github.danix29.irontier.domain.social.SnapshotFactory
+import io.github.danix29.irontier.domain.tier.RankMemory
 import io.github.danix29.irontier.domain.tier.TierCalculator
+import io.github.danix29.irontier.domain.usecase.CelebrateRanks
 import io.github.danix29.irontier.domain.usecase.FindSubstitutes
 import io.github.danix29.irontier.domain.usecase.GenerateWeeklyPlan
 import io.github.danix29.irontier.domain.usecase.LoadCoachContext
@@ -68,6 +70,9 @@ internal object DomainModule {
         baselines: BaselineRepository,
         clock: Clock,
     ) = ObserveAnatomyMap(profiles, exercises, workouts, baselines, TierCalculator(), RecoveryCalculator(), clock)
+
+    @Provides
+    fun celebrateRanks(memory: RankMemory) = CelebrateRanks(memory)
 
     @Provides
     fun generateWeeklyPlan(

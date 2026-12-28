@@ -49,6 +49,7 @@ import io.github.danix29.irontier.domain.social.GhostRepository
 import io.github.danix29.irontier.domain.social.LiveRooms
 import io.github.danix29.irontier.domain.social.RoomSignals
 import io.github.danix29.irontier.domain.social.SocialAccountRepository
+import io.github.danix29.irontier.domain.tier.RankMemory
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -61,6 +62,9 @@ internal interface RepositoryModule {
 
     @Binds
     fun settings(store: UserPreferencesStore): SettingsRepository
+
+    @Binds
+    fun ranks(store: UserPreferencesStore): RankMemory
 
     @Binds
     fun coach(store: UserPreferencesStore): CoachRepository
