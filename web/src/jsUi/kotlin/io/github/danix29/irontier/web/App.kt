@@ -37,24 +37,27 @@ internal object App {
         registerServiceWorker()
         Rock.start()
         waitForTurn()
-        val storage = try {
-            Storage.open()
+        val storage: Storage
+        val saved: String?
+        val preferences: Preferences
+        try {
+            storage = Storage.open()
+            saved = storage.read(Saver.DATA)
+            preferences = Preferences.decode(storage.read(Saver.PREFERENCES))
         } catch (error: StorageException) {
             console.error("no storage", error)
             return show { message(WebTexts.STORAGE_BLOCKED) }
         }
-        val saved = storage.read(Saver.DATA)
         val snapshot = try {
             saved?.let(BackupCodec::decode) ?: WebStore.EMPTY
         } catch (error: UnsupportedBackupVersionException) {
             console.error("stored data not read", error)
-            return show { broken(WebTexts.BROKEN_NEWER, saved!!, storage) }
+            return show { broken(WebTexts.BROKEN_NEWER, saved.orEmpty(), storage) }
         } catch (error: InvalidBackupException) {
             // Never written over: whatever it holds may be the only copy.
             console.error("stored data not read", error)
-            return show { broken(WebTexts.BROKEN_TEXT, saved!!, storage) }
+            return show { broken(WebTexts.BROKEN_TEXT, saved.orEmpty(), storage) }
         }
-        val preferences = Preferences.decode(storage.read(Saver.PREFERENCES))
         val graph = Graph(WebStore(snapshot, preferences.settings, preferences.ranks), WebRestTimer(clock, preferences.rest), clock, zone)
         Saver(graph, storage) { Toast.show(WebTexts.NOT_SAVED) }.start(preferences)
         RestAlert.start(graph)
@@ -80,9 +83,13 @@ internal object App {
         val locks = window.navigator.asDynamic().locks ?: return
         val isMine = CompletableDeferred<Unit>()
         val notice = window.setTimeout({ show { message(WebTexts.ELSEWHERE) } }, 700)
-        locks.request("irontier") {
+        val lock = locks.request("irontier") {
             isMine.complete(Unit)
             Promise<Unit> { _, _ -> } // Never settled: the lock is kept until the page closes.
+        }
+        lock.catch { error: dynamic ->
+            console.warn("no lock", error)
+            isMine.complete(Unit)
         }
         isMine.await()
         window.clearTimeout(notice)

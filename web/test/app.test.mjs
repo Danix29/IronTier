@@ -141,6 +141,65 @@ async function finishSession() {
   await page.locator("dialog").getByText("Terminar", { exact: true }).tap();
 }
 
+test("nothing is lost when the phone closes the storage behind the app", async () => {
+  await page.addInitScript(() => {
+    window.connections = [];
+    const open = IDBFactory.prototype.open;
+    IDBFactory.prototype.open = function (...args) {
+      const request = open.apply(this, args);
+      request.addEventListener("success", () => window.connections.push(request.result));
+      return request;
+    };
+  });
+  await openRestored();
+  await startSession();
+  await page.evaluate(() => window.connections.forEach((connection) => connection.close()));
+
+  await button("Registrar serie").tap();
+  await button("Saltar descanso").waitFor();
+  await page.waitForFunction(() => window.connections.length === 2);
+  // Neither does the saving stop there.
+  await button("Saltar descanso").tap();
+  await button("Registrar serie").tap();
+  await button("Saltar descanso").waitFor();
+  await page.waitForTimeout(300);
+  await page.reload();
+
+  await page.getByText(/^Sesión en curso/).tap();
+  await page.getByText(/^Serie 3 de/).waitFor();
+});
+
+test("opens even if the browser refuses to say whether it is open elsewhere", async () => {
+  await page.addInitScript(() => {
+    navigator.locks.request = () => Promise.reject(new Error("refused"));
+  });
+  await openRestored();
+});
+
+test("the sound hardware rests when there is nothing to announce", async () => {
+  await page.addInitScript(() => {
+    // WebKit has no sound on Windows and Linux, so only its state is imitated.
+    window.AudioContext = class {
+      state = "suspended";
+      constructor() {
+        window.audio = this;
+      }
+      async resume() {
+        this.state = "running";
+      }
+      async suspend() {
+        this.state = "suspended";
+      }
+    };
+  });
+  await openRestored();
+  await startSession();
+  await button("Registrar serie").tap();
+  await page.waitForFunction(() => window.audio?.state === "running");
+  await button("Saltar descanso").tap();
+  await page.waitForFunction(() => window.audio.state === "suspended");
+});
+
 test("a record is stamped without getting in the way, and the tier it earns is celebrated once", async () => {
   await openRestored();
   await logBench(140);

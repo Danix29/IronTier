@@ -4,11 +4,11 @@ import io.github.danix29.irontier.data.backup.BackupCodec
 import io.github.danix29.irontier.data.backup.BackupSnapshot
 import kotlinx.browser.document
 import kotlinx.browser.window
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 
 /**
@@ -16,18 +16,15 @@ import kotlinx.coroutines.launch
  * The changes that arrive during a write go together in the next one.
  */
 internal class Saver(private val graph: Graph, private val storage: Storage, private val onFailure: () -> Unit) {
-    private var settings = Preferences()
     private var savedData: BackupSnapshot? = null
     private var savedPreferences: Preferences? = null
 
     fun start(preferences: Preferences) {
-        settings = preferences
         savedData = graph.store.data.value
         savedPreferences = preferences
         uiScope.launch {
-            combine(graph.store.data, graph.store.settings, graph.rest.rest, graph.store.ranks) { _, settings, rest, ranks -> Preferences(settings, rest, ranks) }
+            combine(graph.store.data, graph.store.settings, graph.rest.rest, graph.store.ranks) { _, _, _, _ -> }
                 .drop(1)
-                .onEach { settings = it }
                 .conflate()
                 .collect { save() }
         }
@@ -40,23 +37,26 @@ internal class Saver(private val graph: Graph, private val storage: Storage, pri
         uiScope.launch(start = CoroutineStart.UNDISPATCHED) { save() }
     }
 
+    /** Two may overlap when the page closes. The browser writes them in order, and each one counts on its own success. */
     private suspend fun save() {
         val data = graph.store.data.value
-        val preferences = settings
-        val changes = buildMap {
-            if (data !== savedData) put(DATA, BackupCodec.encode(data, graph.clock.instant()))
-            if (preferences != savedPreferences) put(PREFERENCES, preferences.encode())
-        }
-        if (changes.isEmpty()) return
+        val preferences = Preferences(graph.store.settings.value, graph.rest.rest.value, graph.store.ranks.value)
         val before = savedData to savedPreferences
-        savedData = data
-        savedPreferences = preferences
         try {
+            val changes = buildMap {
+                if (data !== before.first) put(DATA, BackupCodec.encode(data, graph.clock.instant()))
+                if (preferences != before.second) put(PREFERENCES, preferences.encode())
+            }
+            if (changes.isEmpty()) return
+            savedData = data
+            savedPreferences = preferences
             storage.write(changes)
-        } catch (error: StorageException) {
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) { // Whatever it is, the next changes must still be saved.
             console.error("changes not saved", error)
-            savedData = before.first
-            savedPreferences = before.second
+            if (savedData === data) savedData = before.first
+            if (savedPreferences === preferences) savedPreferences = before.second
             onFailure()
         }
     }
