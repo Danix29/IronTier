@@ -1,12 +1,14 @@
 # IronTier
 
-App Android nativa de entrenamiento de fuerza: mapa anatómico con rangos por músculo, check-in verificado en el gimnasio y rutinas adaptativas. Funciona 100 % en local.
+App Android nativa de entrenamiento de fuerza: mapa anatómico con rangos por músculo, check-in verificado en el gimnasio y rutinas adaptativas. Funciona 100 % sin conexión; competir con amigos es opcional y está apagado por defecto.
 
-**Estado:** fase 4 de 5. La app es funcional; falta la verificación final y el APK firmado.
+**Estado:** fase 5 de 6. Falta el APK de release firmado.
 
 - [docs/dominio.md](docs/dominio.md): modelo de cálculo y fuentes
 - [docs/datos.md](docs/datos.md): almacenamiento, migraciones y copia de seguridad
 - [docs/interfaz.md](docs/interfaz.md): diseño, navegación, check-in y temporizador
+- [docs/social.md](docs/social.md): modo online en la app: identidad, sincronización, salas y privacidad
+- [docs/backend.md](docs/backend.md): API, límites y despliegue del Worker
 
 ## Invariantes
 
@@ -14,20 +16,24 @@ Cualquier cambio, humano o de un agente, debe respetarlos.
 
 | Invariante | Cómo se garantiza |
 |---|---|
-| Sin red | `verifyOffline<Variant>` rompe `assemble` si el manifest fusionado declara permisos de red |
+| Sin red hasta activar el modo online | `SocialSyncTest` comprueba que sin cuenta no sale ninguna petición |
+| Sin telemetría ni permisos de más | `verifyNetworkHygiene<Variant>` rompe `assemble` si aparece Firebase, analítica, publicidad o un permiso de red distinto de `INTERNET` y `ACCESS_NETWORK_STATE` |
+| Ningún secreto en git | La identidad vive en el Keystore del móvil; el token de Cloudflare, en los secretos de GitHub |
 | Sin copia en la nube | `android:allowBackup="false"` |
 | Sin pérdida de datos | Migraciones de Room explícitas, nunca destructivas ([cómo](docs/datos.md#cambiar-el-esquema)) |
 | Dominio sin Android | `:domain` es un módulo Kotlin/JVM; `DomainPurityTest` lo comprueba |
 | Fondo `#000000` y contraste de los rangos | `AmoledColorSchemeTest`, `TierColorTest` |
 | GPS de disparo único | Solo `getCurrentLocation()`. Prohibido `requestLocationUpdates()` |
-| Sin trabajo en segundo plano | Prohibidos `WorkManager` periódico y foreground services |
+| Sin trabajo en segundo plano | Prohibidos `WorkManager` periódico, sondeos y foreground services. El único WebSocket vive mientras hay una sala abierta |
 
 ## Requisitos
 
 - JDK 17 (`JAVA_HOME`)
 - Android SDK con la plataforma 37.1 (`ANDROID_HOME`, o `sdk.dir` en `local.properties`)
 
-No hacen falta claves de API, secretos ni `google-services.json`. Gradle se descarga con el wrapper.
+- Node 22 o posterior, solo para `/backend`
+
+No hacen falta cuenta de Cloudflare, claves de API, secretos ni `google-services.json` para compilar, probar o ejecutar nada en local. Gradle se descarga con el wrapper.
 
 ## Comandos
 
@@ -43,8 +49,19 @@ En Windows, usa `.\gradlew.bat` en lugar de `./gradlew`.
 | Cobertura del dominio | `./gradlew :domain:test :domain:jacocoTestReport` |
 | APK debug | `./gradlew assembleDebug` |
 | APK release (R8, sin firmar) | `./gradlew assembleRelease` |
-| Comprobar que no hay permisos de red | `./gradlew :app:verifyOfflineDebug` |
+| Permisos y dependencias prohibidas | `./gradlew verifyNetworkHygiene` |
+| Lo mismo que la CI de Android | `./gradlew testDebugUnitTest verifyNetworkHygiene assembleDebug` |
 | Instalar en un dispositivo conectado | `./gradlew installDebug` |
+
+Backend, desde `/backend` (la primera vez, `npm ci`):
+
+| Objetivo | Comando |
+|---|---|
+| Tipos y tests en el runtime real de Workers | `npm test` |
+| Servidor local en `http://127.0.0.1:8787` | `npm run dev` |
+| Recorrido completo contra el servidor local | `npm run smoke` |
+
+Para probar la app contra ese servidor, añade `irontier.apiUrl=http://127.0.0.1:8787` a `local.properties`, ejecuta `adb reverse tcp:8787 tcp:8787` e instala la build de debug. Sin esa línea usa producción. Los tests de Android nunca salen a internet: levantan su propio servidor.
 
 Salidas:
 
@@ -60,7 +77,8 @@ Clean Architecture + MVVM. Las dependencias apuntan siempre hacia el dominio.
 ```mermaid
 flowchart LR
     P[":app presentation<br/>Compose + ViewModels"] --> D[":domain<br/>modelos, motores, interfaces"]
-    A[":app data<br/>Room, DataStore, CameraX, GPS"] --> D
+    A[":app data<br/>Room, DataStore, CameraX, GPS, OkHttp"] --> D
+    A -. "solo en modo online" .-> W["/backend<br/>Worker, D1, KV, Durable Objects"]
     I[":app di<br/>módulos Hilt"] --> A
     I --> D
 ```
@@ -76,7 +94,12 @@ La raíz de paquetes es `io.github.danix29.irontier`.
 
 ```text
 IronTier/
-├── .github/workflows/android-ci.yml   Tests + APK en cada push
+├── .github/workflows/                 Android en cada push; backend cuando cambia
+├── backend/                           Worker de Cloudflare (TypeScript)
+│   ├── migrations/                    Esquema de D1
+│   ├── scripts/smoke.mjs              Prueba de extremo a extremo
+│   ├── src/                           API, fotos y salas
+│   └── test/                          Vitest
 ├── gradle/libs.versions.toml          Única fuente de versiones
 ├── domain/                            Módulo Kotlin/JVM
 │   └── src/
@@ -90,6 +113,7 @@ IronTier/
 │       │   ├── checkin/               Verificación de ubicación; interfaces de GPS y compresión
 │       │   ├── session/               Inicio, sesión activa e interfaz del temporizador
 │       │   ├── settings/              Ajustes de entrenamiento
+│       │   ├── social/                Duelos, fantasmas, coronas, rachas, reto y salas
 │       │   ├── backup/                Resultados de exportar e importar
 │       │   ├── repository/            Interfaces que implementa data
 │       │   └── usecase/               Mapa anatómico y plan semanal
@@ -109,6 +133,7 @@ IronTier/
         │   │   ├── repository/        Implementaciones
         │   │   ├── serialization/     JSON compartido por Room y backup
         │   │   ├── backup/            JSON (copia completa) y CSV (series)
+        │   │   ├── social/            Identidad, API firmada, sincronización y WebSocket
         │   │   └── device/            GPS de disparo único, WebP, alarma de descanso
         │   └── presentation/
         │       ├── IronTierApp.kt     Composable raíz, pestañas y navegación
@@ -123,6 +148,7 @@ IronTier/
         │       ├── exercises/         Catálogo y ejercicios propios
         │       ├── profile/           Perfil y primer arranque
         │       ├── nutrition/         Calorías y macros
+        │       ├── social/            Círculo, duelo, QR, salas y privacidad
         │       └── settings/          Ajustes, copia de seguridad y CSV
         └── test/kotlin/…/             Tests JVM (JUnit 5) e integración (Robolectric)
 ```
@@ -140,4 +166,5 @@ Las tipografías Big Shoulders e Instrument Sans se distribuyen con la SIL Open 
 
 ## CI
 
-`.github/workflows/android-ci.yml` ejecuta `testDebugUnitTest` y `assembleDebug` en cada push y sube el APK como artefacto `irontier-debug-apk`.
+- `android-ci.yml`, en cada push: `testDebugUnitTest`, `verifyNetworkHygiene` y `assembleDebug`. Sube el APK como artefacto `irontier-debug-apk`.
+- `backend-ci.yml`, cuando cambia `/backend`: `npm test` y, en `main`, migraciones, despliegue y smoke test contra producción. Sin el secreto `CLOUDFLARE_API_TOKEN` avisa y no despliega.

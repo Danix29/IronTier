@@ -101,7 +101,7 @@ Sin tarjeta ni plan de pago, pasarse de una cuota hace fallar peticiones hasta m
 
 ## Despliegue
 
-Cada push a `main` que cambie `/backend` pasa los tests, aplica las migraciones y despliega. Usa dos secretos de GitHub: `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID`. A mano, con sesión de Wrangler:
+Cada push a `main` que cambie `/backend` pasa los tests, aplica las migraciones, despliega y ejecuta el smoke test. Usa dos secretos de GitHub: `CLOUDFLARE_ACCOUNT_ID` y `CLOUDFLARE_API_TOKEN`, este con los permisos *Workers Scripts: Edit*, *D1: Edit* y *Workers KV Storage: Edit* y nada más. Sin el token, el flujo avisa y no despliega. Para lanzarlo a mano: `gh workflow run backend-ci.yml`. Desde el ordenador, con sesión de Wrangler:
 
 ```bash
 npm run deploy
