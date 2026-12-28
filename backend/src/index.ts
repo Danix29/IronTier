@@ -3,7 +3,9 @@ import { etag } from "hono/etag";
 import { routePath } from "hono/route";
 import { accounts } from "./accounts";
 import { type AppEnv, limit, readBody } from "./auth";
+import { download } from "./download";
 import { ApiError } from "./errors";
+import { gyms } from "./gyms";
 import { MAX_PHOTO_BYTES } from "./photos";
 import { rooms } from "./rooms";
 import { sessions } from "./sessions";
@@ -11,6 +13,8 @@ import { sessions } from "./sessions";
 export { LiveRoom } from "./room";
 
 const MAX_JSON_BYTES = 32 * 1024;
+
+const CACHED = ["/friends", "/feed", "/users/*", "/gyms/*"];
 
 const v1 = new Hono<AppEnv>()
   .use(async (c, next) => {
@@ -22,18 +26,20 @@ const v1 = new Hono<AppEnv>()
     return readBody(isPhoto ? MAX_PHOTO_BYTES : MAX_JSON_BYTES)(c, next);
   })
   // Weak, because Cloudflare compresses the response afterwards and would weaken a strong one anyway.
-  .on("GET", ["/friends", "/feed", "/users/*"], etag({ weak: true }))
-  .on("GET", ["/friends", "/feed", "/users/*"], async (c, next) => {
+  .on("GET", CACHED, etag({ weak: true }))
+  .on("GET", CACHED, async (c, next) => {
     await next();
     c.header("cache-control", "private, no-cache");
   })
   // Registers the authentication that also protects the routes below.
   .route("/", accounts)
   .route("/", sessions)
-  .route("/", rooms);
+  .route("/", rooms)
+  .route("/", gyms);
 
 const app = new Hono<AppEnv>()
   .get("/health", (c) => c.json({ status: "ok" }))
+  .route("/", download)
   .route("/v1", v1)
   .notFound((c) => c.json({ error: "not_found" }, 404))
   .onError((error, c) => {

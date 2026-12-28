@@ -34,6 +34,12 @@ Con una sesión abierta, una franja sobre las pestañas devuelve a ella.
 
 `BodyPaths` contiene media figura en rutas SVG sobre un lienzo de 200 x 460; `BodyFigure` la refleja y resuelve qué músculo hay bajo el dedo, con 14 dp de tolerancia. Para retocar un músculo basta con cambiar su ruta. `BodyFigureTest` comprueba que todos se pueden tocar.
 
+Cada músculo es una **gema tallada** del material de su rango. Las facetas se calculan una vez por tamaño y se dibujan en una capa que se reutiliza: tocar un músculo no vuelve a dibujarlas y, en reposo, no se dibuja ningún fotograma. No hay destellos en bucle; el único dura lo que tarda en cruzar el músculo tocado.
+
+## Compartir la app
+
+Ajustes muestra un QR y un enlace fijo a la página de descarga del Worker, que ofrece el APK en Android y la [app web](web.md) en iPhone. El QR se genera en el móvil, sin red.
+
 ## Check-in
 
 1. La foto sale de CameraX a memoria. No hay acceso a la galería.

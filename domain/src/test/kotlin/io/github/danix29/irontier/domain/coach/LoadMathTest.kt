@@ -1,0 +1,117 @@
+package io.github.danix29.irontier.domain.coach
+
+import io.github.danix29.irontier.domain.NOW
+import io.github.danix29.irontier.domain.body.BaselineMark
+import io.github.danix29.irontier.domain.gym.GymLoads
+import io.github.danix29.irontier.domain.model.TrainingGoal
+import io.github.danix29.irontier.domain.profile
+import io.github.danix29.irontier.domain.routine.ProgressionDecision
+import io.github.danix29.irontier.domain.routine.ProgressionEngine
+import io.github.danix29.irontier.domain.routine.SetTarget
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+class LoadMathTest {
+    private val loads = GymLoads()
+    private fun round(id: String, kg: Double) = LoadMath.roundDown(kg, CATALOG.getValue(id), loads)
+    private fun assign(id: String, context: CoachContext, target: SetTarget = SetTarget(6..10, 2)) =
+        LoadMath.assign(item(id, target = target), context)
+
+    @Test
+    fun `R051 every weight can be loaded with the real equipment`() {
+        assertEquals(62.5, round("bench_press", 64.9))
+        assertEquals(44.0, round("dumbbell_bench_press", 47.0)) // two dumbbells of 22
+        assertEquals(22.0, round("goblet_squat", 23.9)) // one dumbbell
+        assertEquals(55.0, round("lat_pulldown", 59.0))
+        val fine = GymLoads(platesKg = listOf(20.0, 10.0, 5.0, 2.5))
+        assertEquals(60.0, LoadMath.roundDown(64.9, CATALOG.getValue("bench_press"), fine))
+    }
+
+    @Test
+    fun `R052 the plates of each side add up to the bar`() {
+        val bench = CATALOG.getValue("bench_press")
+        assertEquals(listOf(25.0, 5.0, 1.25), LoadMath.platesPerSide(82.5, bench, loads))
+        assertEquals(emptyList<Double>(), LoadMath.platesPerSide(20.0, bench, loads))
+        assertNull(LoadMath.platesPerSide(40.0, CATALOG.getValue("lat_pulldown"), loads))
+    }
+
+    @Test
+    fun `R053 a barbell exercise never asks for less than the bar`() {
+        assertEquals(20.0, round("overhead_press", 12.0))
+    }
+
+    @Test
+    fun `R054 rounding never adds weight unless it is the lightest option`() {
+        for (id in listOf("bench_press", "dumbbell_curl", "cable_fly", "leg_press")) {
+            for (kg in 21..120) assertTrue(round(id, kg + 0.7) <= kg + 0.7, "$id $kg")
+        }
+    }
+
+    @Test
+    fun `R055 a jump over ten percent waits for three more repetitions`() {
+        val light = assign("lateral_raise", context(history = session("lateral_raise", 3, 12.0, 15)), SetTarget(10..15, 2))
+        assertEquals(12.0, light.loadKg)
+        assertEquals(16, light.targetAmount)
+        assertEquals(10..18, light.target.range)
+        val ready = assign("lateral_raise", context(history = session("lateral_raise", 3, 12.0, 18)), SetTarget(10..15, 2))
+        assertEquals(16.0, ready.loadKg)
+    }
+
+    @Test
+    fun `R056 lower body compounds climb two steps and the rest one`() {
+        fun next(id: String) = ProgressionEngine()
+            .suggest(CATALOG.getValue(id), SetTarget(6..10, 2), session(id, 3, 100.0, 10), NOW).weightKg
+        assertEquals(105.0, next("back_squat"))
+        assertEquals(102.5, next("bench_press"))
+    }
+
+    @Test
+    fun `R057 the working weight comes from the maximum, the repetitions and the reserve`() {
+        assertEquals(100 / (1 + 10 / 30.0), LoadMath.workingWeightKg(100.0, reps = 8, rir = 2), 1e-9)
+        assertEquals(100.0, LoadMath.workingWeightKg(100.0, reps = 1, rir = 0), 1e-9)
+        // Coming from a light day, the heavy one is calculated instead of adding one step to the light weight.
+        val heavy = assign("bench_press", context(history = session("bench_press", 3, 60.0, 13)), SetTarget(4..6, 2))
+        assertEquals(65.0, heavy.loadKg)
+    }
+
+    @Test
+    fun `R058 with a strength goal only the first set is the heavy one`() {
+        val strength = context(profile(goal = TrainingGoal.STRENGTH), history = session("bench_press", 3, 100.0, 7))
+        assertEquals(90.0, assign("bench_press", strength).backOffKg)
+        assertNull(assign("bench_press", context(history = session("bench_press", 3, 100.0, 7))).backOffKg)
+    }
+
+    @Test
+    fun `R059 the first weight comes from the marks with a margin`() {
+        val marks = listOf(BaselineMark("bench_press", NOW, weightKg = 100.0, reps = 1))
+        val direct = assign("bench_press", context(marks = marks)).loadKg!!
+        assertEquals(70.0, direct) // 100 / (1 + 8 / 30) x 0.9
+        val related = assign("dumbbell_bench_press", context(marks = marks)).loadKg!!
+        assertTrue(related in 40.0..56.0, "$related")
+        assertNull(assign("leg_curl", context(marks = marks)).loadKg)
+        assertEquals(ProgressionDecision.CALIBRATE, assign("bench_press", context(marks = marks)).decision)
+    }
+
+    @Test
+    fun `R060 past the heaviest dumbbell the repetitions grow`() {
+        assertEquals(80.0, round("dumbbell_bench_press", 95.0))
+        val capped = assign("dumbbell_bench_press", context(history = session("dumbbell_bench_press", 3, 80.0, 10)))
+        assertEquals(80.0, capped.loadKg)
+        assertEquals(6..13, capped.target.range)
+        assertEquals(11, capped.targetAmount)
+    }
+
+    @Test
+    fun `a weight the user already lifted is never rounded away`() {
+        assertEquals(47.0, assign("lat_pulldown", context(history = session("lat_pulldown", 3, 47.0, 7))).loadKg)
+    }
+
+    @Test
+    fun `timed exercises only get their seconds`() {
+        val plank = assign("plank", context(history = session("plank", 3, seconds = 45)), SetTarget(30..60, 2))
+        assertNull(plank.loadKg)
+        assertEquals(50, plank.targetAmount)
+    }
+}

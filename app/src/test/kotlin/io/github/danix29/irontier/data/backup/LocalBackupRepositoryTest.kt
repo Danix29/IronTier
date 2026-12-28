@@ -93,6 +93,40 @@ class LocalBackupRepositoryTest {
     }
 
     @Test
+    fun `marks, gyms and nutrition travel too`() = runTest {
+        val content = BackupCodec.encode(FULL_SNAPSHOT, NOW).encodeToByteArray()
+        val source = Device("source").also { it.import(content) }
+        val target = Device("target").also { it.import(content) }
+
+        target.import(source.export())
+
+        assertEquals(FULL_SNAPSHOT, BackupCodec.decode(target.export().decodeToString()))
+    }
+
+    @Test
+    fun `a backup of version 1 leaves nothing of the previous nutrition`() = runTest {
+        val device = Device("a").also { it.import(BackupCodec.encode(FULL_SNAPSHOT, NOW).encodeToByteArray()) }
+
+        device.import(golden)
+
+        assertEquals(SNAPSHOT, BackupCodec.decode(device.export().decodeToString()))
+    }
+
+    @Test
+    fun `the diary CSV has one row per record`() = runTest {
+        val device = Device("a").also { it.import(BackupCodec.encode(FULL_SNAPSHOT, NOW).encodeToByteArray()) }
+        val output = ByteArrayOutputStream()
+
+        assertEquals(2, device.backup.exportDiaryCsv(output))
+        assertEquals(
+            "date,logged_at,meal,food,grams,kcal,protein_g,carbs_g,fat_g,fiber_g,water_ml\r\n" +
+                "2026-12-28,2026-12-28T12:00:00Z,SNACK,Bizcocho de la abuela,80.0,304.0,5.6,40.0,12.8,1.2,\r\n" +
+                "2026-12-28,2026-12-28T12:00:00Z,,,,,,,,,500\r\n",
+            output.toByteArray().decodeToString(),
+        )
+    }
+
+    @Test
     fun `importing twice does not duplicate anything`() = runTest {
         val device = Device("a")
         device.import(golden)

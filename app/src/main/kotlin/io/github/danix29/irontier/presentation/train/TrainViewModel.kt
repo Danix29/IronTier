@@ -12,6 +12,7 @@ import io.github.danix29.irontier.domain.routine.Routine
 import io.github.danix29.irontier.domain.routine.WeeklyPlan
 import io.github.danix29.irontier.domain.usecase.GenerateWeeklyPlan
 import io.github.danix29.irontier.domain.usecase.ObserveAnatomyMap
+import java.time.Clock
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
@@ -39,6 +40,7 @@ class TrainViewModel @Inject constructor(
     exercises: ExerciseRepository,
     settings: SettingsRepository,
     private val routines: RoutineRepository,
+    private val clock: Clock,
 ) : ViewModel() {
     val state: StateFlow<TrainState?> = flow {
         emitAll(
@@ -50,8 +52,7 @@ class TrainViewModel @Inject constructor(
             ) { map, catalog, settings, routines ->
                 // The map changes with the profile and with every set, the same inputs the plan has.
                 val plan = map?.let { generatePlan(settings.equipment) } ?: return@combine null
-                val suggested = NextDaySelector.select(plan, map.recovery)
-                TrainState(plan, plan.days.indexOf(suggested).coerceAtLeast(0), routines, catalog.associateBy { it.id })
+                TrainState(plan, NextDaySelector.select(plan, map.recovery, clock.instant()) ?: 0, routines, catalog.associateBy { it.id })
             },
         )
     }

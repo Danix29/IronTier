@@ -36,6 +36,11 @@ sealed interface StrengthStandard {
         init {
             require(masterMale > 0 && masterFemale > 0) { "master repetitions must be positive" }
         }
+
+        fun master(sex: BiologicalSex): Int = when (sex) {
+            BiologicalSex.MALE -> masterMale
+            BiologicalSex.FEMALE -> masterFemale
+        }
     }
 
     /** Isometric hold. */

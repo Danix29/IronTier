@@ -4,7 +4,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,17 +11,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,6 +39,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.danix29.irontier.R
+import io.github.danix29.irontier.domain.coach.CoachItem
+import io.github.danix29.irontier.domain.coach.LoadText
 import io.github.danix29.irontier.domain.model.LoadType
 import io.github.danix29.irontier.domain.model.PerformedSet
 import io.github.danix29.irontier.domain.routine.WeightStepper
@@ -59,13 +55,13 @@ import io.github.danix29.irontier.presentation.components.Hint
 import io.github.danix29.irontier.presentation.components.IconAction
 import io.github.danix29.irontier.presentation.components.IronIcons
 import io.github.danix29.irontier.presentation.components.IronScreen
+import io.github.danix29.irontier.presentation.components.IronSheet
 import io.github.danix29.irontier.presentation.components.Loading
 import io.github.danix29.irontier.presentation.components.MainButton
 import io.github.danix29.irontier.presentation.components.Meter
 import io.github.danix29.irontier.presentation.components.NumberDialog
 import io.github.danix29.irontier.presentation.components.Panel
 import io.github.danix29.irontier.presentation.components.QuietButton
-import io.github.danix29.irontier.presentation.components.ScreenPadding
 import io.github.danix29.irontier.presentation.components.Stepper
 import io.github.danix29.irontier.presentation.components.amountText
 import io.github.danix29.irontier.presentation.components.formatCountdown
@@ -74,6 +70,9 @@ import io.github.danix29.irontier.presentation.components.setText
 import io.github.danix29.irontier.presentation.exercises.ExercisePicker
 import io.github.danix29.irontier.presentation.theme.IronColors
 import io.github.danix29.irontier.presentation.theme.color
+import io.github.danix29.irontier.presentation.workout.SubstituteSheet
+import io.github.danix29.irontier.presentation.workout.TechniqueSheet
+import io.github.danix29.irontier.presentation.workout.paceText
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.delay
@@ -90,6 +89,7 @@ fun SessionRoute(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val rest by viewModel.rest.collectAsStateWithLifecycle()
     val room by viewModel.room.collectAsStateWithLifecycle()
+    val substitutes by viewModel.substitutes.collectAsStateWithLifecycle()
     var isPicking by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(state) { if (state == SessionState.Ended) onEnded() }
 
@@ -121,9 +121,12 @@ fun SessionRoute(
             finish = viewModel::finish,
             discard = viewModel::discard,
             openRoom = { currentOnOpenRoom() },
+            findSubstitutes = viewModel::findSubstitutes,
+            substitute = viewModel::substitute,
+            closeSubstitutes = viewModel::closeSubstitutes,
         )
     }
-    SessionScreen(active, rest, viewModel::now, actions, onBack, room = room)
+    SessionScreen(active, rest, viewModel::now, actions, onBack, room = room, substitutes = substitutes)
 }
 
 class SessionActions(
@@ -139,6 +142,9 @@ class SessionActions(
     val finish: () -> Unit = {},
     val discard: () -> Unit = {},
     val openRoom: () -> Unit = {},
+    val findSubstitutes: (SessionExercise) -> Unit = {},
+    val substitute: (CoachItem) -> Unit = {},
+    val closeSubstitutes: () -> Unit = {},
 )
 
 @Composable
@@ -150,11 +156,13 @@ fun SessionScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     room: RoomState = RoomState.Closed(),
+    substitutes: List<CoachItem>? = null,
 ) {
     val remaining = rememberRemaining(rest, now)
     var showsList by rememberSaveable { mutableStateOf(false) }
     var isFinishing by rememberSaveable { mutableStateOf(false) }
     var isDiscarding by rememberSaveable { mutableStateOf(false) }
+    var showsTechnique by rememberSaveable { mutableStateOf(false) }
     val current = state.current
 
     IronScreen(
@@ -171,7 +179,7 @@ fun SessionScreen(
                 rest != null && remaining != null -> RestPanel(rest, remaining, actions)
                 state.isComplete && current?.isComplete == true ->
                     MainButton(stringResource(R.string.finish_session), { isFinishing = true })
-                current != null && state.draft != null -> SetInput(current, state.draft, actions)
+                current != null && state.draft != null -> SetInput(current, state.draft, state.workout.bodyWeightKg, actions)
                 else -> MainButton(stringResource(R.string.add_exercise), actions.pickExercise)
             }
             if (current != null) ExerciseSwitcher(state.workout.exercises, current, actions.choose, { showsList = true })
@@ -181,12 +189,16 @@ fun SessionScreen(
         if (current == null) {
             item { Hint(stringResource(R.string.session_empty)) }
         } else {
-            exerciseDetail(current, state.race, actions)
+            exerciseDetail(current, state, actions, { showsTechnique = true })
             item { ExactAlarmNotice() }
         }
     }
 
     if (showsList) ExerciseList(state, actions, { isDiscarding = true }, { showsList = false })
+    if (current != null && showsTechnique) TechniqueSheet(current.exercise, { showsTechnique = false })
+    if (current != null && substitutes != null) {
+        SubstituteSheet(current.exercise, substitutes, state.workout.bodyWeightKg, actions.substitute, actions.closeSubstitutes)
+    }
     if (isFinishing) {
         val minutes = Duration.between(state.workout.session.startedAt, now()).toMinutes().toInt()
         ConfirmDialog(
@@ -213,8 +225,14 @@ fun SessionScreen(
     }
 }
 
-private fun LazyListScope.exerciseDetail(current: SessionExercise, race: GhostRace?, actions: SessionActions) {
+private fun LazyListScope.exerciseDetail(
+    current: SessionExercise,
+    state: SessionState.Active,
+    actions: SessionActions,
+    onTechnique: () -> Unit,
+) {
     val exercise = current.exercise
+    val race = state.race
     item {
         Text(exercise.name, style = MaterialTheme.typography.displaySmall)
         Hint(
@@ -226,6 +244,12 @@ private fun LazyListScope.exerciseDetail(current: SessionExercise, race: GhostRa
                 current.plan.target.rir,
             ),
         )
+        Hint(paceText(current.plan.tempo, current.plan.restSeconds))
+        current.plan.superset?.let { Hint(stringResource(R.string.superset, it), color = IronColors.Chalk) }
+        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            QuietButton(stringResource(R.string.busy_station), { actions.findSubstitutes(current) }, enabled = !current.isComplete)
+            QuietButton(stringResource(R.string.technique), onTechnique)
+        }
     }
     if (race != null) item { GhostPanel(race) }
     if (current.previous.isNotEmpty()) {
@@ -269,7 +293,7 @@ private fun LazyListScope.exerciseDetail(current: SessionExercise, race: GhostRa
 }
 
 @Composable
-private fun ColumnScope.SetInput(current: SessionExercise, draft: SetDraft, actions: SessionActions) {
+private fun ColumnScope.SetInput(current: SessionExercise, draft: SetDraft, bodyWeightKg: Double, actions: SessionActions) {
     val exercise = current.exercise
     val isTimed = exercise.loadType == LoadType.DURATION
     val amountStep = if (isTimed) 5 else 1
@@ -296,6 +320,9 @@ private fun ColumnScope.SetInput(current: SessionExercise, draft: SetDraft, acti
             modifier = Modifier.weight(1f),
             onEdit = { editsAmount = true },
         )
+    }
+    LoadText.howToLoad(exercise, draft.weightKg, bodyWeightKg, current.loads)?.let {
+        Hint(it, Modifier.align(Alignment.CenterHorizontally))
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Hint(stringResource(R.string.rir), Modifier.padding(end = 6.dp))
@@ -377,79 +404,67 @@ private fun ExerciseSwitcher(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ExerciseList(state: SessionState.Active, actions: SessionActions, onDiscard: () -> Unit, onDismiss: () -> Unit) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)),
-        containerColor = IronColors.Raised,
-        dragHandle = null,
-    ) {
-        LazyColumn(
-            Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(ScreenPadding),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            items(state.workout.exercises, key = { it.position }) { item ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp)
-                        .clip(ButtonShape)
-                        .clickable {
-                            actions.choose(item.position)
-                            onDismiss()
-                        }
-                        .padding(start = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        item.exercise.name,
-                        Modifier.weight(1f),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = if (item.isComplete) IronColors.ChalkMuted else IronColors.Chalk,
-                    )
-                    Text("${item.done.size}/${item.plan.sets}", style = MaterialTheme.typography.titleLarge)
-                    IconAction(
-                        IronIcons.Remove,
-                        stringResource(R.string.remove_one_set, item.exercise.name),
-                        { actions.changeSets(item, item.plan.sets - 1) },
-                        enabled = item.plan.sets > maxOf(1, item.done.size),
-                    )
-                    IconAction(
-                        IronIcons.Add,
-                        stringResource(R.string.add_one_set, item.exercise.name),
-                        { actions.changeSets(item, item.plan.sets + 1) },
-                    )
-                    IconAction(
-                        IronIcons.Close,
-                        stringResource(R.string.remove_exercise, item.exercise.name),
-                        { actions.removeExercise(item) },
-                        enabled = item.done.isEmpty(),
-                    )
-                }
+    IronSheet(onDismiss) {
+        items(state.workout.exercises, key = { it.position }) { item ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .clip(ButtonShape)
+                    .clickable {
+                        actions.choose(item.position)
+                        onDismiss()
+                    }
+                    .padding(start = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    item.exercise.name,
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (item.isComplete) IronColors.ChalkMuted else IronColors.Chalk,
+                )
+                Text("${item.done.size}/${item.plan.sets}", style = MaterialTheme.typography.titleLarge)
+                IconAction(
+                    IronIcons.Remove,
+                    stringResource(R.string.remove_one_set, item.exercise.name),
+                    { actions.changeSets(item, item.plan.sets - 1) },
+                    enabled = item.plan.sets > maxOf(1, item.done.size),
+                )
+                IconAction(
+                    IronIcons.Add,
+                    stringResource(R.string.add_one_set, item.exercise.name),
+                    { actions.changeSets(item, item.plan.sets + 1) },
+                )
+                IconAction(
+                    IronIcons.Close,
+                    stringResource(R.string.remove_exercise, item.exercise.name),
+                    { actions.removeExercise(item) },
+                    enabled = item.done.isEmpty(),
+                )
             }
-            item {
-                Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    QuietButton(
-                        stringResource(R.string.discard_session),
-                        {
-                            onDismiss()
-                            onDiscard()
-                        },
-                        Modifier.weight(1f),
-                        color = IronColors.Error,
-                    )
-                    QuietButton(
-                        stringResource(R.string.add_exercise),
-                        {
-                            onDismiss()
-                            actions.pickExercise()
-                        },
-                        Modifier.weight(1f),
-                    )
-                }
+        }
+        item {
+            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                QuietButton(
+                    stringResource(R.string.discard_session),
+                    {
+                        onDismiss()
+                        onDiscard()
+                    },
+                    Modifier.weight(1f),
+                    color = IronColors.Error,
+                )
+                QuietButton(
+                    stringResource(R.string.add_exercise),
+                    {
+                        onDismiss()
+                        actions.pickExercise()
+                    },
+                    Modifier.weight(1f),
+                )
             }
         }
     }

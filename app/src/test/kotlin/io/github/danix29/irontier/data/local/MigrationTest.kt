@@ -4,6 +4,10 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import io.github.danix29.irontier.domain.catalog.ExerciseCatalog
+import io.github.danix29.irontier.domain.nutrition.FoodCatalog
+import io.github.danix29.irontier.domain.routine.RoutineExercise
+import io.github.danix29.irontier.domain.routine.SetTarget
 import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -57,6 +61,38 @@ class MigrationTest {
         assertEquals(3L, session.id)
         assertEquals("", session.title)
         assertEquals(100.0, database.workouts().getSets().single().weightKg, 0.0)
+        database.close()
+    }
+
+    @Test
+    fun `version 3 keeps its data and gains marks, gyms and nutrition`() = runTest {
+        createDatabase(version = 3) {
+            execSQL("INSERT INTO workout_sessions (id, started_at, ended_at, check_in_id, title) VALUES (3, 1000, 5000, NULL, 'Torso')")
+            execSQL("INSERT INTO session_exercises VALUES (3, 0, 'bench_press', 3, 6, 10, 2, 120)")
+            execSQL("INSERT INTO routines (id, name) VALUES (4, 'Brazo')")
+            execSQL(
+                "INSERT INTO exercises (id, name, mechanic, equipment, load_type, stimulus, bodyweight_fraction, standard, " +
+                    "min_experience, is_custom) VALUES ('mine', 'Mío', 'ISOLATION', 'CABLE', 'EXTERNAL', '{\"BICEPS\":1.0}', 0, NULL, " +
+                    "'BEGINNER', 1)",
+            )
+            execSQL("INSERT INTO routine_exercises VALUES (4, 0, 'mine', 4, 8, 12, 1, 90)")
+        }
+
+        val database = Room.databaseBuilder(context, AppDatabase::class.java, AppDatabase.FILE_NAME).build()
+
+        assertEquals(
+            listOf(RoutineExercise("bench_press", 3, SetTarget(6..10, 2), 120)),
+            database.workouts().getSessions().single().toDomain().exercises,
+        )
+        assertEquals(
+            listOf(RoutineExercise("mine", 4, SetTarget(8..12, 1), 90)),
+            database.routines().getAll().single().toDomain().exercises,
+        )
+        val exercises = database.exercises().getAll().map { it.toDomain() }
+        assertEquals(ExerciseCatalog.exercises.toSet(), exercises.filterNot { it.isCustom }.toSet())
+        assertEquals(listOf("mine"), exercises.filter { it.isCustom }.map { it.id })
+        assertEquals(FoodCatalog.foods.toSet(), database.foods().observeAll().first().map { it.toDomain() }.toSet())
+        assertEquals(emptyList<BaselineMarkEntity>(), database.baselines().getAll())
         database.close()
     }
 

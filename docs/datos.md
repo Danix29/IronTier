@@ -6,7 +6,7 @@ Todo vive en el almacenamiento privado de la app, sin copia en la nube. El modo 
 
 | Dato | Almacén |
 |---|---|
-| Ejercicios, movilidad, rutinas, sesiones, series y check-ins | Room, `irontier.db` |
+| Ejercicios, movilidad, rutinas, sesiones, series, check-ins, marcas, gimnasios, alimentos y diario | Room, `irontier.db` |
 | Perfil biométrico, gimnasio habitual, ajustes y descanso en curso | DataStore Preferences, `user.preferences_pb` |
 | Fotos de check-in | WebP en `files/checkins/`. Room solo guarda el nombre |
 | Copia de amigos, feed, reto y fantasma; sesiones por enviar | Room, `social_cache` y `social_outbox` |
@@ -31,15 +31,33 @@ Todo vive en el almacenamiento privado de la app, sin copia en la nube. El modo 
 
 Si solo cambia el catálogo, también hace falta una versión nueva, con una migración que llame a `CatalogSeeder.seed(db)`.
 
+## Migración 3 → 4 (v0.2.0)
+
+Solo **añade**: ninguna tabla existente se borra ni se reescribe, así que una base de la v0.1.0 conserva todo.
+
+| Cambio | Contenido |
+|---|---|
+| `baseline_marks` (nueva) | Una marca por ejercicio: variante, peso, repeticiones o segundos y fecha. No son series: no cuentan para fatiga, volumen ni duelos |
+| `gym_profiles` (nueva) | Gimnasios propios y los de serie que hayas cambiado, cada uno en un JSON con puestos, pesos, horario y afluencia: siempre se lee y se escribe entero. Los de serie sin cambios viven en el código, así que corregirlos no exige otra migración |
+| `occupancy_reports` (nueva) | Avisos de Vacío, Normal o Lleno por gimnasio |
+| `foods` (nueva) | Alimentos de serie y propios, por 100 g, con un nombre sin acentos indexado para buscar |
+| `food_entries`, `water_entries` (nuevas) | Diario por día. Cada registro guarda sus nutrientes, así que editar un alimento no cambia el pasado |
+| `meals`, `meal_items` (nuevas) | Comidas favoritas |
+| `routine_exercises`, `session_exercises` | Columnas nuevas `weight_kg`, `tempo` y `superset`, nulas en lo que ya existía |
+
+Tras crear las tablas, la migración llama a `CatalogSeeder.seed(db)`, que precarga los alimentos. La composición corporal, el gimnasio en uso y los controles del entrenador van en DataStore: una clave ausente se lee como «sin dato».
+
+La **copia de seguridad** pasa a la versión 2. Las copias 1 se siguen importando: los campos nuevos tienen valor por defecto.
+
 ## Copia de seguridad
 
 Un único archivo JSON con `format`, `version` y todos los datos del usuario, sin el catálogo, las fotos, los ajustes ni la identidad online, que tiene su propia clave de recuperación. Los ajustes son del móvil y sobreviven a una importación.
 
 - **Importar reemplaza** todos los datos. Antes se valida el archivo entero, incluidas las referencias entre registros. Si algo falla, no se modifica nada.
-- **Versiones:** un archivo de una versión futura se rechaza con `UnsupportedVersion`. `backup-v1.json` (tests) fija el formato 1 y debe poder leerse siempre.
+- **Versiones:** un archivo de una versión futura se rechaza con `UnsupportedVersion`. `backup-v1.json` y `backup-v2.json` (tests) fijan los formatos y deben poder leerse siempre.
 - **Límite:** 64 MB, para no agotar la memoria si se elige otro archivo por error.
 - **Privacidad:** el archivo no va cifrado e incluye perfil, ubicación del gimnasio y coordenadas de los check-ins.
 
 ## CSV
 
-`SetCsv` exporta una fila por serie, solo como salida: no se puede importar. Sigue RFC 4180, con coma como separador, punto decimal y fechas UTC. Los textos que empiezan por `=`, `+`, `-` o `@` se neutralizan para que una hoja de cálculo no los ejecute como fórmulas.
+Hay dos, solo como salida: no se pueden importar. `SetCsv` escribe una fila por serie y `DiaryCsv` una por alimento o vaso de agua. Siguen RFC 4180, con coma como separador, punto decimal y fechas UTC. Los textos que empiezan por `=`, `+`, `-` o `@` se neutralizan para que una hoja de cálculo no los ejecute como fórmulas.

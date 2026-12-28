@@ -38,8 +38,33 @@ data class FriendDestination(val friendId: String) {
 @Serializable
 data object SessionDestination
 
+/** @property slot name of the meal. */
+@Serializable
+data class FoodDestination(val epochDay: Long, val slot: String) {
+    companion object {
+        fun from(savedState: SavedStateHandle) = savedState.toRoute<FoodDestination>()
+    }
+}
+
+/** @property slot name of the meal. */
+@Serializable
+data class RecipesDestination(val epochDay: Long, val slot: String) {
+    companion object {
+        fun from(savedState: SavedStateHandle) = savedState.toRoute<RecipesDestination>()
+    }
+}
+
 @Serializable
 data object ProfileDestination
+
+@Serializable
+data object MarksDestination
+
+@Serializable
+data object ShareAppDestination
+
+@Serializable
+data object GymDestination
 
 @Serializable
 data object CustomExercisesDestination
@@ -47,13 +72,17 @@ data object CustomExercisesDestination
 @Serializable
 data object CheckInsDestination
 
-/** What to train after the check-in: a day of the plan, a saved routine or, with neither, a free session. */
+/** @property plan what to train after the check-in, written by [PlanCodec]. Empty in a free session. */
 @Serializable
-data class CheckInDestination(val title: String, val planDay: Int? = null, val routineId: Long? = null) {
+data class CheckInDestination(val title: String, val plan: String = "") {
     companion object {
         fun from(savedState: SavedStateHandle) = savedState.toRoute<CheckInDestination>()
     }
 }
+
+/** A saved routine detailed for today. */
+@Serializable
+data class RoutineDestination(val routineId: Long)
 
 @Serializable
 data class RoutineEditorDestination(val routineId: Long) {

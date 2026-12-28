@@ -6,7 +6,10 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import io.github.danix29.irontier.data.GYM
 import io.github.danix29.irontier.data.PROFILE
 import io.github.danix29.irontier.data.dataStoreIn
+import io.github.danix29.irontier.domain.body.BodyMeasurements
+import io.github.danix29.irontier.domain.catalog.Joint
 import io.github.danix29.irontier.domain.checkin.GeoPoint
+import io.github.danix29.irontier.domain.coach.CoachSettings
 import io.github.danix29.irontier.domain.model.Equipment
 import io.github.danix29.irontier.domain.settings.TrainingSettings
 import kotlinx.coroutines.flow.first
@@ -79,6 +82,32 @@ class UserPreferencesStoreTest {
         dataStore.edit { it.remove(stringPreferencesKey("goal")) }
 
         assertNull(store.profile.first())
+    }
+
+    @Test
+    fun `body composition is optional and can be taken away`() = runTest {
+        val measured = PROFILE.copy(bodyFatPercent = 22.5, measurements = BodyMeasurements(33.0, 70.0, 96.0))
+        store.save(measured)
+        assertEquals(measured, store.profile.first())
+
+        store.save(PROFILE)
+        assertEquals(PROFILE, store.profile.first())
+    }
+
+    @Test
+    fun `coach settings are remembered and restored with the rest`() = runTest {
+        assertEquals(CoachSettings(), store.coachSettings.first())
+        val careful = CoachSettings(setOf(Joint.SHOULDER), sessionMinutes = 45)
+        store.save(careful)
+        assertEquals(careful, store.coachSettings.first())
+
+        store.save(CoachSettings())
+        assertEquals(CoachSettings(), store.coachSettings.first())
+
+        store.replaceAll(PROFILE, GYM, careful, activeGymId = "my_gym", waterAdjustmentMl = 250)
+        assertEquals(careful, store.coachSettings.first())
+        assertEquals("my_gym", store.activeGymId.first())
+        assertEquals(250, store.waterAdjustmentMl.first())
     }
 
     @Test

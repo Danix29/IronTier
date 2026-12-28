@@ -54,11 +54,21 @@ object ExerciseCatalog {
         // Chest
         loaded("bench_press", "Press de banca", COMPOUND, BARBELL, listOf(CHEST), listOf(TRICEPS, DELTS_ANTERIOR), bench(1.0)),
         loaded("incline_dumbbell_press", "Press inclinado con mancuernas", COMPOUND, DUMBBELL, listOf(CHEST), listOf(DELTS_ANTERIOR, TRICEPS), bench(0.75)),
+        loaded("dumbbell_bench_press", "Press plano con mancuernas", COMPOUND, DUMBBELL, listOf(CHEST), listOf(TRICEPS, DELTS_ANTERIOR), bench(0.8)),
         loaded("machine_chest_press", "Press de pecho en máquina", COMPOUND, MACHINE, listOf(CHEST), listOf(TRICEPS, DELTS_ANTERIOR)),
         loaded("cable_fly", "Cruce de poleas", ISOLATION, CABLE, listOf(CHEST)),
+        loaded("pec_deck", "Contractora de pecho", ISOLATION, MACHINE, listOf(CHEST)),
         bodyweight("push_up", "Flexiones", COMPOUND, 0.64, listOf(CHEST), listOf(TRICEPS, DELTS_ANTERIOR), Repetitions(60, 35)),
+        // Steps of the push-up ladder. Their repetitions ask for the same strength as the 60 and 35 of the strict one.
+        bodyweight("knee_push_up", "Flexiones con rodillas", COMPOUND, 0.49, listOf(CHEST), listOf(TRICEPS, DELTS_ANTERIOR), Repetitions(88, 55)),
+        bodyweight("incline_push_up", "Flexiones inclinadas", COMPOUND, 0.55, listOf(CHEST), listOf(TRICEPS, DELTS_ANTERIOR), Repetitions(75, 46)),
+        bodyweight("diamond_push_up", "Flexiones diamante", COMPOUND, 0.68, listOf(TRICEPS, CHEST), listOf(DELTS_ANTERIOR), Repetitions(55, 31), level = INTERMEDIATE),
+        bodyweight("decline_push_up", "Flexiones declinadas", COMPOUND, 0.7, listOf(CHEST), listOf(TRICEPS, DELTS_ANTERIOR), Repetitions(52, 29), level = INTERMEDIATE),
+        bodyweight("archer_push_up", "Flexiones arquero", COMPOUND, 0.9, listOf(CHEST), listOf(TRICEPS, DELTS_ANTERIOR), Repetitions(34, 16), level = ADVANCED),
         // Back
         bodyweight("pull_up", "Dominadas", COMPOUND, 1.0, listOf(LATS), listOf(BICEPS, FOREARMS, DELTS_POSTERIOR), bench(0.9), level = INTERMEDIATE),
+        // The load of the assisted versions is what is really lifted: body weight minus assistance.
+        loaded("assisted_pull_up", "Dominadas asistidas en máquina", COMPOUND, MACHINE, listOf(LATS), listOf(BICEPS, FOREARMS, DELTS_POSTERIOR), bench(0.9)),
         bodyweight("inverted_row", "Remo invertido", COMPOUND, 0.6, listOf(LATS), listOf(TRAPS, BICEPS, DELTS_POSTERIOR), Repetitions(40, 25)),
         loaded("barbell_row", "Remo con barra", COMPOUND, BARBELL, listOf(LATS), listOf(TRAPS, BICEPS, DELTS_POSTERIOR), bench(0.9)),
         loaded("dumbbell_row", "Remo con mancuerna", COMPOUND, DUMBBELL, listOf(LATS), listOf(TRAPS, BICEPS, DELTS_POSTERIOR)),
@@ -71,6 +81,7 @@ object ExerciseCatalog {
         // Shoulders
         loaded("overhead_press", "Press militar", COMPOUND, BARBELL, listOf(DELTS_ANTERIOR), listOf(TRICEPS, DELTS_LATERAL), bench(0.62)),
         loaded("dumbbell_shoulder_press", "Press de hombros con mancuernas", COMPOUND, DUMBBELL, listOf(DELTS_ANTERIOR), listOf(TRICEPS, DELTS_LATERAL), bench(0.55)),
+        loaded("machine_shoulder_press", "Press de hombros en máquina", COMPOUND, MACHINE, listOf(DELTS_ANTERIOR), listOf(TRICEPS, DELTS_LATERAL)),
         bodyweight("pike_push_up", "Flexiones en pica", COMPOUND, 0.7, listOf(DELTS_ANTERIOR), listOf(TRICEPS, DELTS_LATERAL), Repetitions(30, 18), level = INTERMEDIATE),
         loaded("lateral_raise", "Elevaciones laterales", ISOLATION, DUMBBELL, listOf(DELTS_LATERAL), standard = bench(0.2)),
         loaded("cable_lateral_raise", "Elevaciones laterales en polea", ISOLATION, CABLE, listOf(DELTS_LATERAL)),
@@ -82,6 +93,7 @@ object ExerciseCatalog {
         loaded("dumbbell_curl", "Curl con mancuernas", ISOLATION, DUMBBELL, listOf(BICEPS), listOf(FOREARMS), bench(0.36)),
         loaded("cable_curl", "Curl en polea", ISOLATION, CABLE, listOf(BICEPS), listOf(FOREARMS)),
         bodyweight("dip", "Fondos en paralelas", COMPOUND, 1.0, listOf(TRICEPS, CHEST), listOf(DELTS_ANTERIOR), bench(1.05), level = INTERMEDIATE),
+        loaded("assisted_dip", "Fondos asistidos en máquina", COMPOUND, MACHINE, listOf(TRICEPS, CHEST), listOf(DELTS_ANTERIOR), bench(1.05)),
         loaded("close_grip_bench_press", "Press de banca con agarre cerrado", COMPOUND, BARBELL, listOf(TRICEPS), listOf(CHEST, DELTS_ANTERIOR), bench(0.85)),
         loaded("overhead_triceps_extension", "Extensión de tríceps sobre la cabeza", ISOLATION, DUMBBELL, listOf(TRICEPS), standard = bench(0.3)),
         loaded("triceps_pushdown", "Extensión de tríceps en polea", ISOLATION, CABLE, listOf(TRICEPS)),
@@ -103,6 +115,8 @@ object ExerciseCatalog {
         loaded("leg_press", "Prensa de piernas", COMPOUND, MACHINE, listOf(QUADS), listOf(GLUTES)),
         loaded("leg_extension", "Extensión de cuádriceps", ISOLATION, MACHINE, listOf(QUADS)),
         bodyweight("split_squat", "Zancada estática", COMPOUND, 0.8, listOf(QUADS), listOf(GLUTES), Repetitions(50, 45)),
+        bodyweight("pistol_squat", "Sentadilla a una pierna (pistol)", COMPOUND, 1.0, listOf(QUADS, GLUTES), standard = Repetitions(14, 11), level = ADVANCED),
+        loaded("dumbbell_lunge", "Zancadas con mancuernas", COMPOUND, DUMBBELL, listOf(QUADS, GLUTES), listOf(HAMSTRINGS)),
         loaded("romanian_deadlift", "Peso muerto rumano", COMPOUND, BARBELL, listOf(HAMSTRINGS), listOf(GLUTES, LOWER_BACK), deadlift(0.75)),
         loaded("dumbbell_romanian_deadlift", "Peso muerto rumano con mancuernas", COMPOUND, DUMBBELL, listOf(HAMSTRINGS), listOf(GLUTES, LOWER_BACK), deadlift(0.6)),
         loaded("leg_curl", "Curl femoral", ISOLATION, MACHINE, listOf(HAMSTRINGS)),

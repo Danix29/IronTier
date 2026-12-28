@@ -3,6 +3,7 @@ package io.github.danix29.irontier.domain.usecase
 import io.github.danix29.irontier.domain.model.MuscleGroup
 import io.github.danix29.irontier.domain.recovery.MuscleRecovery
 import io.github.danix29.irontier.domain.recovery.RecoveryCalculator
+import io.github.danix29.irontier.domain.repository.BaselineRepository
 import io.github.danix29.irontier.domain.repository.ExerciseRepository
 import io.github.danix29.irontier.domain.repository.ProfileRepository
 import io.github.danix29.irontier.domain.repository.WorkoutRepository
@@ -19,6 +20,7 @@ class ObserveAnatomyMap(
     private val profiles: ProfileRepository,
     private val exercises: ExerciseRepository,
     private val workouts: WorkoutRepository,
+    private val baselines: BaselineRepository,
     private val tierCalculator: TierCalculator,
     private val recoveryCalculator: RecoveryCalculator,
     private val clock: Clock,
@@ -27,12 +29,13 @@ class ObserveAnatomyMap(
         profiles.profile,
         exercises.exercises,
         workouts.setsSince(clock.instant() - TierCalculator.STRENGTH_WINDOW),
-    ) { profile, exercises, sets ->
+        baselines.marks,
+    ) { profile, exercises, sets, marks ->
         if (profile == null) return@combine null
         val now = clock.instant()
         val exercisesById = exercises.associateBy { it.id }
         AnatomyMap(
-            tiers = tierCalculator.evaluate(profile.sex, sets, exercisesById, now),
+            tiers = tierCalculator.evaluate(profile, sets, exercisesById, now, marks),
             recovery = recoveryCalculator.evaluate(sets, exercisesById, now),
         )
     }

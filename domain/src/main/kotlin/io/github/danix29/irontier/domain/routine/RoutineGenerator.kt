@@ -1,7 +1,11 @@
 package io.github.danix29.irontier.domain.routine
 
+import io.github.danix29.irontier.domain.catalog.ExerciseTraits
 import io.github.danix29.irontier.domain.catalog.MobilityCatalog
 import io.github.danix29.irontier.domain.catalog.MobilityDrill
+import io.github.danix29.irontier.domain.coach.AdherenceCoach
+import io.github.danix29.irontier.domain.coach.BalanceEngine
+import io.github.danix29.irontier.domain.coach.SetLimits
 import io.github.danix29.irontier.domain.model.Equipment
 import io.github.danix29.irontier.domain.model.Exercise
 import io.github.danix29.irontier.domain.model.ExperienceLevel
@@ -50,10 +54,13 @@ class RoutineGenerator(
                 .map { planExercise(it, request) }
             RoutineDay(focus, planned, warmUpPlanner.plan(planned, request.drills))
         }
+        val limits = SetLimits(maxSessionSets(request.profile.experience), maxSetsPerExercise(week.targets))
+        val balanced = BalanceEngine.rebalance(days, catalog, request.profile, limits)
+        val weeklySets = BalanceEngine.weeklySets(balanced.map { it.exercises })
         return WeeklyPlan(
-            days = days,
-            weeklySets = week.volume.toMap(),
-            belowMinimum = week.volume.filterValues { it < VolumePlanner.MIN_WEEKLY_SETS }.keys,
+            days = balanced,
+            weeklySets = weeklySets,
+            belowMinimum = weeklySets.filterValues { it < VolumePlanner.MIN_WEEKLY_SETS }.keys,
         )
     }
 
@@ -71,7 +78,7 @@ class RoutineGenerator(
         remainingDays: List<DayFocus>,
         experience: ExperienceLevel,
     ): List<Selection> {
-        val candidates = catalog.filter { focus.muscles.containsAll(it.primaryMuscles) }
+        val candidates = catalog.filter { it.id !in ExerciseTraits.LADDER_STEPS && focus.muscles.containsAll(it.primaryMuscles) }
         // Leaves room for the following days that train the same muscle, with some slack for whole sets.
         val dayLimits = focus.muscles.associateWith { muscle ->
             val done = week.volume.getValue(muscle)
@@ -200,14 +207,12 @@ class RoutineGenerator(
     }
 }
 
-/** Picks what to train today: the planned day whose muscles are least fatigued. */
+/** Picks what to train today: rested muscles first and, among them, the ones left behind. */
 object NextDaySelector {
-    fun select(plan: WeeklyPlan, recovery: Map<MuscleGroup, MuscleRecovery>): RoutineDay? =
-        plan.days
-            .filter { it.exercises.isNotEmpty() }
-            .minByOrNull { day ->
-                day.exercises.flatMap { it.exercise.primaryMuscles }.toSet()
-                    .map { recovery[it]?.fatigue ?: 0.0 }
-                    .average()
-            }
+    /** Index of the day, or null when no day has exercises. */
+    fun select(plan: WeeklyPlan, recovery: Map<MuscleGroup, MuscleRecovery>, now: Instant): Int? = AdherenceCoach.nextDay(
+        plan.days.map { day -> day.exercises.flatMapTo(mutableSetOf()) { it.exercise.primaryMuscles } },
+        recovery,
+        now,
+    )
 }

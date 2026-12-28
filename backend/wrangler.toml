@@ -4,6 +4,10 @@ compatibility_date = "2026-12-01"
 workers_dev = true
 preview_urls = false
 
+# The landing page and the web app for iPhone. Requests for these files are free and never reach the Worker.
+[assets]
+directory = "./public"
+
 # Resource ids are not secrets: they are useless without an authenticated Cloudflare account.
 [[d1_databases]]
 binding = "DB"
