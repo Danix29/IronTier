@@ -23,8 +23,10 @@ import io.github.danix29.irontier.domain.social.SocialPrivacy
 import io.github.danix29.irontier.domain.social.SocialSnapshot
 import io.github.danix29.irontier.domain.social.WeeklyChallenge
 import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.yield
 
 /** Friends, ghosts and rooms in memory. Set [failure] to make every request fail. */
 internal class FakeSocial :
@@ -43,6 +45,7 @@ internal class FakeSocial :
 
     var failure: SocialError? = null
     var syncs = 0
+    var isPaused = false
     val shared = mutableListOf<Long>()
     val announced = mutableListOf<LiveSet>()
     val rests = mutableListOf<Int>()
@@ -63,6 +66,7 @@ internal class FakeSocial :
     }
 
     override suspend fun share(sessionId: Long) {
+        yield() // Like the database, it only goes on while the caller is alive.
         shared += sessionId
     }
 
@@ -78,12 +82,21 @@ internal class FakeSocial :
     override suspend fun challenge(entry: FeedEntry) = request()
 
     override suspend fun dismiss() {
+        yield()
         rival.value = null
     }
 
     override suspend fun create() = open()
     override suspend fun join(code: RoomCode) = open()
     override fun reconnect() = Unit
+
+    override fun pause() {
+        isPaused = true
+    }
+
+    override fun resume() {
+        isPaused = false
+    }
 
     override fun leave() {
         state.value = RoomState.Closed()
@@ -111,6 +124,10 @@ internal class FakeAccount(initial: SocialAccount? = null) : SocialAccountReposi
     override val privacy = MutableStateFlow(SocialPrivacy())
     var failure: SocialError? = null
 
+    /** Privacy settings in the order they were saved. Each one waits for [answer]. */
+    val saved = mutableListOf<SocialPrivacy>()
+    var answer: CompletableDeferred<Unit> = CompletableDeferred(Unit)
+
     private fun request() {
         failure?.let { throw SocialException(it) }
     }
@@ -125,6 +142,8 @@ internal class FakeAccount(initial: SocialAccount? = null) : SocialAccountReposi
 
     override suspend fun save(privacy: SocialPrivacy) {
         this.privacy.value = privacy
+        saved += privacy
+        answer.await()
         request()
     }
 

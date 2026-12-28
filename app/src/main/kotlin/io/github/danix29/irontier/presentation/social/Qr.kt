@@ -49,7 +49,9 @@ import io.github.danix29.irontier.presentation.components.MainButton
 import io.github.danix29.irontier.presentation.components.PanelShape
 import io.github.danix29.irontier.presentation.components.QuietButton
 import io.github.danix29.irontier.presentation.theme.IronColors
-import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
 
 /** One module per cell, with the quiet border that readers need. */
 internal fun qrMatrix(text: String): BitMatrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0)
@@ -70,10 +72,12 @@ fun QrImage(text: String, description: String, modifier: Modifier = Modifier) {
 
 /** Text of the QR in a grayscale image, or null. Everything happens on the phone. */
 internal fun readQr(luminance: ByteArray, rowStride: Int, width: Int, height: Int): String? {
-    val source = PlanarYUVLuminanceSource(luminance, rowStride, height, 0, 0, width, height, false)
     return try {
+        val source = PlanarYUVLuminanceSource(luminance, rowStride, height, 0, 0, width, height, false)
         QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source)), mapOf(DecodeHintType.TRY_HARDER to true)).text
     } catch (_: ReaderException) { // Most frames have no code.
+        null
+    } catch (_: RuntimeException) { // A strange frame of a strange camera. The next one will do.
         null
     }
 }
@@ -139,19 +143,17 @@ private fun <T : Any> rememberQrAnalysis(parse: (String) -> T?, onRead: (T) -> U
     val main = ContextCompat.getMainExecutor(LocalContext.current)
     val currentParse by rememberUpdatedState(parse)
     val currentOnRead by rememberUpdatedState(onRead)
-    val executor = remember { Executors.newSingleThreadExecutor() }
+    val isDone = remember { AtomicBoolean() }
     val analysis = remember {
-        var isDone = false // Only touched from the main thread.
+        // One frame at a time on the shared threads: nothing to shut down while CameraX may still send the last one.
+        val executor = Dispatchers.Default.limitedParallelism(1).asExecutor()
         ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build().apply {
             setAnalyzer(executor) { image ->
-                val text = image.use { it.readQr() }
+                val text = image.use { if (isDone.get()) null else it.readQr() }
                 if (text != null) {
                     main.execute {
-                        val value = currentParse(text)
-                        if (value != null && !isDone) {
-                            isDone = true
-                            currentOnRead(value)
-                        }
+                        val value = if (isDone.get()) null else currentParse(text)
+                        if (value != null && isDone.compareAndSet(false, true)) currentOnRead(value)
                     }
                 }
             }
@@ -159,8 +161,8 @@ private fun <T : Any> rememberQrAnalysis(parse: (String) -> T?, onRead: (T) -> U
     }
     DisposableEffect(Unit) {
         onDispose {
+            isDone.set(true) // A code read while leaving must not navigate from the next screen.
             analysis.clearAnalyzer()
-            executor.shutdown()
         }
     }
     return analysis

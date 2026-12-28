@@ -41,9 +41,13 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.time.DayOfWeek
 import java.time.ZoneOffset
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -140,15 +144,12 @@ class SocialSyncTest {
     }
 
     @Test
-    fun `joining registers a new key, sends the private defaults and hides the seed`() = runTest {
+    fun `joining registers a new key with everything private and hides the seed`() = runTest {
         account.join("  Dani\u200B ")
 
-        assertEquals(listOf(REGISTER, SETTINGS), backend.calls)
+        assertEquals("the server already starts with the private defaults", listOf(REGISTER), backend.calls)
         assertTrue(backend.bodyOf(REGISTER).contains("\"name\":\"Dani\""))
-        assertEquals(
-            """{"name":"Dani","privacy":{"hideBodyWeight":true,"hideLocation":true,"sharePhotos":false,"invisible":false}}""",
-            backend.bodyOf(SETTINGS),
-        )
+        assertEquals(SocialPrivacy(), account.privacy.first())
         assertEquals("IRON-7K9P", account.account.first()?.code?.value)
         val stored = dataStore.data.first()[byteArrayPreferencesKey("social_seed")]!!
         assertFalse(stored.contentEquals(account.recoveryKey().seed))
@@ -276,6 +277,55 @@ class SocialSyncTest {
     }
 
     @Test
+    fun `a change made while another one travels is sent too`() = runTest {
+        account.join("Dani")
+        val arrived = CountDownLatch(1)
+        val answer = CountDownLatch(1)
+        backend.answers[SETTINGS] = {
+            arrived.countDown()
+            answer.await(5, TimeUnit.SECONDS)
+            json("", 204)
+        }
+        val first = scope.async { account.save(SocialPrivacy(sharePhotos = true)) }
+        assertTrue(arrived.await(5, TimeUnit.SECONDS))
+        val second = scope.async(start = CoroutineStart.UNDISPATCHED) { account.save(SocialPrivacy(sharePhotos = true, invisible = true)) }
+        account.privacy.await { it.invisible }
+
+        answer.countDown()
+        first.await()
+        second.await()
+
+        assertEquals(2, backend.calls.count { it == SETTINGS })
+        assertTrue(backend.bodyOf(SETTINGS).contains("\"invisible\":true"))
+    }
+
+    @Test
+    fun `an invisible name is refused before it is kept, so it cannot block the next syncs`() = runTest {
+        assertEquals(SocialError.REJECTED, failureOf { account.join("\u200B") })
+        assertNull(account.account.first())
+        account.join("Dani")
+        assertEquals(SocialError.REJECTED, failureOf { account.rename(" \u200B\u2060 ") })
+        assertEquals("Dani", account.account.first()?.name)
+
+        circle.sync()
+
+        assertFalse(SETTINGS in backend.calls)
+        assertTrue(FEED in backend.calls)
+    }
+
+    @Test
+    fun `a request the network repeated by itself is signed again`() = runTest {
+        account.join("Dani")
+        var refusals = 1
+        backend.answers[SETTINGS] = { if (refusals-- > 0) error(401, "replayed") else json("", 204) }
+
+        account.rename("Daniel")
+
+        assertEquals(2, backend.calls.count { it == SETTINGS })
+        assertNotNull(account.account.first())
+    }
+
+    @Test
     fun `the photo only leaves when the user allows it, small and clean`() = runTest {
         account.join("Dani")
         account.save(SocialPrivacy(sharePhotos = true))
@@ -357,8 +407,34 @@ class SocialSyncTest {
     }
 
     @Test
+    fun `a photo opened again is not downloaded again`() = runTest {
+        account.join("Dani")
+        val entry = SocialJson.decodeFromString(FeedDto.serializer(), FEED_JSON).sessions.single().toDomain()
+        val path = "GET /v1/users/${entry.userId}/sessions/${entry.sessionId}/photo"
+        backend.answers[path] = {
+            if (it.headers["If-None-Match"] == "W/\"p\"") json("", 304) else json("photo", etag = "W/\"p\"")
+        }
+
+        val (first, second) = circle.photo(entry) to circle.photo(entry)
+
+        assertEquals("photo", first.decodeToString())
+        assertArrayEquals(first, second)
+        assertEquals(listOf(null, "W/\"p\""), backend.requests.filter { it.target.endsWith("/photo") }.map { it.headers["If-None-Match"] })
+        backend.answers[path] = { error(404, "not_found") }
+        assertEquals("gone is gone, although there is a copy", SocialError.NOT_FOUND, failureOf { circle.photo(entry) })
+    }
+
+    @Test
+    fun `without an account nothing is asked, not even after removing somebody`() = runTest {
+        circle.remove("a".repeat(22))
+
+        assertEquals(emptyList<String>(), backend.calls)
+    }
+
+    @Test
     fun `leaving erases the server, the keys and the copies, but not the training`() = runTest {
         account.join("Dani")
+        account.save(SocialPrivacy(hideLocation = false, sharePhotos = true))
         circle.sync()
         val id = train()
 
@@ -368,6 +444,7 @@ class SocialSyncTest {
         assertNull(account.account.first())
         assertNull(dao.get("friends"))
         assertNull(preferences.sealedSeed())
+        assertEquals("the next account starts private", SocialPrivacy(), account.privacy.first())
         assertNotNull(workouts.finishedSession(id))
         assertTrue(cipher.isKeyLost)
     }
@@ -395,6 +472,26 @@ class SocialSyncTest {
         account.restore(RecoveryKey.parse(written)!!, "Otro")
 
         assertEquals(before, account.account.first())
+    }
+
+    @Test
+    fun `restoring keeps the privacy of the account instead of imposing the one of a new phone`() = runTest {
+        backend.answers[REGISTER] = {
+            json(
+                """{"id":"me","friendCode":"IRON-7K9P","name":"Dani",
+                "privacy":{"hideBodyWeight":false,"hideLocation":false,"sharePhotos":true,"invisible":true}}""",
+            )
+        }
+
+        account.restore(RecoveryKey(ByteArray(32) { 3 }), "Otro")
+        circle.sync()
+
+        assertEquals(
+            SocialPrivacy(hideBodyWeight = false, hideLocation = false, sharePhotos = true, invisible = true),
+            account.privacy.first(),
+        )
+        assertFalse(SETTINGS in backend.calls)
+        assertEquals("Dani", account.account.first()?.name)
     }
 
     private fun friends(calves: Double) = """{"friends":[{"id":"${"a".repeat(22)}","name":"Ana","friendCode":"IRON-ABCD","summary":{

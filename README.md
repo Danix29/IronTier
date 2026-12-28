@@ -30,7 +30,7 @@ Mapa anatómico de gemas por rango, entrenador determinista de 100 reglas, previ
 
 </div>
 
-> **Estado actual:** **v0.2.0 terminada**, pendiente de auditoría y firma. La **v0.1.0** es la última versión firmada.<br />
+> **Estado actual:** **v0.2.0 terminada** y con la primera pasada de la auditoría corregida, pendiente de firma. La **v0.1.0** es la última versión firmada.<br />
 > Funciona **100 % sin conexión**, sin cuenta, sin anuncios y sin suscripciones. Competir con amigos es opcional y viene **apagado por defecto**.
 
 ---
@@ -150,7 +150,7 @@ Construido sobre **Cloudflare Workers Free Tier** (D1 + KV + Durable Objects con
 
 | Plataforma | Acceso | Notas |
 |---|---|---|
-| **Android (8+ / API 26+)** | [Página de descarga oficial](https://irontier-api.dani-del-nogal.workers.dev/) | APK firmado sin tienda (`dist/irontier.apk` en la última release de GitHub). La build debug usa `.debug` para convivir con la firmada sin compartir datos. |
+| **Android (8+ / API 26+)** | [Página de descarga oficial](https://irontier-api.dani-del-nogal.workers.dev/) | APK firmado sin tienda (`dist/irontier.apk` en la última release de GitHub). La build debug usa `.debug` para convivir con la firmada sin compartir datos. Desde la v0.2.0, la app instalada [se actualiza sola](docs/release.md#cómo-se-actualiza-la-app). |
 | **iPhone (Safari PWA)** | [Abrir IronTier Web](https://irontier-api.dani-del-nogal.workers.dev/app/) | En Safari: *Compartir → Añadir a pantalla de inicio*. Funciona offline tras la primera visita. |
 | **Compartir desde la app** | *Ajustes → Compartir app* | Genera un QR en local (sin red) hacia la página de descarga. |
 
@@ -164,10 +164,10 @@ Cualquier cambio —humano o de un agente— debe respetar estos 12 invariantes 
 
 | Invariante | Cómo se garantiza |
 |---|---|
-| **Sin red hasta activar el modo online** | `SocialSyncTest` comprueba que sin cuenta no sale ninguna petición |
-| **Sin telemetría ni permisos de más** | `verifyNetworkHygiene<Variant>` rompe `assemble` si aparece Firebase, analítica, publicidad o un permiso de red distinto de `INTERNET` y `ACCESS_NETWORK_STATE` |
+| **Sin red hasta activar el modo online**, salvo buscar versiones nuevas | `SocialSyncTest` comprueba que sin cuenta no sale ninguna petición. La búsqueda no envía ningún dato del usuario y se apaga en Ajustes |
+| **Sin telemetría ni permisos de más** | `verifyNetworkHygiene<Variant>` rompe `assemble` si aparece Firebase, analítica, publicidad o cualquier permiso, servicio, receptor o proveedor que no esté en su lista |
 | **Ningún secreto en git** | Identidad en el Keystore del móvil; token de Cloudflare en secretos de GitHub; clave de firma fuera del repositorio |
-| **Sin copia en la nube** | `android:allowBackup="false"` |
+| **Sin copia en la nube** | `android:allowBackup="false"` y `data_extraction_rules.xml` |
 | **Sin pérdida de datos** | Migraciones de Room explícitas, nunca destructivas ([ver guía](docs/datos.md#cambiar-el-esquema)) |
 | **Dominio sin Android** | `:domain` es un módulo Kotlin/JVM puro; `DomainPurityTest` lo comprueba |
 | **La web calcula lo mismo que Android** | `EngineReportTest` compara el motor en la JVM y en JavaScript byte a byte |
@@ -175,7 +175,7 @@ Cualquier cambio —humano o de un agente— debe respetar estos 12 invariantes 
 | **Las 100 reglas existen y se prueban** | `TraceabilityTest` valida las tablas de `docs/rutinas-100-mejoras.md` |
 | **Fondo `#000000` y contraste de rangos** | `AmoledColorSchemeTest`, `TierColorTest` |
 | **GPS de disparo único** | Solo `getCurrentLocation()`. Prohibido `requestLocationUpdates()` |
-| **Sin trabajo en segundo plano** | Prohibidos `WorkManager` periódico, sondeos y foreground services. El único WebSocket vive mientras hay una sala abierta |
+| **Sin trabajo en segundo plano** | Prohibidos `WorkManager` periódico, sondeos y foreground services. El único WebSocket vive mientras hay una sala abierta y la app está a la vista |
 
 ---
 
@@ -305,8 +305,8 @@ No hacen falta cuenta de Cloudflare, claves de API, secretos ni `google-services
 | APK debug | `./gradlew assembleDebug` |
 | APK release (R8, sin firmar) | `./gradlew assembleRelease` |
 | APK release firmado (Windows, pide contraseña) | `.\scripts\release.ps1` |
-| Permisos y dependencias prohibidas | `./gradlew verifyNetworkHygiene` |
-| Lo mismo que la CI de Android | `./gradlew testDebugUnitTest verifyNetworkHygiene assembleDebug` |
+| Permisos, componentes y dependencias prohibidas | `./gradlew verifyNetworkHygiene` |
+| Lo mismo que la CI de Android | `./gradlew testDebugUnitTest verifyNetworkHygiene lintDebug assembleDebug` |
 | Instalar en un dispositivo conectado | `./gradlew installDebug` |
 
 ### App web para iPhone (`/web` y `:web`)
@@ -357,7 +357,7 @@ Para apuntar la app de debug al servidor local, añade `irontier.apiUrl=http://1
 
 ## 🔁 Integración continua (CI)
 
-- **`android-ci.yml`** (en cada push): ejecuta `testDebugUnitTest`, `verifyNetworkHygiene` y `assembleDebug`, y publica `irontier-debug-apk`.
+- **`android-ci.yml`** (en cada push): ejecuta `testDebugUnitTest`, `verifyNetworkHygiene`, `lintDebug` y `assembleDebug`, y publica `irontier-debug-apk`.
 - **`backend-ci.yml`** (cuando cambian `/backend`, `/web` o el código compartido): ejecuta los tests del backend, paridad JVM/JS (`:web:jvmTest`), pruebas en WebKit y, en `main`, migraciones, despliegue y *smoke test* contra producción (si está definido `CLOUDFLARE_API_TOKEN`).
 
 ## 📏 Convenciones y licencias

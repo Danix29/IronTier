@@ -284,4 +284,36 @@ class RoomRepositoriesTest {
         assertEquals(listOf(performedSet(id, at = NOW.plusSeconds(20))), workouts.setsOf("bench_press"))
         assertEquals(null, workouts.finishedSession(id + 1))
     }
+
+    @Test
+    fun `the history before a session has only earlier sets of its exercises`() = runTest {
+        val earlier = workouts.startSession(NOW, null, WORKOUT)
+        val old = listOf(performedSet(earlier, at = NOW), performedSet(earlier, "back_squat", NOW.plusSeconds(5)))
+        workouts.add(old + performedSet(earlier, "deadlift", NOW.plusSeconds(6)) + performedSet(earlier, at = NOW.plusSeconds(500)))
+        workouts.finishSession(earlier, NOW.plusSeconds(60))
+        val id = workouts.startSession(NOW.plusSeconds(100), null, WORKOUT)
+        workouts.add(listOf(performedSet(id, at = NOW.plusSeconds(99)), performedSet(id, at = NOW.plusSeconds(120))))
+
+        val session = workouts.activeSession.first()!!
+
+        assertEquals(old, workouts.setsBefore(session, setOf("bench_press", "back_squat")))
+        assertEquals(emptyList<Any>(), workouts.setsBefore(session, emptySet()))
+    }
+
+    /** A year of training has thousands of sets, and these run on every set of a session. */
+    @Test
+    fun `the queries of the history never read the whole table`() = runTest {
+        val db = database.openHelper.readableDatabase
+        listOf(
+            "SELECT * FROM performed_sets WHERE exercise_id = 'a' ORDER BY completed_at, id" to true,
+            "SELECT * FROM performed_sets WHERE exercise_id IN ('a', 'b') AND completed_at < 5 AND session_id != 3" to false,
+            "SELECT * FROM workout_sessions WHERE ended_at IS NULL ORDER BY started_at DESC LIMIT 1" to true,
+        ).forEach { (sql, isOrdered) ->
+            val plan = db.query("EXPLAIN QUERY PLAN $sql").use { rows ->
+                buildList { while (rows.moveToNext()) add(rows.getString(rows.getColumnIndexOrThrow("detail"))) }
+            }
+            assertTrue("$sql: $plan", plan.first().startsWith("SEARCH") && plan.none { "SCAN" in it })
+            if (isOrdered) assertTrue("$sql: $plan", plan.none { "TEMP B-TREE" in it })
+        }
+    }
 }

@@ -17,6 +17,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -93,6 +94,27 @@ class MigrationTest {
         assertEquals(listOf("mine"), exercises.filter { it.isCustom }.map { it.id })
         assertEquals(FoodCatalog.foods.toSet(), database.foods().observeAll().first().map { it.toDomain() }.toSet())
         assertEquals(emptyList<BaselineMarkEntity>(), database.baselines().getAll())
+        database.close()
+    }
+
+    @Test
+    fun `version 4 keeps its data and gains the indexes of the history`() = runTest {
+        createDatabase(version = 4) {
+            execSQL("INSERT INTO workout_sessions (id, started_at, ended_at, check_in_id, title) VALUES (3, 1000, 5000, NULL, 'Torso')")
+            execSQL(
+                "INSERT INTO performed_sets (session_id, exercise_id, completed_at, body_weight_kg, weight_kg, reps, " +
+                    "duration_seconds, rir) VALUES (3, 'bench_press', 2000, 80, 100, 5, 0, 1)",
+            )
+        }
+
+        val database = Room.databaseBuilder(context, AppDatabase::class.java, AppDatabase.FILE_NAME).build()
+
+        assertEquals(1, database.workouts().getSetsOf("bench_press").size)
+        val indexes = database.openHelper.readableDatabase.query("SELECT name FROM sqlite_master WHERE type = 'index'").use { rows ->
+            buildSet { while (rows.moveToNext()) add(rows.getString(0)) }
+        }
+        assertTrue("$indexes", "index_performed_sets_exercise_id_completed_at" in indexes)
+        assertTrue("$indexes", "index_workout_sessions_ended_at_started_at" in indexes)
         database.close()
     }
 

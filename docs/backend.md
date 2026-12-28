@@ -47,7 +47,8 @@ id    = base64url(SHA-256(clave pública))[0..22]
 
 - El identificador sale de la clave, así que nadie puede registrar el de otra persona. Registrar otra vez la misma clave devuelve la misma cuenta: así funciona la recuperación.
 - El servidor solo guarda la clave pública. Una copia robada de D1 no permite suplantar a nadie.
-- Se rechazan firmas con más de 5 minutos de desfase (`clock_skew`). Dentro de ese margen una petición podría repetirse, pero solo rompiendo TLS, y las escrituras son idempotentes.
+- Se rechazan firmas con más de 2 minutos de desfase (`clock_skew`). La respuesta lleva la hora del servidor y la app se corrige sola.
+- Cada firma de escritura vale **una vez**: `used_signatures` la recuerda mientras seguiría siendo válida y una copia recibe `replayed`.
 
 ## API
 
@@ -55,7 +56,7 @@ Los errores son `{"error": "<código>"}`. Las lecturas de JSON llevan `ETag` y r
 
 | Ruta | Qué hace |
 |---|---|
-| `POST /v1/users` | Registra la clave pública y asigna el código `IRON-XXXX` |
+| `POST /v1/users` | Registra la clave pública y asigna el código `IRON-XXXX`. Si ya existía, devuelve la cuenta con su privacidad |
 | `PUT /v1/me` | Cambia el nombre y los ajustes de privacidad |
 | `PUT /v1/me/summary` | Sincroniza Tiers, volumen semanal, racha y récords |
 | `DELETE /v1/me` | Borra la cuenta y todo lo que compartió |
@@ -68,6 +69,7 @@ Los errores son `{"error": "<código>"}`. Las lecturas de JSON llevan `ETag` y r
 | `PUT /v1/sessions/:id/photo`, `GET /v1/users/:id/sessions/:id/photo` | Sube o descarga la foto, solo bajo demanda |
 | `GET /v1/gyms/:id/occupancy`, `POST` | Afluencia media por hora, o un aviso nuevo |
 | `GET /android` | Lleva al APK de la última release de GitHub. Sin firma. Si aún no hay, vuelve a la página y lo dice |
+| `GET /android/version` | Lleva a `irontier.json`, con el que la app decide si se actualiza. Sin firma |
 | `POST /v1/rooms`, `GET /v1/rooms/:code/socket` | Crea una sala o entra en ella |
 
 ## Salas en directo
@@ -81,14 +83,14 @@ El servidor pone siempre el remitente (`u`) a partir de la firma, diga lo que di
 | `{t:"set", u, ex, w, r, rir, pr}` | Serie terminada; `pr` avisa de un récord |
 | `{t:"rest", u, s}` | Pulso de descanso |
 
-La sala usa la **WebSocket Hibernation API**: entre mensajes se descarga de memoria sin cortar las conexiones, y los `ping` se responden sin despertarla. Admite 8 personas y 30 mensajes por minuto y persona. Se borra 10 minutos después de quedar vacía, o a las 6 horas.
+La sala usa la **WebSocket Hibernation API**: entre mensajes se descarga de memoria sin cortar las conexiones, y los `ping` se responden sin despertarla. Admite 8 personas y 30 mensajes por minuto y persona. Se borra 10 minutos después de quedar vacía, o a las 6 horas, lo que llegue antes. Una conexión rota no impide que el mensaje llegue al resto.
 
 ## Privacidad en el servidor
 
 La app ya no envía lo que está oculto, y el Worker lo comprueba otra vez antes de guardar:
 
 - **Peso corporal y ubicación:** se descartan si están ocultos. Al volver a ocultar la ubicación se borran también las guardadas.
-- **Fotos:** solo WebP de 80 KB como máximo y sin metadatos. Se rechazan si no has activado compartirlas, y se borran al desactivarlo.
+- **Fotos:** solo WebP de 80 KB como máximo, con una única imagen, comprobando sus cabeceras, y sin metadatos. Se rechazan si no has activado compartirlas, y se borran al desactivarlo.
 - **Modo invisible:** no acepta sesiones nuevas y tus amigos dejan de ver las anteriores.
 - **Afluencia:** la firma demuestra que avisa una cuenta real, pero no se guarda cuál. Una hora solo se publica desde 3 avisos.
 - **Quién lee:** cada consulta comprueba la amistad en SQL. A un extraño se le responde `404`, sin revelar si algo existe.
@@ -100,7 +102,8 @@ Las marcas las calcula el móvil. El servidor valida rangos, pero no puede demos
 Sin tarjeta ni plan de pago, pasarse de una cuota hace fallar peticiones hasta medianoche UTC; nunca genera un cobro.
 
 - Por minuto: 120 peticiones por IP, 60 por usuario y 10 en registro, códigos de amigo, salas y fotos. Cloudflare aplica estos límites de forma aproximada y en cada centro de datos por separado.
-- Por usuario: 50 amistades, las últimas 60 sesiones y 10 fotos activas.
+- Las acciones que crear cuentas podría multiplicar se limitan además por IP: 10 por minuto para códigos de amigo y crear salas, y 60 para entrar en una, porque un gimnasio comparte WiFi.
+- Por usuario: 50 amistades y, aparte, 50 solicitudes recibidas, las últimas 60 sesiones y 10 fotos activas.
 - Un test ejecuta `EXPLAIN QUERY PLAN` sobre todas las consultas y falla si alguna recorre una tabla entera.
 
 ## Despliegue

@@ -2,6 +2,7 @@ package io.github.danix29.irontier.data.social
 
 import android.util.Log
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.byteArrayPreferencesKey
@@ -34,15 +35,7 @@ internal class SocialPreferences @Inject constructor(private val dataStore: Data
     val account: Flow<SocialAccount?> = preferences.map(::readAccount).distinctUntilChanged()
 
     /** Anything missing reads as the most private option. */
-    val privacy: Flow<SocialPrivacy> = preferences.map {
-        val default = SocialPrivacy()
-        SocialPrivacy(
-            hideBodyWeight = it[HIDE_BODY_WEIGHT] ?: default.hideBodyWeight,
-            hideLocation = it[HIDE_LOCATION] ?: default.hideLocation,
-            sharePhotos = it[SHARE_PHOTOS] ?: default.sharePhotos,
-            invisible = it[INVISIBLE] ?: default.invisible,
-        )
-    }.distinctUntilChanged()
+    val privacy: Flow<SocialPrivacy> = preferences.map(::readPrivacy).distinctUntilChanged()
 
     val lastSync: Flow<Instant?> = preferences.map { it[LAST_SYNC]?.let(Instant::ofEpochMilli) }.distinctUntilChanged()
 
@@ -51,28 +44,38 @@ internal class SocialPreferences @Inject constructor(private val dataStore: Data
     /** Whether the server does not know the current name or privacy yet. */
     suspend fun areSettingsPending(): Boolean = preferences.first()[SETTINGS_PENDING] ?: false
 
-    suspend fun open(account: SocialAccount, sealedSeed: ByteArray) {
+    suspend fun open(account: SocialAccount, privacy: SocialPrivacy, sealedSeed: ByteArray) {
         dataStore.edit {
             it[ID] = account.id
             it[NAME] = account.name
             it[CODE] = account.code.value
             it[SEALED_SEED] = sealedSeed
-            it[SETTINGS_PENDING] = true
+            it.write(privacy)
+            it.remove(SETTINGS_PENDING)
         }
     }
 
     suspend fun close() {
-        dataStore.edit { listOf(ID, NAME, CODE, SEALED_SEED, SETTINGS_PENDING, LAST_SYNC).forEach { key -> it.remove(key) } }
+        dataStore.edit { preferences ->
+            listOf(
+                ID, NAME, CODE, SEALED_SEED, SETTINGS_PENDING, LAST_SYNC,
+                HIDE_BODY_WEIGHT, HIDE_LOCATION, SHARE_PHOTOS, INVISIBLE,
+            ).forEach { preferences.remove(it) }
+        }
     }
 
     suspend fun save(privacy: SocialPrivacy) {
         dataStore.edit {
-            it[HIDE_BODY_WEIGHT] = privacy.hideBodyWeight
-            it[HIDE_LOCATION] = privacy.hideLocation
-            it[SHARE_PHOTOS] = privacy.sharePhotos
-            it[INVISIBLE] = privacy.invisible
+            it.write(privacy)
             it[SETTINGS_PENDING] = true
         }
+    }
+
+    private fun MutablePreferences.write(privacy: SocialPrivacy) {
+        this[HIDE_BODY_WEIGHT] = privacy.hideBodyWeight
+        this[HIDE_LOCATION] = privacy.hideLocation
+        this[SHARE_PHOTOS] = privacy.sharePhotos
+        this[INVISIBLE] = privacy.invisible
     }
 
     suspend fun rename(name: String) {
@@ -82,8 +85,9 @@ internal class SocialPreferences @Inject constructor(private val dataStore: Data
         }
     }
 
-    suspend fun settingsSent() {
-        dataStore.edit { it.remove(SETTINGS_PENDING) }
+    /** What was changed while these travelled still has to be sent. */
+    suspend fun settingsSent(name: String, privacy: SocialPrivacy) {
+        dataStore.edit { if (it[NAME] == name && readPrivacy(it) == privacy) it.remove(SETTINGS_PENDING) }
     }
 
     suspend fun synced(at: Instant) {
@@ -95,6 +99,16 @@ internal class SocialPreferences @Inject constructor(private val dataStore: Data
         name = preferences[NAME] ?: return null,
         code = FriendCode.parse(preferences[CODE] ?: return null) ?: return null,
     )
+
+    private fun readPrivacy(preferences: Preferences): SocialPrivacy {
+        val default = SocialPrivacy()
+        return SocialPrivacy(
+            hideBodyWeight = preferences[HIDE_BODY_WEIGHT] ?: default.hideBodyWeight,
+            hideLocation = preferences[HIDE_LOCATION] ?: default.hideLocation,
+            sharePhotos = preferences[SHARE_PHOTOS] ?: default.sharePhotos,
+            invisible = preferences[INVISIBLE] ?: default.invisible,
+        )
+    }
 
     private companion object {
         val ID = stringPreferencesKey("social_id")

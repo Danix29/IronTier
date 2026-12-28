@@ -85,6 +85,10 @@ internal object DataModule {
 
     @Provides
     @Singleton
-    fun backupRepository(database: AppDatabase, preferences: UserPreferencesStore, clock: Clock): BackupRepository =
-        LocalBackupRepository(database, preferences, clock, Dispatchers.IO)
+    fun backupRepository(
+        database: AppDatabase,
+        preferences: UserPreferencesStore,
+        photos: PhotoStore,
+        clock: Clock,
+    ): BackupRepository = LocalBackupRepository(database, preferences, photos, clock, Dispatchers.IO)
 }

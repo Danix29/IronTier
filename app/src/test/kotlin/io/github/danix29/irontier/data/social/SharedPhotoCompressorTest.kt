@@ -37,12 +37,21 @@ class SharedPhotoCompressorTest {
         assertEquals(4f / 3, photo.width.toFloat() / photo.height, 0.02f)
     }
 
+    private fun plain(width: Int, height: Int) = ByteArrayOutputStream().also {
+        Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.JPEG, 90, it)
+    }.toByteArray()
+
+    @Test
+    fun `an extreme shape keeps at least one pixel`() = runTest {
+        for (photo in listOf(plain(1_400, 1), plain(1, 1_400), plain(1_080, 1))) {
+            val webp = compressor.compress(photo)
+            val small = BitmapFactory.decodeByteArray(webp, 0, webp.size)
+            assertEquals(1, minOf(small.width, small.height))
+        }
+    }
+
     @Test
     fun `an ordinary photo keeps the whole 600 pixels and a small one is not enlarged`() = runTest {
-        fun plain(width: Int, height: Int) = ByteArrayOutputStream().also {
-            Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.JPEG, 90, it)
-        }.toByteArray()
-
         val sizes = listOf(plain(810, 1080), plain(300, 200)).map { compressor.compress(it) }
             .map { BitmapFactory.decodeByteArray(it, 0, it.size) }.map { it.width to it.height }
 

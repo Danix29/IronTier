@@ -30,8 +30,8 @@ jobs:
           path: ~/.m2/repository/org/robolectric
           key: robolectric-${{ hashFiles('gradle/libs.versions.toml', 'app/src/test/resources/robolectric.properties') }}
 
-      - name: Unit tests, network hygiene and debug APK
-        run: ./gradlew testDebugUnitTest verifyNetworkHygiene assembleDebug
+      - name: Unit tests, lint, network hygiene and debug APK
+        run: ./gradlew testDebugUnitTest lintDebug verifyNetworkHygiene assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v7

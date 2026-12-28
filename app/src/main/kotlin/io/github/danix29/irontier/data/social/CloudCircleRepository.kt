@@ -1,6 +1,7 @@
 package io.github.danix29.irontier.data.social
 
 import android.util.Log
+import android.util.LruCache
 import io.github.danix29.irontier.data.local.SocialCacheEntity
 import io.github.danix29.irontier.data.local.SocialDao
 import io.github.danix29.irontier.data.local.SocialOutboxEntity
@@ -20,6 +21,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -33,6 +35,10 @@ private const val FEED = "feed"
 private const val CHALLENGE = "challenge"
 private const val GHOST = "ghost"
 
+/** Of 80 KB each at most, only in memory. */
+private const val MAX_PHOTOS = 20
+
+@Singleton
 internal class CloudCircleRepository @Inject constructor(
     private val preferences: SocialPreferences,
     private val vault: IdentityVault,
@@ -88,13 +94,22 @@ internal class CloudCircleRepository @Inject constructor(
 
     override suspend fun accept(id: String) = change { api.send(vault.identity(), "POST", "/v1/friends/$id/accept") }
 
-    override suspend fun remove(id: String) {
-        change { api.send(vault.identity(), "DELETE", "/v1/friends/$id") }
+    override suspend fun remove(id: String) = change {
+        api.send(vault.identity(), "DELETE", "/v1/friends/$id")
         refresh(FEED, "/v1/feed")
     }
 
-    override suspend fun photo(entry: FeedEntry): ByteArray =
-        api.get(vault.identity(), "/v1/users/${entry.userId}/sessions/${entry.sessionId}/photo").body
+    /** The server is always asked, because the owner may have deleted it, but an unchanged one is not sent again. */
+    override suspend fun photo(entry: FeedEntry): ByteArray {
+        val path = "/v1/users/${entry.userId}/sessions/${entry.sessionId}/photo"
+        val copy = photos[path]
+        val response = api.get(vault.identity(), path, copy?.etag)
+        if (copy != null && response.isUnchanged) return copy.body
+        photos.put(path, response)
+        return response.body
+    }
+
+    private val photos = LruCache<String, ApiResponse>(MAX_PHOTOS)
 
     private suspend fun change(request: suspend () -> Unit) = ifOnline {
         sendSettings()

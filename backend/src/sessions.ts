@@ -1,13 +1,12 @@
 import { Hono } from "hono";
 import { type AppEnv, limit, parse, parseJson } from "./auth";
-import { ApiError, invalid, notFound } from "./errors";
+import { ApiError, notFound } from "./errors";
 import { isCleanWebp, PHOTO_TTL_SECONDS, photoKey } from "./photos";
 import { session, sessionId, userId } from "./schemas";
 
 const FEED_PAGE = 30;
 const MAX_SESSIONS = 60;
 const MAX_ACTIVE_PHOTOS = 10;
-const CLOCK_MARGIN_MS = 5 * 60_000;
 
 interface SessionRow {
   user_id: string;
@@ -49,7 +48,8 @@ export const sessions = new Hono<AppEnv>()
     const user = c.get("user");
     if (user.invisible) throw new ApiError(403, "invisible");
     const data = parseJson(session, c.get("body"));
-    if (data.completedAt > Date.now() + CLOCK_MARGIN_MS) throw invalid();
+    // A phone with its clock ahead must not lose the session, nor keep it first in the feed.
+    const completedAt = Math.min(data.completedAt, Date.now());
     const location = user.hide_location ? null : data.location;
     const db = c.env.DB;
     await db.batch([
@@ -67,7 +67,7 @@ export const sessions = new Hono<AppEnv>()
           user.id,
           data.id,
           data.title,
-          data.completedAt,
+          completedAt,
           data.durationSeconds,
           data.sets,
           data.volumeKg,

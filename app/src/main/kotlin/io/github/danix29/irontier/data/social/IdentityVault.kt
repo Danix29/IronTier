@@ -4,6 +4,7 @@ import io.github.danix29.irontier.domain.social.RecoveryKey
 import io.github.danix29.irontier.domain.social.SocialAccount
 import io.github.danix29.irontier.domain.social.SocialError
 import io.github.danix29.irontier.domain.social.SocialException
+import io.github.danix29.irontier.domain.social.SocialPrivacy
 import java.security.GeneralSecurityException
 import java.security.ProviderException
 import java.security.SecureRandom
@@ -23,10 +24,10 @@ internal class IdentityVault @Inject constructor(
 
     fun newKey() = RecoveryKey(ByteArray(Identity.SEED_BYTES).also(SecureRandom()::nextBytes))
 
-    /** Keeps an identity that the server has already accepted. */
-    suspend fun keep(key: RecoveryKey, account: SocialAccount) {
+    /** Keeps an identity that the server has already accepted, with the privacy it has there. */
+    suspend fun keep(key: RecoveryKey, account: SocialAccount, privacy: SocialPrivacy = SocialPrivacy()) {
         val sealed = withContext(Dispatchers.IO) { guarded { cipher.encrypt(key.seed) } }
-        preferences.open(account, sealed)
+        preferences.open(account, privacy, sealed)
         current = Identity(key.seed)
     }
 

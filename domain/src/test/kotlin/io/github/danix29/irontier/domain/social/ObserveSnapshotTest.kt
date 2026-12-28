@@ -8,10 +8,13 @@ import io.github.danix29.irontier.domain.model.ExperienceLevel
 import io.github.danix29.irontier.domain.model.PerformedSet
 import io.github.danix29.irontier.domain.model.TrainingGoal
 import io.github.danix29.irontier.domain.model.UserProfile
+import io.github.danix29.irontier.domain.repository.WorkoutRepository
 import io.github.danix29.irontier.domain.tier.TierCalculator
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.ZoneOffset
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -56,5 +59,29 @@ class ObserveSnapshotTest {
         assertNull(hidden.bodyWeightKg)
         assertEquals(profile.weightKg, shown.bodyWeightKg)
         assertEquals(listOf("bench_press"), shown.records.map { it.exerciseId })
+    }
+
+    /** The flow lives as long as the app, which may stay in memory for weeks. */
+    @Test
+    fun `each new reader asks for the sets of its own day`() = runTest {
+        val store = InMemoryStore(profile, ExerciseCatalog.exercises)
+        val asked = mutableListOf<Instant>()
+        val workouts = object : WorkoutRepository by store {
+            override fun setsSince(since: Instant) = store.setsSince(since).also { asked += since }
+        }
+        var today = now
+        val moving = object : Clock() {
+            override fun instant() = today
+            override fun getZone() = ZoneOffset.UTC
+            override fun withZone(zone: ZoneId?) = this
+        }
+        val snapshot =
+            ObserveSnapshot(store, store, workouts, SnapshotFactory(TierCalculator(), ZoneOffset.UTC), moving, ZoneOffset.UTC)(privacy)
+
+        snapshot.first()
+        today = now + Duration.ofDays(7)
+        snapshot.first()
+
+        assertEquals(listOf(now, today).map { it - TierCalculator.STRENGTH_WINDOW }, asked)
     }
 }

@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import java.util.concurrent.Executor
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.awaitCancellation
 
 /** Holds the camera only while it is composed. There is no way in from the gallery. */
@@ -36,18 +37,23 @@ fun CameraPreview(useCase: UseCase, isFront: Boolean, onUnavailable: () -> Unit,
     val preview = remember { Preview.Builder().build().apply { setSurfaceProvider { request = it } } }
     val currentOnUnavailable by rememberUpdatedState(onUnavailable)
 
-    LaunchedEffect(isFront, owner) {
-        val provider = ProcessCameraProvider.awaitInstance(context)
+    LaunchedEffect(isFront, owner, useCase) {
+        var provider: ProcessCameraProvider? = null
         val lens = if (isFront) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
         try {
-            provider.unbindAll()
-            provider.bindToLifecycle(owner, lens, preview, useCase)
+            provider = ProcessCameraProvider.awaitInstance(context).apply {
+                unbindAll()
+                bindToLifecycle(owner, lens, preview, useCase)
+            }
             awaitCancellation()
-        } catch (error: IllegalArgumentException) { // The phone lacks that camera.
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) { // The phone lacks that camera, or its service is broken or taken.
             Log.w("CameraPreview", "camera unavailable", error)
             currentOnUnavailable()
         } finally {
-            provider.unbindAll()
+            provider?.unbindAll()
+            request = null // Its surface belongs to the camera just closed.
         }
     }
     request?.let { CameraXViewfinder(it, modifier) }
@@ -64,16 +70,15 @@ fun checkInCapture(): ImageCapture = ImageCapture.Builder()
     )
     .build()
 
-/** The photo goes straight from the sensor to memory. */
+/** The photo goes straight from the sensor to memory. Both callbacks arrive on [executor]. */
 fun ImageCapture.shoot(executor: Executor, onPhoto: (jpeg: ByteArray, rotationDegrees: Int) -> Unit, onError: () -> Unit) {
     takePicture(
         executor,
         object : ImageCapture.OnImageCapturedCallback() {
             override fun onCaptureSuccess(image: ImageProxy) {
-                val rotationDegrees = image.imageInfo.rotationDegrees
-                val jpeg = image.use { photo ->
+                val (jpeg, rotationDegrees) = image.use { photo ->
                     val buffer = photo.planes[0].buffer
-                    ByteArray(buffer.remaining()).also(buffer::get)
+                    ByteArray(buffer.remaining()).also(buffer::get) to photo.imageInfo.rotationDegrees
                 }
                 onPhoto(jpeg, rotationDegrees)
             }

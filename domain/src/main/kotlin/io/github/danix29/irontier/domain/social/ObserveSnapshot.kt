@@ -9,6 +9,8 @@ import java.time.ZoneId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 
 /** What friends see of the user, always up to date. Emits null until there is a profile. */
 class ObserveSnapshot(
@@ -19,7 +21,10 @@ class ObserveSnapshot(
     private val clock: Clock,
     private val zone: ZoneId,
 ) {
-    operator fun invoke(privacy: Flow<SocialPrivacy>): Flow<SocialSnapshot?> = combine(
+    operator fun invoke(privacy: Flow<SocialPrivacy>): Flow<SocialSnapshot?> = flow { emitAll(snapshots(privacy)) }
+
+    /** Its window starts now, so every collection needs its own. */
+    private fun snapshots(privacy: Flow<SocialPrivacy>): Flow<SocialSnapshot?> = combine(
         profiles.profile,
         exercises.exercises,
         workouts.setsSince(clock.instant() - TierCalculator.STRENGTH_WINDOW),

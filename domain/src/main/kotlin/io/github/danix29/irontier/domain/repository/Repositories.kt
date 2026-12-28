@@ -173,6 +173,9 @@ interface WorkoutRepository {
     /** The whole history of an exercise, oldest first. */
     suspend fun setsOf(exerciseId: String): List<PerformedSet>
 
+    /** What was done of those exercises before [session] started, oldest first. */
+    suspend fun setsBefore(session: WorkoutSession, exerciseIds: Set<String>): List<PerformedSet>
+
     /** Null while it is in progress or when it no longer exists. */
     suspend fun finishedSession(id: Long): FinishedSession?
 

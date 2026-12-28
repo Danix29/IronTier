@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -112,6 +113,7 @@ import io.github.danix29.irontier.presentation.social.RoomRoute
 import io.github.danix29.irontier.presentation.theme.IronColors
 import io.github.danix29.irontier.presentation.train.TrainActions
 import io.github.danix29.irontier.presentation.train.TrainRoute
+import io.github.danix29.irontier.presentation.update.Updates
 import io.github.danix29.irontier.presentation.workout.RoutineRoute
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
@@ -167,6 +169,8 @@ private fun MainNavigation(session: String?) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             AppNavHost(controller, hasSession = session != null, Modifier.weight(1f))
+            // Outside the tabs there may be something half written.
+            Updates(isIdle = session == null && currentTab != null)
             if (currentTab != null) {
                 if (session != null) SessionBanner(session, { controller.navigate(SessionDestination) { launchSingleTop = true } })
                 TabBar(currentTab, { controller.openTab(it.destination) })
@@ -201,20 +205,24 @@ private fun AppNavHost(controller: NavHostController, hasSession: Boolean, modif
         composable<BodyDestination> { BodyRoute() }
         composable<TrainDestination> {
             TrainRoute(
-                TrainActions(
-                    start = start,
-                    openRoutine = { controller.navigate(RoutineDestination(it)) },
-                    edit = { controller.navigate(RoutineEditorDestination(it)) },
-                ),
+                remember(controller, start) {
+                    TrainActions(
+                        start = start,
+                        openRoutine = { controller.navigate(RoutineDestination(it)) },
+                        edit = { controller.navigate(RoutineEditorDestination(it)) },
+                    )
+                },
             )
         }
         composable<NutritionDestination> {
             NutritionRoute(
-                NutritionNavigation(
-                    profile = { controller.navigate(ProfileDestination) },
-                    addFood = { date, slot -> controller.navigate(FoodDestination(date.toEpochDay(), slot.name)) },
-                    recipes = { date, slot -> controller.navigate(RecipesDestination(date.toEpochDay(), slot.name)) },
-                ),
+                remember(controller) {
+                    NutritionNavigation(
+                        profile = { controller.navigate(ProfileDestination) },
+                        addFood = { date, slot -> controller.navigate(FoodDestination(date.toEpochDay(), slot.name)) },
+                        recipes = { date, slot -> controller.navigate(RecipesDestination(date.toEpochDay(), slot.name)) },
+                    )
+                },
             )
         }
         composable<FoodDestination> { entry ->
@@ -224,15 +232,17 @@ private fun AppNavHost(controller: NavHostController, hasSession: Boolean, modif
         composable<RecipesDestination> { RecipesRoute(back) }
         composable<SettingsDestination> {
             SettingsRoute(
-                SettingsNavigation(
-                    marks = { controller.navigate(MarksDestination) },
-                    gym = { controller.navigate(GymDestination) },
-                    shareApp = { controller.navigate(ShareAppDestination) },
-                    profile = { controller.navigate(ProfileDestination) },
-                    customExercises = { controller.navigate(CustomExercisesDestination) },
-                    checkIns = { controller.navigate(CheckInsDestination) },
-                    online = { controller.navigate(OnlineDestination) },
-                ),
+                remember(controller) {
+                    SettingsNavigation(
+                        marks = { controller.navigate(MarksDestination) },
+                        gym = { controller.navigate(GymDestination) },
+                        shareApp = { controller.navigate(ShareAppDestination) },
+                        profile = { controller.navigate(ProfileDestination) },
+                        customExercises = { controller.navigate(CustomExercisesDestination) },
+                        checkIns = { controller.navigate(CheckInsDestination) },
+                        online = { controller.navigate(OnlineDestination) },
+                    )
+                },
             )
         }
         composable<CheckInDestination> {
@@ -266,11 +276,13 @@ private fun AppNavHost(controller: NavHostController, hasSession: Boolean, modif
         composable<CheckInsDestination> { CheckInsRoute(back) }
         composable<CircleDestination> {
             CircleRoute(
-                CircleNavigation(
-                    friend = { controller.navigate(FriendDestination(it)) },
-                    addFriend = { controller.navigate(AddFriendDestination) },
-                    room = { controller.navigate(RoomDestination) },
-                ),
+                remember(controller) {
+                    CircleNavigation(
+                        friend = { controller.navigate(FriendDestination(it)) },
+                        addFriend = { controller.navigate(AddFriendDestination) },
+                        room = { controller.navigate(RoomDestination) },
+                    )
+                },
             )
         }
         composable<FriendDestination> { FriendRoute(back) }

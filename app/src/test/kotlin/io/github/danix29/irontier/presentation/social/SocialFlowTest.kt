@@ -112,7 +112,8 @@ class SocialFlowTest {
         tap("Círculo")
         waitFor("Entrena con tu gente")
         compose.onNodeWithText("Activar modo online").assertIsNotEnabled()
-        assertEquals("looking around sends nothing", emptyList<String>(), backend.calls)
+        assertEquals("only the search for new versions", listOf("GET /android/version"), backend.calls.distinct())
+        assertTrue("which says nothing about the user", backend.requests.all { it.headers["Authorization"] == null && it.body == null })
         compose.onNodeWithText("Cómo te verán").performTextInput("Dani")
         tap("Activar modo online")
         waitFor("Actualizado el")
@@ -171,7 +172,8 @@ class SocialFlowTest {
         scrollTo("Modo online y privacidad")
         tap("Modo online y privacidad")
         tap("Modo invisible")
-        compose.eventually { """"invisible":true""" in backend.bodyOf(FakeBackend.SETTINGS) }
+        compose.eventually { FakeBackend.SETTINGS in backend.calls }
+        assertTrue(""""invisible":true""" in backend.bodyOf(FakeBackend.SETTINGS))
 
         scrollTo("Borrar mi cuenta online")
         tap("Borrar mi cuenta online")

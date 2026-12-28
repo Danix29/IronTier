@@ -6,6 +6,8 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import io.github.danix29.irontier.data.device.AlarmRestTimer
 import io.github.danix29.irontier.data.device.FusedLocationProvider
+import io.github.danix29.irontier.data.device.NotificationSound
+import io.github.danix29.irontier.data.device.RestSound
 import io.github.danix29.irontier.data.device.Vibrations
 import io.github.danix29.irontier.data.device.WebpPhotoCompressor
 import io.github.danix29.irontier.data.preferences.UserPreferencesStore
@@ -86,6 +88,9 @@ internal interface RepositoryModule {
 
     @Binds
     fun restTimer(timer: AlarmRestTimer): RestTimer
+
+    @Binds
+    fun restSound(sound: NotificationSound): RestSound
 
     @Binds
     fun exercises(repository: RoomExerciseRepository): ExerciseRepository

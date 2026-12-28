@@ -75,6 +75,9 @@ internal class RoomWorkoutRepository @Inject constructor(private val dao: Workou
 
     override suspend fun setsOf(exerciseId: String): List<PerformedSet> = dao.getSetsOf(exerciseId).map { it.toDomain() }
 
+    override suspend fun setsBefore(session: WorkoutSession, exerciseIds: Set<String>): List<PerformedSet> =
+        dao.getSetsBefore(exerciseIds, session.startedAt, session.id).map { it.toDomain() }
+
     override suspend fun finishedSession(id: Long): FinishedSession? = dao.getFinishedSession(id)?.toDomain()
 
     override suspend fun startSession(startedAt: Instant, checkInId: Long?, workout: Workout): Long = dao.startSession(

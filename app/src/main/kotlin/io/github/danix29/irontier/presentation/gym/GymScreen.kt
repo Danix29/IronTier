@@ -8,6 +8,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,11 +50,10 @@ class GymActions(
 fun GymRoute(onBack: () -> Unit, viewModel: GymViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val current = state ?: return Loading()
-    GymScreen(
-        current,
-        GymActions(viewModel::select, viewModel::save, viewModel::create, viewModel::delete, viewModel::save),
-        onBack,
-    )
+    val actions = remember(viewModel) {
+        GymActions(viewModel::select, viewModel::save, viewModel::create, viewModel::delete, viewModel::save)
+    }
+    GymScreen(current, actions, onBack)
 }
 
 /** What the coach knows about where and how the user trains. Every change is saved at once. */

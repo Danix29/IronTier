@@ -23,6 +23,8 @@ internal class PhotoStore(private val folder: File) {
         return name
     }
 
+    fun names(): Set<String> = folder.list().orEmpty().toSet()
+
     fun delete(name: String) {
         file(name).delete()
     }

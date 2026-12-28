@@ -44,6 +44,13 @@ name = "LIMIT_SENSITIVE"
 namespace_id = "7103"
 simple = { limit = 10, period = 60 }
 
+# Entering a room, by address. Higher because a whole room may share the WiFi of the gym, and each phone comes back
+# every time its screen turns on.
+[[ratelimits]]
+name = "LIMIT_JOIN_IP"
+namespace_id = "7104"
+simple = { limit = 60, period = 60 }
+
 # Only what the Worker logs itself: requests carry user ids and are not recorded.
 [observability]
 enabled = true
