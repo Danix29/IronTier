@@ -633,7 +633,6 @@
     <string name="protein">Proteína</string>
     <string name="carbs">Hidratos</string>
     <string name="fat">Grasa</string>
-    <string name="grams_range">%1$d-%2$d g</string>
     <string name="adjustment_under_18">Con menos de 18 años no se aplica déficit calórico.</string>
     <string name="adjustment_underweight">Tu peso está por debajo del rango saludable, así que no se aplica déficit calórico.</string>
     <string name="adjustment_limited">El déficit se ha reducido para no bajar de un mínimo seguro.</string>
