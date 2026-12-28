@@ -1,5 +1,6 @@
 package io.github.danix29.irontier.domain.routine
 
+import io.github.danix29.irontier.domain.catalog.ExerciseTraits
 import io.github.danix29.irontier.domain.catalog.MobilityCatalog
 import io.github.danix29.irontier.domain.catalog.MobilityDrill
 import io.github.danix29.irontier.domain.model.Equipment
@@ -71,7 +72,7 @@ class RoutineGenerator(
         remainingDays: List<DayFocus>,
         experience: ExperienceLevel,
     ): List<Selection> {
-        val candidates = catalog.filter { focus.muscles.containsAll(it.primaryMuscles) }
+        val candidates = catalog.filter { it.id !in ExerciseTraits.LADDER_STEPS && focus.muscles.containsAll(it.primaryMuscles) }
         // Leaves room for the following days that train the same muscle, with some slack for whole sets.
         val dayLimits = focus.muscles.associateWith { muscle ->
             val done = week.volume.getValue(muscle)

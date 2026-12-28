@@ -19,6 +19,9 @@ data class MuscleTier(
     val consistency: Double,
 )
 
+/** Strength known without having trained it here, as a fraction of the MASTER standard. */
+data class BaselineStrength(val exercise: Exercise, val index: Double)
+
 data class TierReport(val global: TierRank, val muscles: Map<MuscleGroup, MuscleTier>)
 
 /**
@@ -31,22 +34,32 @@ class TierCalculator {
         sets: List<PerformedSet>,
         exercises: Map<String, Exercise>,
         now: Instant,
+        baselines: List<BaselineStrength> = emptyList(),
+        bodyScale: Double = 1.0,
     ): TierReport {
         val history = sets.mapNotNull { set ->
             val exercise = exercises[set.exerciseId] ?: return@mapNotNull null
             val age = Duration.between(set.completedAt, now).coerceAtLeast(Duration.ZERO)
             if (age > STRENGTH_WINDOW) null else DatedSet(set, exercise, age)
         }
-        val muscles = MuscleGroup.entries.associateWith { rankMuscle(it, history, sex) }
+        val muscles = MuscleGroup.entries.associateWith { rankMuscle(it, history, sex, baselines, bodyScale) }
         val isUnranked = muscles.values.all { it.rank.tier == Tier.UNRANKED }
         val global = if (isUnranked) TierRank.UNRANKED else TierRank.ofScore(muscles.values.map { it.rank.score }.average())
         return TierReport(global, muscles)
     }
 
-    private fun rankMuscle(muscle: MuscleGroup, history: List<DatedSet>, sex: BiologicalSex): MuscleTier {
+    private fun rankMuscle(
+        muscle: MuscleGroup,
+        history: List<DatedSet>,
+        sex: BiologicalSex,
+        baselines: List<BaselineStrength>,
+        bodyScale: Double,
+    ): MuscleTier {
+        val known = baselines.filter { muscle in it.exercise.primaryMuscles }.map { it.index }
         val strengthIndex = history
             .filter { muscle in it.exercise.primaryMuscles }
-            .mapNotNull { StrengthIndex.of(it.set, it.exercise, sex) }
+            .mapNotNull { StrengthIndex.of(it.set, it.exercise, sex, bodyScale) }
+            .plus(known)
             .maxOrNull()
 
         val setsByWeek = DoubleArray(CONSISTENCY_WEEKS)
