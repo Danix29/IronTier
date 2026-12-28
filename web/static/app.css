@@ -156,6 +156,7 @@ dialog .content { display: flex; flex-direction: column; gap: .75rem; }
 .rir { gap: .375rem; }
 .rir .choice { flex: 1; min-width: 0; padding: 0; }
 .rest { gap: .625rem; }
+.rest > p { text-align: center; }
 .rest .huge { font-size: 5.5rem; line-height: .95; }
 
 @media (hover: hover) and (pointer: fine) {
