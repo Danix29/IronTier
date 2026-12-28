@@ -28,7 +28,8 @@ Reglas:
 - El nivel de experiencia no interviene en el rango.
 - Volumen y constancia solo descuentan, hasta un 20 %. Nunca suben un rango por encima de la fuerza.
 - Solo clasifican los ejercicios donde el músculo es principal y que tienen estándar. Máquinas y poleas suman volumen, pero no clasifican: su carga no es comparable entre gimnasios.
-- Una marca caduca a las 12 semanas.
+- Una marca caduca a las 12 semanas, también las marcas base que apuntas a mano. Estas dan rango desde el primer día, pero no cuentan como volumen, fatiga ni constancia.
+- Con el porcentaje de grasa, la fuerza relativa se mide sobre la masa magra.
 - El peso corporal se guarda en cada serie, así que cambiar de peso no altera marcas pasadas.
 
 ## Volumen
@@ -55,12 +56,13 @@ El generador es determinista. Cada día añade el ejercicio que más volumen pen
 - Reparto: 2-3 días, cuerpo completo; 4, torso y pierna; 5, torso, pierna, empuje, tirón y pierna; 6, empuje, tirón y pierna dos veces.
 - Ningún músculo pasa de 20 series semanales.
 - Cada ejercicio tiene un nivel mínimo recomendado, de criterio propio. El generador no propone los que superan el del usuario, por ejemplo dominadas o fondos a un principiante. En el editor siguen disponibles.
+- Sobre ese plan actúan las [100 reglas del entrenador](rutinas-100-mejoras.md).
 - Con 2 o 3 días no caben 10 series para todos los músculos. `belowMinimum` indica cuáles se quedan cortos.
 - Progresión doble: primero repeticiones, luego carga. Descarga del 10 % tras dos sesiones fallidas o más de 21 días de parón.
 
 ## Nutrición
 
-- TMB: Mifflin-St Jeor. TDEE: TMB por factor de actividad.
+- TMB: Mifflin-St Jeor o, si se conoce la grasa corporal, Katch-McArdle. TDEE: TMB por factor de actividad.
 - Energía: +10 % hipertrofia, +5 % fuerza, −10 % recomposición.
 - Proteína: 1,6-2,2 g/kg; 1,8-2,4 en recomposición. Grasa: mínimo 0,8 g/kg y 20 % de la energía.
 - Por encima de un IMC de 30, solo cuenta una cuarta parte del exceso de peso para los macros.

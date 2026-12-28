@@ -24,6 +24,8 @@ Los valores van dentro de la app. No se consulta la web de Basic-Fit en ningún 
 
 Al entrar puedes marcar **Vacío, Normal o Lleno**. La curva combina ese dato con la oficial: la oficial pesa como tres avisos, cada aviso pierde la mitad de su peso en 90 días y también corrige, a medias, la hora anterior y la siguiente.
 
+Con el modo online activo, los avisos de todos se suman en el servidor **sin guardar de quién son** y una hora solo se publica desde 3 avisos. Solo vale para los gimnasios que trae la app. La descarga viaja con la sincronización del círculo: nunca hay una petición aparte ni en segundo plano.
+
 ## ¿Es buen momento para entrenar hoy?
 
 `TrainingTimeAdvisor` puntúa **tu rutina de hoy**, no el gimnasio en general:
@@ -34,8 +36,8 @@ Al entrar puedes marcar **Vacío, Normal o Lleno**. La curva combina ese dato co
 
 | Puntuación | Veredicto |
 |---|---|
-| Menos de 0,50 | Óptimo |
-| De 0,50 a 0,70 | Moderado |
+| Menos de 0,50, y ningún puesto con 0,70 o más | Óptimo |
+| Hasta 0,70 | Moderado |
 | 0,70 o más | Saturado |
 
 [club]: https://www.basic-fit.com/es-es/clubs/basic-fit-torrejon-de-ardoz-calle-hilados-ef319ea2b1844192a6efd1679f077677.html
