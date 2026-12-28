@@ -2,6 +2,13 @@ package io.github.danix29.irontier.presentation
 
 import android.provider.Settings
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.EaseOutCubic
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -38,6 +45,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -47,6 +55,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -59,6 +68,8 @@ import io.github.danix29.irontier.R
 import io.github.danix29.irontier.domain.repository.ProfileRepository
 import io.github.danix29.irontier.domain.repository.WorkoutRepository
 import io.github.danix29.irontier.domain.routine.RoutineExercise
+import io.github.danix29.irontier.domain.tier.RankMemory
+import io.github.danix29.irontier.domain.tier.Tier
 import io.github.danix29.irontier.presentation.body.BodyRoute
 import io.github.danix29.irontier.presentation.checkin.CheckInRoute
 import io.github.danix29.irontier.presentation.checkin.CheckInsRoute
@@ -70,6 +81,8 @@ import io.github.danix29.irontier.presentation.exercises.CustomExercisesRoute
 import io.github.danix29.irontier.presentation.exercises.ExerciseEditorRoute
 import io.github.danix29.irontier.presentation.gym.GymRoute
 import io.github.danix29.irontier.presentation.marks.MarksRoute
+import io.github.danix29.irontier.presentation.motion.LocalLight
+import io.github.danix29.irontier.presentation.motion.Stage
 import io.github.danix29.irontier.presentation.nav.AddFriendDestination
 import io.github.danix29.irontier.presentation.nav.BodyDestination
 import io.github.danix29.irontier.presentation.nav.CheckInDestination
@@ -111,6 +124,7 @@ import io.github.danix29.irontier.presentation.social.OnlineRoute
 import io.github.danix29.irontier.presentation.social.RoomAlerts
 import io.github.danix29.irontier.presentation.social.RoomRoute
 import io.github.danix29.irontier.presentation.theme.IronColors
+import io.github.danix29.irontier.presentation.theme.color
 import io.github.danix29.irontier.presentation.train.TrainActions
 import io.github.danix29.irontier.presentation.train.TrainRoute
 import io.github.danix29.irontier.presentation.update.Updates
@@ -119,6 +133,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 sealed interface AppState {
@@ -132,7 +147,11 @@ sealed interface AppState {
 }
 
 @HiltViewModel
-class AppViewModel @Inject constructor(profiles: ProfileRepository, workouts: WorkoutRepository) : ViewModel() {
+class AppViewModel @Inject constructor(profiles: ProfileRepository, workouts: WorkoutRepository, ranks: RankMemory) : ViewModel() {
+    /** The last known global tier: the rock behind the app has its color. */
+    val tier: StateFlow<Tier> = ranks.ranks.map { it?.global ?: Tier.UNRANKED }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Tier.UNRANKED)
+
     val state: StateFlow<AppState> = combine(profiles.profile, workouts.activeSession) { profile, session ->
         if (profile == null) AppState.NeedsProfile else AppState.Ready(session?.title)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppState.Loading)
@@ -141,13 +160,16 @@ class AppViewModel @Inject constructor(profiles: ProfileRepository, workouts: Wo
 @Composable
 fun IronTierApp(modifier: Modifier = Modifier, viewModel: AppViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val tier by viewModel.tier.collectAsStateWithLifecycle()
     var asksMarks by rememberSaveable { mutableStateOf(false) }
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        when (val current = state) {
-            AppState.Loading -> Unit
-            AppState.NeedsProfile -> ProfileRoute(onBack = null, onSaved = { asksMarks = true })
-            is AppState.Ready ->
-                if (asksMarks) MarksRoute(onBack = null, onContinue = { asksMarks = false }) else MainNavigation(current.session)
+        Stage(if (tier == Tier.UNRANKED) IronColors.ChalkMuted else tier.color, Modifier.fillMaxSize()) {
+            when (val current = state) {
+                AppState.Loading -> Unit
+                AppState.NeedsProfile -> ProfileRoute(onBack = null, onSaved = { asksMarks = true })
+                is AppState.Ready ->
+                    if (asksMarks) MarksRoute(onBack = null, onContinue = { asksMarks = false }) else MainNavigation(current.session)
+            }
         }
     }
 }
@@ -164,7 +186,8 @@ private enum class Tab(val destination: Any, @param:StringRes val label: Int, va
 private fun MainNavigation(session: String?) {
     val controller = rememberNavController()
     val entry by controller.currentBackStackEntryAsState()
-    val currentTab = Tab.entries.firstOrNull { entry?.destination?.hasRoute(it.destination::class) == true }
+    val currentTab = entry?.tab
+    val light = LocalLight.current
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -173,11 +196,24 @@ private fun MainNavigation(session: String?) {
             Updates(isIdle = session == null && currentTab != null)
             if (currentTab != null) {
                 if (session != null) SessionBanner(session, { controller.navigate(SessionDestination) { launchSingleTop = true } })
-                TabBar(currentTab, { controller.openTab(it.destination) })
+                TabBar(currentTab) {
+                    // Otherwise the light would stay under the bar, where it has just been called.
+                    light.moveTo((it.ordinal + 0.5f) / Tab.entries.size, TAB_LIGHT)
+                    controller.openTab(it.destination)
+                }
             }
         }
         RoomAlerts(Modifier.align(Alignment.TopCenter))
     }
+}
+
+private val NavBackStackEntry.tab: Tab? get() = Tab.entries.firstOrNull { destination.hasRoute(it.destination::class) }
+
+/** Where a tab is in the bar is where it comes from; any other screen appears in its place. */
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.towards(): SlideDirection? {
+    val from = initialState.tab ?: return null
+    val to = targetState.tab ?: return null
+    return if (to > from) SlideDirection.Start else SlideDirection.End
 }
 
 private fun NavHostController.openTab(destination: Any) = navigate(destination) {
@@ -199,8 +235,14 @@ private fun AppNavHost(controller: NavHostController, hasSession: Boolean, modif
         controller,
         startDestination = BodyDestination,
         modifier = modifier,
-        enterTransition = { fadeIn(tween(TRANSITION_MILLIS)) },
-        exitTransition = { fadeOut(tween(TRANSITION_MILLIS)) },
+        enterTransition = {
+            val fade = fadeIn(tween(TRANSITION_MILLIS))
+            towards()?.let { fade + slideIntoContainer(it, tween(SLIDE_MILLIS, easing = EaseOutCubic)) { width -> width / SLIDE_PART } } ?: fade
+        },
+        exitTransition = {
+            val fade = fadeOut(tween(TRANSITION_MILLIS))
+            towards()?.let { fade + slideOutOfContainer(it, tween(SLIDE_MILLIS, easing = EaseOutCubic)) { width -> width / SLIDE_PART } } ?: fade
+        },
     ) {
         composable<BodyDestination> { BodyRoute() }
         composable<TrainDestination> {
@@ -315,11 +357,13 @@ private fun SessionBanner(title: String, onOpen: () -> Unit) {
 
 @Composable
 private fun TabBar(current: Tab, onOpen: (Tab) -> Unit) {
-    Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) {
+    val insets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+    Column(Modifier.background(IronColors.Black).windowInsetsPadding(insets)) {
         HorizontalDivider(color = IronColors.Edge)
         Row(Modifier.fillMaxWidth().height(64.dp).selectableGroup()) {
             Tab.entries.forEach { tab ->
-                val color = if (tab == current) IronColors.Chalk else IronColors.ChalkMuted
+                val color by animateColorAsState(if (tab == current) IronColors.Chalk else IronColors.ChalkMuted, label = "tab")
+                val lift = animateFloatAsState(if (tab == current) 1f else 0f, spring(0.5f, Spring.StiffnessMedium), label = "lift")
                 Column(
                     Modifier
                         .weight(1f)
@@ -328,7 +372,7 @@ private fun TabBar(current: Tab, onOpen: (Tab) -> Unit) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    Icon(tab.icon, contentDescription = null, tint = color)
+                    Icon(tab.icon, contentDescription = null, Modifier.graphicsLayer { translationY = -3.dp.toPx() * lift.value }, color)
                     Text(
                         stringResource(tab.label),
                         style = if (tab == current) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelSmall,
@@ -341,3 +385,6 @@ private fun TabBar(current: Tab, onOpen: (Tab) -> Unit) {
 }
 
 private const val TRANSITION_MILLIS = 150
+private const val SLIDE_MILLIS = 260
+private const val SLIDE_PART = 5
+private const val TAB_LIGHT = 0.2f

@@ -1,10 +1,18 @@
 package io.github.danix29.irontier.presentation.components
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.EaseOutCubic
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +20,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -47,10 +56,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -68,14 +83,17 @@ val ButtonShape = RoundedCornerShape(16.dp)
 val PanelShape = RoundedCornerShape(20.dp)
 val ScreenPadding = 20.dp
 private val ActionHeight = 60.dp
+private const val METER_MILLIS = 500
 
 /** The main action of a screen. There is at most one, always near the thumb. */
 @Composable
 fun MainButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    val source = remember { MutableInteractionSource() }
     Button(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth().heightIn(min = ActionHeight),
+        modifier = modifier.sink(source).fillMaxWidth().heightIn(min = ActionHeight),
         enabled = enabled,
+        interactionSource = source,
         shape = ButtonShape,
         colors = ButtonDefaults.buttonColors(
             disabledContainerColor = IronColors.RaisedHigh,
@@ -94,9 +112,11 @@ fun QuietButton(
     enabled: Boolean = true,
     color: Color = IronColors.Chalk,
 ) {
+    val source = remember { MutableInteractionSource() }
     OutlinedButton(
         onClick = onClick,
-        modifier = modifier.heightIn(min = 48.dp),
+        modifier = modifier.sink(source).heightIn(min = 48.dp),
+        interactionSource = source,
         enabled = enabled,
         shape = ButtonShape,
         border = BorderStroke(1.dp, IronColors.Edge),
@@ -112,7 +132,7 @@ fun IconAction(icon: ImageVector, label: String, onClick: () -> Unit, modifier: 
     IconButton(onClick, modifier.size(48.dp), enabled) { Icon(icon, contentDescription = label) }
 }
 
-/** One choice out of two or three, as a single switch. */
+/** One choice out of two or three, as a single switch whose mark slides to the chosen one. */
 @Composable
 fun <T> Segmented(
     options: List<T>,
@@ -121,22 +141,28 @@ fun <T> Segmented(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val place = animateFloatAsState(options.indexOf(selected).toFloat(), spring(dampingRatio = 0.78f, stiffness = 500f), label = "mark")
     Row(
         modifier
             .fillMaxWidth()
             .height(52.dp)
+            .background(IronColors.Black, ButtonShape)
             .border(1.dp, IronColors.Edge, ButtonShape)
             .padding(4.dp)
+            .drawBehind {
+                val mark = Size(size.width / options.size, size.height)
+                drawRoundRect(IronColors.Chalk, Offset(mark.width * place.value, 0f), mark, CornerRadius(12.dp.toPx()))
+            }
             .selectableGroup(),
     ) {
         options.forEach { option ->
             val isSelected = option == selected
+            val color by animateColorAsState(if (isSelected) IronColors.Black else IronColors.ChalkMuted, label = "text")
             Box(
                 Modifier
                     .weight(1f)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(if (isSelected) IronColors.Chalk else Color.Transparent)
                     .selectable(isSelected, role = Role.RadioButton) { onSelect(option) },
                 contentAlignment = Alignment.Center,
             ) {
@@ -144,7 +170,7 @@ fun <T> Segmented(
                     label(option),
                     Modifier.padding(horizontal = 6.dp),
                     style = MaterialTheme.typography.labelLarge,
-                    color = if (isSelected) IronColors.Black else IronColors.ChalkMuted,
+                    color = color,
                     autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 16.sp, stepSize = 0.5.sp),
                     maxLines = 1,
                 )
@@ -155,13 +181,15 @@ fun <T> Segmented(
 
 @Composable
 fun Choice(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val source = remember { MutableInteractionSource() }
     Box(
         modifier
+            .sink(source)
             .heightIn(min = 48.dp)
             .clip(ButtonShape)
             .background(if (selected) IronColors.Chalk else IronColors.Raised)
             .border(1.dp, if (selected) IronColors.Chalk else IronColors.Edge, ButtonShape)
-            .selectable(selected, role = Role.Checkbox, onClick = onClick)
+            .selectable(selected, source, LocalIndication.current, role = Role.Checkbox, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -193,19 +221,21 @@ fun <T> Choices(
 
 @Composable
 fun Panel(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+    val source = remember { MutableInteractionSource() }
     Column(
         modifier
+            .then(if (onClick != null) Modifier.sink(source) else Modifier)
             .fillMaxWidth()
             .clip(PanelShape)
             .background(IronColors.Raised)
             .border(1.dp, IronColors.Edge, PanelShape)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.clickable(source, LocalIndication.current, onClick = onClick) else Modifier)
             .padding(16.dp),
         content = content,
     )
 }
 
-/** A value between two large buttons. Tapping the value opens [onEdit] to type it. */
+/** A value between two large buttons, that go on while they are held. Tapping the value opens [onEdit] to type it. */
 @Composable
 fun Stepper(
     label: String,
@@ -220,17 +250,16 @@ fun Stepper(
         Text(label, style = MaterialTheme.typography.bodySmall, color = IronColors.ChalkMuted)
         Row(verticalAlignment = Alignment.CenterVertically) {
             RoundButton(IronIcons.Remove, stringResource(R.string.decrease, label), onMinus)
-            Text(
-                value,
-                modifier = Modifier
+            Box(
+                Modifier
                     .weight(1f)
                     .clip(ButtonShape)
                     .then(if (onEdit != null) Modifier.clickable(onClick = onEdit) else Modifier)
                     .padding(vertical = 4.dp),
-                style = if (large) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineSmall,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-            )
+                contentAlignment = Alignment.Center,
+            ) {
+                RollingNumber(value, if (large) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineSmall)
+            }
             RoundButton(IronIcons.Add, stringResource(R.string.increase, label), onPlus)
         }
     }
@@ -238,25 +267,36 @@ fun Stepper(
 
 @Composable
 private fun RoundButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val haptics = LocalHapticFeedback.current
+    val step = rememberRepeating(source) {
+        haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+        onClick()
+    }
     Box(
         Modifier
+            .sink(source)
             .size(48.dp)
             .clip(CircleShape)
             .background(IronColors.RaisedHigh)
             .border(1.dp, IronColors.Edge, CircleShape)
-            .clickable(role = Role.Button, onClick = onClick),
+            .clickable(source, LocalIndication.current, role = Role.Button, onClick = step),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = label)
     }
 }
 
-/** Share of a whole. Null color draws it in chalk. */
+/** Share of a whole. It fills up when it appears and goes from one value to the next. */
 @Composable
 fun Meter(fraction: Float, modifier: Modifier = Modifier, color: Color = IronColors.Chalk) {
-    Box(modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(IronColors.Edge)) {
-        Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).fillMaxHeight().background(color, CircleShape))
-    }
+    val filled = remember { Animatable(0f) }
+    LaunchedEffect(fraction) { filled.animateTo(fraction.coerceIn(0f, 1f), tween(METER_MILLIS, easing = EaseOutCubic)) }
+    Spacer(
+        modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(IronColors.Edge).drawBehind {
+            drawRoundRect(color, size = Size(size.width * filled.value, size.height), cornerRadius = CornerRadius(size.height / 2))
+        },
+    )
 }
 
 @Composable

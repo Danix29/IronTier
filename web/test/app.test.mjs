@@ -117,6 +117,91 @@ test("a set logged right before closing is still there, with its rest", async ()
   assert.equal(await page.locator(".banner").count(), 0);
 });
 
+/** Logs a set of [kg] in a session of bench press, whose best weight so far is 90 kg. */
+async function logBench(kg) {
+  await tab("Entrenar");
+  await page.getByText("Mis rutinas", { exact: true }).tap();
+  await button("Nueva rutina").tap();
+  await page.getByLabel("Nombre").fill("Pecho");
+  await button("Añadir ejercicio").tap();
+  await page.getByLabel("Buscar ejercicio").fill("press de banca");
+  await page.locator(".line").getByText("Press de banca", { exact: true }).tap();
+  await button("Guardar").tap();
+  await page.locator(".panel h2", { hasText: "Pecho" }).tap();
+  await button("Preparar Pecho").tap();
+  await page.locator(".actions .main:not(:disabled)", { hasText: "Empezar" }).tap();
+  await page.locator(".stepper .value").first().tap();
+  await page.locator("dialog input").fill(String(kg));
+  await button("Aceptar").tap();
+  await button("Registrar serie").tap();
+}
+
+async function finishSession() {
+  await button("Terminar").tap();
+  await page.locator("dialog").getByText("Terminar", { exact: true }).tap();
+}
+
+test("a record is stamped without getting in the way, and the tier it earns is celebrated once", async () => {
+  await openRestored();
+  await logBench(140);
+  const record = page.locator(".record");
+  await record.getByText("Récord").waitFor();
+  assert.match(await record.innerText(), /140 kg/);
+  // Right under the stamp, without waiting for it to leave.
+  const { x, y, width, height } = await button("Técnica").boundingBox();
+  await page.touchscreen.tap(x + width / 2, y + height / 2);
+  await page.locator("dialog.sheet").waitFor();
+  assert.equal(await record.count(), 1);
+  await page.keyboard.press("Escape");
+  await record.waitFor({ state: "detached" });
+  assert.equal(await page.locator(".set").count(), 1);
+
+  await finishSession();
+  const moment = page.locator("dialog.moment");
+  await moment.getByText(/^Pecho sube de .+ a .+/).waitFor();
+  await moment.tap({ position: { x: 60, y: 60 } });
+  assert.equal(await page.locator("dialog.whole").count(), 1);
+  await moment.tap({ position: { x: 60, y: 60 } });
+  await moment.waitFor({ state: "detached" });
+  await page.waitForTimeout(500);
+  await page.reload();
+  await body();
+  await page.waitForTimeout(500);
+  assert.equal(await moment.count(), 0);
+});
+
+test("with reduced motion nothing moves, and everything is still told", async () => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openRestored();
+  await logBench(140);
+  await page.locator(".record").getByText("Récord").waitFor();
+  assert.equal(await page.evaluate(() => document.getAnimations().length + document.querySelectorAll(".chalk").length), 0);
+  await page.locator(".record").waitFor({ state: "detached" });
+  await finishSession();
+  await page.locator("dialog.whole").tap({ position: { x: 60, y: 60 } });
+  await page.locator("dialog.moment").waitFor({ state: "detached" });
+});
+
+test("holding a round button goes on until it is let go, and a tap is one step", async () => {
+  await openRestored();
+  await startSession();
+  const reps = page.locator(".stepper").nth(1);
+  const value = async () => Number(await reps.locator(".value").innerText());
+  const start = await value();
+  await reps.locator(".round").last().tap();
+  await page.waitForFunction(([before]) => Number(document.querySelectorAll(".stepper .value")[1].innerText) === before + 1, [start]);
+  const { x, y, width, height } = await reps.locator(".round").last().boundingBox();
+  await page.mouse.move(x + width / 2, y + height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(1200);
+  await page.mouse.up();
+  await page.waitForTimeout(100);
+  const held = await value();
+  assert.ok(held >= start + 4, `${start} -> ${held}`);
+  await page.waitForTimeout(300);
+  assert.equal(await value(), held);
+});
+
 test("opens without connection", async () => {
   await openRestored();
   await page.evaluate(async () => (await navigator.serviceWorker.ready).active);

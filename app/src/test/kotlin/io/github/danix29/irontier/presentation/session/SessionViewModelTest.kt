@@ -289,6 +289,32 @@ class SessionViewModelTest {
     }
 
     @Test
+    fun `a set logged while looking for a substitute is not lost`() = runTest {
+        val viewModel = open()
+
+        viewModel.findSubstitutes(viewModel.active.current!!)
+        viewModel.logSet()
+
+        assertEquals(1, store.sets.value.size)
+        viewModel.substitutes.first { it != null } // Nothing may be left running after the test.
+    }
+
+    @Test
+    fun `a record is announced once, and the first time an exercise is done is not one`() = runTest {
+        val viewModel = open()
+        val records = mutableListOf<Double>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.records.collect { records += it.weightKg } }
+
+        listOf(80.0, 90.0, 85.0).forEach {
+            viewModel.edit(viewModel.active.draft!!.copy(weightKg = it, amount = 5, rir = 0))
+            viewModel.logSet()
+        }
+
+        assertEquals(listOf(90.0), records)
+        assertEquals(emptyList<Any>(), social.announced)
+    }
+
+    @Test
     fun `finishing shares the session, leaves the room and lets the ghost go`() = runTest {
         social.rival.value = ghost
         social.open()

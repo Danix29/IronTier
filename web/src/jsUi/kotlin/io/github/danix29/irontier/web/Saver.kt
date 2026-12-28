@@ -25,7 +25,7 @@ internal class Saver(private val graph: Graph, private val storage: Storage, pri
         savedData = graph.store.data.value
         savedPreferences = preferences
         uiScope.launch {
-            combine(graph.store.data, graph.store.settings, graph.rest.rest) { _, settings, rest -> Preferences(settings, rest) }
+            combine(graph.store.data, graph.store.settings, graph.rest.rest, graph.store.ranks) { _, settings, rest, ranks -> Preferences(settings, rest, ranks) }
                 .drop(1)
                 .onEach { settings = it }
                 .conflate()

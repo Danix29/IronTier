@@ -6,12 +6,16 @@ import io.github.danix29.irontier.domain.model.MuscleGroup
 import io.github.danix29.irontier.domain.tier.Tier
 import io.github.danix29.irontier.presentation.body.BodyPaths
 import io.github.danix29.irontier.presentation.body.GemCut
+import io.github.danix29.irontier.presentation.body.GemLift
 import io.github.danix29.irontier.presentation.body.GemMaterial
+import io.github.danix29.irontier.presentation.body.Point
 import io.github.danix29.irontier.presentation.components.label
 import io.github.danix29.irontier.presentation.theme.IronColors
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.round
 import kotlin.math.sin
 import kotlinx.browser.document
@@ -25,17 +29,18 @@ internal external class Path2D(data: String = definedExternally) {
 internal enum class BodyView { FRONT, BACK }
 
 /** Geometry of the figure, parsed once, in the same units as in the app. */
-private object BodyFigure {
+internal object BodyFigure {
     const val WIDTH = 200.0
     const val HEIGHT = 460.0
 
-    class Muscle(val path: Path2D, val cut: GemCut)
+    /** @property pivot what the left half grows from when it is lifted. */
+    class Muscle(val path: Path2D, val cut: GemCut, val pivot: Point)
 
     val outline = symmetric(listOf(BodyPaths.OUTLINE))
     val muscles: Map<BodyView, Map<MuscleGroup, Muscle>> = BodyView.entries.associateWith { view ->
         (if (view == BodyView.FRONT) BodyPaths.front else BodyPaths.back)
             .groupBy({ it.first }, { it.second })
-            .mapValues { (_, paths) -> Muscle(symmetric(paths), GemCut.of(paths, WIDTH.toFloat())) }
+            .mapValues { (_, paths) -> Muscle(symmetric(paths), GemCut.of(paths, WIDTH.toFloat()), GemLift.pivot(paths, WIDTH.toFloat())) }
     }
 
     private fun symmetric(paths: List<String>) = Path2D().also { whole ->
@@ -70,10 +75,10 @@ internal val tierMaterials: Map<Tier, GemMaterial> = Tier.entries.associateWith(
 
 internal fun Color.material(): GemMaterial = GemMaterial.plain(rgb)
 
-private fun css(rgb: Int, alpha: Double = 1.0) = "rgba(${(rgb shr 16) and 0xFF},${(rgb shr 8) and 0xFF},${rgb and 0xFF},$alpha)"
+internal fun css(rgb: Int, alpha: Double = 1.0) = "rgba(${(rgb shr 16) and 0xFF},${(rgb shr 8) and 0xFF},${rgb and 0xFF},$alpha)"
 
 /** The gem of GemPainter.kt, as phones without shaders see it: facets, the light of the core, a sheen and the bevel. */
-private fun drawGem(context: dynamic, path: Path2D, cut: GemCut, material: GemMaterial, width: Double, height: Double) {
+internal fun drawGem(context: dynamic, path: Path2D, cut: GemCut, material: GemMaterial, width: Double, height: Double) {
     context.save()
     context.clip(path)
     context.fillStyle = css(material.base)
@@ -127,7 +132,7 @@ private fun drawLights(context: dynamic, material: GemMaterial, x: Double, y: Do
     }
 }
 
-private fun canvasOf(width: Double, height: Double): dynamic {
+internal fun canvasOf(width: Double, height: Double): dynamic {
     val canvas = document.createElement("canvas").asDynamic()
     canvas.width = width
     canvas.height = height
@@ -136,7 +141,7 @@ private fun canvasOf(width: Double, height: Double): dynamic {
 
 /**
  * One side of the body with every muscle cut as a gem. The gems are drawn once into a hidden canvas that only changes
- * with the size or the materials; selecting copies it. Nothing is drawn while nothing changes.
+ * with the size or the materials; lifting a muscle copies it. Nothing is drawn while nothing changes.
  */
 internal fun Ui.bodyMap(view: BodyView, materials: Map<MuscleGroup, GemMaterial>, selected: MuscleGroup?, onSelect: (MuscleGroup?) -> Unit) =
     scope("map $view") {
@@ -157,6 +162,7 @@ internal fun Ui.bodyMap(view: BodyView, materials: Map<MuscleGroup, GemMaterial>
             }
             hidden
         }
+        val lift = remember { Lift() }
         effect {
             val measure = {
                 // The last notice may arrive when the map is already gone.
@@ -168,9 +174,10 @@ internal fun Ui.bodyMap(view: BodyView, materials: Map<MuscleGroup, GemMaterial>
             ({ observer.disconnect() })
         }
         useLayoutEffect({
-            if (gems != null) drawSelection(canvas.current, gems, selected?.let(BodyFigure.muscles.getValue(view)::get)?.path)
+            if (gems != null) lift.show(canvas.current, gems, selected?.let(BodyFigure.muscles.getValue(view)::get))
             undefined
         }, arrayOf(gems, selected))
+        effect { { lift.stop() } }
 
         val tap = { event: dynamic ->
             val unit = (canvas.current.clientWidth as Double) / BodyFigure.WIDTH
@@ -185,25 +192,89 @@ internal fun Ui.bodyMap(view: BodyView, materials: Map<MuscleGroup, GemMaterial>
         }
     }
 
-private fun drawSelection(canvas: dynamic, gems: dynamic, path: Path2D?) {
-    canvas.width = gems.width
-    canvas.height = gems.height
-    val context = canvas.getContext("2d")
-    if (path == null) return context.drawImage(gems, 0, 0).unsafeCast<Unit>()
-    val unit = (gems.width as Double) / BodyFigure.WIDTH
-    context.globalAlpha = 0.35
-    context.drawImage(gems, 0, 0)
-    context.globalAlpha = 1
-    context.save()
-    context.scale(unit, unit)
-    context.clip(path)
-    context.scale(1 / unit, 1 / unit)
-    context.drawImage(gems, 0, 0)
-    context.restore()
-    context.scale(unit, unit)
-    context.strokeStyle = IronColors.Chalk.css
-    context.lineWidth = 1.6
-    context.stroke(path)
+/** Raises the chosen muscle over the others, which go dark, with a band of light across it. Then it is still. */
+private class Lift {
+    private var canvas: dynamic = null
+    private var gems: dynamic = null
+    private var muscle: BodyFigure.Muscle? = null
+    private var isRaised = false
+    private var rise = 0.0
+    private var dim = 0.0
+
+    private val loop = Loop { seconds ->
+        val step = seconds / LIFT_SECONDS
+        rise = if (isRaised) min(1.0, rise + step) else max(0.0, rise - step)
+        dim = if (isRaised) min(1.0, dim + step) else max(0.0, dim - step)
+        draw()
+        if (isRaised) rise < 1 || dim < 1 else rise > 0
+    }
+
+    fun show(canvas: dynamic, gems: dynamic, chosen: BodyFigure.Muscle?) {
+        if (gems != this.gems) {
+            canvas.width = gems.width
+            canvas.height = gems.height
+        }
+        this.canvas = canvas
+        this.gems = gems
+        if (chosen != null && chosen !== muscle) rise = 0.0
+        if (chosen != null) muscle = chosen
+        isRaised = chosen != null
+        if (isCalm) {
+            rise = if (isRaised) 1.0 else 0.0
+            dim = rise
+        }
+        draw()
+        if (rise != (if (isRaised) 1.0 else 0.0)) loop.wake()
+    }
+
+    fun stop() = loop.stop()
+
+    private fun draw() {
+        val context = canvas.getContext("2d")
+        val unit = (gems.width as Double) / BodyFigure.WIDTH
+        context.setTransform(unit, 0, 0, unit, 0, 0)
+        context.clearRect(0, 0, BodyFigure.WIDTH, BodyFigure.HEIGHT)
+        context.globalAlpha = 1 - GemLift.DIM * dim
+        context.drawImage(gems, 0, 0, BodyFigure.WIDTH, BodyFigure.HEIGHT)
+        context.globalAlpha = 1
+        val muscle = muscle ?: return
+        if (rise == 0.0) return
+        val eased = 1 - (1 - rise).pow(3)
+        val scale = 1 + GemLift.GROWTH * eased
+        val middle = BodyFigure.WIDTH / 2
+        // Each half grows from its own side.
+        listOf(muscle.pivot.x.toDouble(), BodyFigure.WIDTH - muscle.pivot.x).forEachIndexed { half, x ->
+            context.save()
+            context.beginPath()
+            context.rect(half * middle, 0, middle, BodyFigure.HEIGHT)
+            context.clip()
+            context.translate(x, muscle.pivot.y)
+            context.scale(scale, scale)
+            context.translate(-x, -muscle.pivot.y)
+            context.save()
+            context.clip(muscle.path)
+            context.drawImage(gems, 0, 0, BodyFigure.WIDTH, BodyFigure.HEIGHT)
+            if (rise < 1) drawBand(context, BodyFigure.WIDTH * rise, muscle.pivot.y - 6.0, 0.5 * (1 - rise))
+            context.restore()
+            context.globalAlpha = eased
+            context.strokeStyle = IronColors.Chalk.css
+            context.lineWidth = 1.6
+            context.stroke(muscle.path)
+            context.restore()
+        }
+    }
+}
+
+private const val LIFT_SECONDS = 0.28
+
+/** A slanted band of light at [x], over whatever the context is clipped to. */
+internal fun drawBand(context: dynamic, x: Double, top: Double, strength: Double) {
+    val band = context.createLinearGradient(x - 14, top, x + 14, top + 12)
+    band.addColorStop(0, css(0xFFFFFF, 0.0))
+    band.addColorStop(0.5, css(0xFFFFFF, strength))
+    band.addColorStop(1, css(0xFFFFFF, 0.0))
+    context.fillStyle = band
+    context.fillRect(0, 0, BodyFigure.WIDTH, BodyFigure.HEIGHT)
 }
 
 private const val TOUCH_TOLERANCE = 14.0

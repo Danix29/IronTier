@@ -5,7 +5,7 @@ Compose y Material 3, sin XML. Pensada para una pantalla alta (384 x 823 dp) y u
 ## Reglas de diseño
 
 - **El color es un dato.** Todo es blanco tiza sobre `#000000`; solo tienen color los rangos, la recuperación y quién gana un duelo (`theme/Color.kt`). El rojo de error se reserva para borrar y para los fallos.
-- **Superficies:** `#0D0D0D` y `#161616` con borde de 1 dp. Sin sombras ni degradados decorativos.
+- **Superficies:** `#0D0D0D` y `#161616` con borde de 1 dp. Sin sombras. Detrás hay roca con el color de tu rango, casi toda en negro puro: ver [Movimiento](movimiento.md).
 - **Lo que se toca, abajo.** `IronScreen` separa el contenido, que se desplaza, de las acciones, fijas junto al pulgar. Cada pantalla tiene como máximo un `MainButton`.
 - **Objetivos táctiles** de 48 dp o más.
 - **Tipografía:** Big Shoulders para títulos y cifras; Instrument Sans para el resto.
@@ -34,7 +34,7 @@ Con una sesión abierta, una franja sobre las pestañas devuelve a ella.
 
 `BodyPaths` contiene media figura en rutas SVG sobre un lienzo de 200 x 460; `BodyFigure` la refleja y resuelve qué músculo hay bajo el dedo, con 14 dp de tolerancia. Para retocar un músculo basta con cambiar su ruta. `BodyFigureTest` comprueba que todos se pueden tocar.
 
-Cada músculo es una **gema tallada** del material de su rango. Las facetas se calculan una vez por tamaño y se dibujan en una capa que se reutiliza: tocar un músculo no vuelve a dibujarlas y, en reposo, no se dibuja ningún fotograma. No hay destellos en bucle; el único dura lo que tarda en cruzar el músculo tocado.
+Cada músculo es una **gema tallada** del material de su rango. Las facetas se calculan una vez por tamaño y se dibujan en una capa que se reutiliza: tocar un músculo no vuelve a dibujarlas y, en reposo, no se dibuja ningún fotograma. No hay destellos en bucle: el brillo solo cambia cuando se mueve la luz.
 
 ## Compartir la app
 

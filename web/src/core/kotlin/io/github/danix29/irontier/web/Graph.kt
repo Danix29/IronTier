@@ -7,6 +7,7 @@ import io.github.danix29.irontier.domain.routine.ProgressionEngine
 import io.github.danix29.irontier.domain.routine.RoutineGenerator
 import io.github.danix29.irontier.domain.session.ObserveActiveWorkout
 import io.github.danix29.irontier.domain.tier.TierCalculator
+import io.github.danix29.irontier.domain.usecase.CelebrateRanks
 import io.github.danix29.irontier.domain.usecase.FindSubstitutes
 import io.github.danix29.irontier.domain.usecase.GenerateWeeklyPlan
 import io.github.danix29.irontier.domain.usecase.LoadCoachContext
@@ -30,6 +31,7 @@ import java.time.ZoneId
 internal class Graph(val store: WebStore, val rest: WebRestTimer, val clock: Clock, val zone: ZoneId) {
     private val contexts = LoadCoachContext(store, store, store, store, store, store, store, store, RecoveryCalculator(), clock, zone)
     val observeMap = ObserveAnatomyMap(store, store, store, store, TierCalculator(), RecoveryCalculator(), clock)
+    val celebrateRanks = CelebrateRanks(store)
     private val generatePlan = GenerateWeeklyPlan(store, store, store, store, store, TierCalculator(), RoutineGenerator(), clock)
     private val prepare = PrepareWorkout(contexts, generatePlan, store, store)
     private val observeDay = ObserveNutritionDay(store, store, store, NutritionCalculator(), zone)

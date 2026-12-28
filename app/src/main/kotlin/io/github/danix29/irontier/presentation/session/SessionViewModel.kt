@@ -34,9 +34,13 @@ import java.time.Instant
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
@@ -109,15 +113,24 @@ class SessionViewModel @Inject constructor(
 
     val room: StateFlow<RoomState> = rooms.state
 
+    private val mutableRecords = MutableSharedFlow<PerformedSet>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** Each personal record, right when it is logged. */
+    val records: SharedFlow<PerformedSet> = mutableRecords.asSharedFlow()
+
     private val mutableSubstitutes = MutableStateFlow<List<CoachItem>?>(null)
 
     /** Equivalents of the exercise on screen; null while nobody has asked for them. */
     val substitutes: StateFlow<List<CoachItem>?> = mutableSubstitutes.asStateFlow()
 
-    fun findSubstitutes(exercise: SessionExercise) = exclusively { active ->
+    /** It saves nothing, so meanwhile sets can still be logged. */
+    fun findSubstitutes(exercise: SessionExercise) {
+        val active = state.value as? SessionState.Active ?: return
         choose(exercise.position)
-        mutableSubstitutes.value = withContext(Dispatchers.Default) {
-            findSubstitutes(exercise.plan, active.workout.session.exercises)
+        viewModelScope.launch {
+            mutableSubstitutes.value = withContext(Dispatchers.Default) {
+                findSubstitutes(exercise.plan, active.workout.session.exercises)
+            }
         }
     }
 
@@ -151,8 +164,9 @@ class SessionViewModel @Inject constructor(
         val draft = active.draft ?: return@exclusively
         val set = draft.toSet(active.workout, current.exercise)
         val isInRoom = rooms.state.value is RoomState.Open
-        val isRecord = isInRoom && isPersonalRecord(set, workouts.setsOf(set.exerciseId), current.exercise)
+        val isRecord = isPersonalRecord(set, workouts.setsOf(set.exerciseId), current.exercise)
         workouts.add(listOf(set))
+        if (isRecord) mutableRecords.tryEmit(set)
         if (isInRoom) rooms.announce(LiveSet(set.exerciseId, set.weightKg, draft.amount, set.rir, isRecord))
         edited.value = null
         if (current.done.size + 1 >= current.plan.sets) chosen.value = null

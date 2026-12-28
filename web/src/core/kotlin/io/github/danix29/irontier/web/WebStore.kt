@@ -11,6 +11,7 @@ import io.github.danix29.irontier.domain.gym.GymProfile
 import io.github.danix29.irontier.domain.gym.OccupancyReport
 import io.github.danix29.irontier.domain.gym.SharedOccupancy
 import io.github.danix29.irontier.domain.model.Exercise
+import io.github.danix29.irontier.domain.model.FinishedSession
 import io.github.danix29.irontier.domain.model.PerformedSet
 import io.github.danix29.irontier.domain.model.UserProfile
 import io.github.danix29.irontier.domain.model.WorkoutSession
@@ -33,9 +34,10 @@ import io.github.danix29.irontier.domain.repository.SettingsRepository
 import io.github.danix29.irontier.domain.repository.WorkoutRepository
 import io.github.danix29.irontier.domain.routine.Routine
 import io.github.danix29.irontier.domain.routine.RoutineExercise
-import io.github.danix29.irontier.domain.model.FinishedSession
 import io.github.danix29.irontier.domain.session.Workout
 import io.github.danix29.irontier.domain.settings.TrainingSettings
+import io.github.danix29.irontier.domain.tier.BestRanks
+import io.github.danix29.irontier.domain.tier.RankMemory
 import java.time.Instant
 import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
@@ -51,7 +53,7 @@ import kotlinx.coroutines.flow.update
  * All the repositories of the web app over a single immutable value, the same one that a backup holds. Whoever saves it
  * only has to watch [data], and importing a backup is replacing it.
  */
-internal class WebStore(initial: BackupSnapshot = EMPTY, settings: TrainingSettings = TrainingSettings()) :
+internal class WebStore(initial: BackupSnapshot = EMPTY, settings: TrainingSettings = TrainingSettings(), ranks: BestRanks? = null) :
     ProfileRepository,
     ExerciseRepository,
     WorkoutRepository,
@@ -62,18 +64,27 @@ internal class WebStore(initial: BackupSnapshot = EMPTY, settings: TrainingSetti
     CoachRepository,
     GymProfileRepository,
     FoodRepository,
-    DiaryRepository {
+    DiaryRepository,
+    RankMemory {
     private val state = MutableStateFlow(initial.withIds())
+    private val bestRanks = MutableStateFlow(ranks)
     private val trainingSettings = MutableStateFlow(settings)
 
     val data: StateFlow<BackupSnapshot> = state.asStateFlow()
 
-    /** Backups do not carry the identifiers of what nothing refers to. */
+    /** Backups do not carry the identifiers of what nothing refers to. With other data, what was celebrated means nothing. */
     fun replace(snapshot: BackupSnapshot) {
         state.value = snapshot.withIds()
+        bestRanks.value = null
     }
 
     private fun <T> observe(part: (BackupSnapshot) -> T): Flow<T> = state.map(part).distinctUntilChanged()
+
+    override val ranks: Flow<BestRanks?> = bestRanks
+
+    override suspend fun save(ranks: BestRanks) {
+        bestRanks.value = ranks
+    }
 
     override val profile = observe { it.profile }
 
