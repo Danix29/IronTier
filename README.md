@@ -2,13 +2,14 @@
 
 App Android nativa de entrenamiento de fuerza: mapa anatómico con rangos por músculo, check-in verificado en el gimnasio y rutinas adaptativas. Funciona 100 % sin conexión; competir con amigos es opcional y está apagado por defecto.
 
-**Estado:** fase 5 de 6. Falta el APK de release firmado.
+**Estado:** completa. Las 6 fases están terminadas.
 
 - [docs/dominio.md](docs/dominio.md): modelo de cálculo y fuentes
 - [docs/datos.md](docs/datos.md): almacenamiento, migraciones y copia de seguridad
 - [docs/interfaz.md](docs/interfaz.md): diseño, navegación, check-in y temporizador
 - [docs/social.md](docs/social.md): modo online en la app: identidad, sincronización, salas y privacidad
 - [docs/backend.md](docs/backend.md): API, límites y despliegue del Worker
+- [docs/release.md](docs/release.md): firma y publicación del APK
 
 ## Invariantes
 
@@ -18,7 +19,7 @@ Cualquier cambio, humano o de un agente, debe respetarlos.
 |---|---|
 | Sin red hasta activar el modo online | `SocialSyncTest` comprueba que sin cuenta no sale ninguna petición |
 | Sin telemetría ni permisos de más | `verifyNetworkHygiene<Variant>` rompe `assemble` si aparece Firebase, analítica, publicidad o un permiso de red distinto de `INTERNET` y `ACCESS_NETWORK_STATE` |
-| Ningún secreto en git | La identidad vive en el Keystore del móvil; el token de Cloudflare, en los secretos de GitHub |
+| Ningún secreto en git | La identidad vive en el Keystore del móvil; el token de Cloudflare, en los secretos de GitHub; la clave de firma, fuera del repositorio |
 | Sin copia en la nube | `android:allowBackup="false"` |
 | Sin pérdida de datos | Migraciones de Room explícitas, nunca destructivas ([cómo](docs/datos.md#cambiar-el-esquema)) |
 | Dominio sin Android | `:domain` es un módulo Kotlin/JVM; `DomainPurityTest` lo comprueba |
@@ -49,6 +50,7 @@ En Windows, usa `.\gradlew.bat` en lugar de `./gradlew`.
 | Cobertura del dominio | `./gradlew :domain:test :domain:jacocoTestReport` |
 | APK debug | `./gradlew assembleDebug` |
 | APK release (R8, sin firmar) | `./gradlew assembleRelease` |
+| APK release firmado (Windows, pide la contraseña de la clave) | `.\scripts\release.ps1` |
 | Permisos y dependencias prohibidas | `./gradlew verifyNetworkHygiene` |
 | Lo mismo que la CI de Android | `./gradlew testDebugUnitTest verifyNetworkHygiene assembleDebug` |
 | Instalar en un dispositivo conectado | `./gradlew installDebug` |
@@ -66,7 +68,7 @@ Para probar la app contra ese servidor, añade `irontier.apiUrl=http://127.0.0.1
 Salidas:
 
 - APK debug: `app/build/outputs/apk/debug/app-debug.apk`
-- APK release: `app/build/outputs/apk/release/app-release-unsigned.apk`
+- APK release: `app/build/outputs/apk/release/app-release-unsigned.apk`; firmado, `irontier-<versión>.apk` en la misma carpeta
 - Cobertura: `domain/build/reports/jacoco/test/html/index.html`
 - Informes: `domain/build/reports/tests/test/index.html` y `app/build/reports/tests/testDebugUnitTest/index.html`
 
