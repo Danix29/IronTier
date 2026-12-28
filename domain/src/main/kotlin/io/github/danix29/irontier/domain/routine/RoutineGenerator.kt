@@ -5,12 +5,9 @@ import io.github.danix29.irontier.domain.catalog.MobilityDrill
 import io.github.danix29.irontier.domain.model.Equipment
 import io.github.danix29.irontier.domain.model.Exercise
 import io.github.danix29.irontier.domain.model.ExperienceLevel
-import io.github.danix29.irontier.domain.model.LoadType
 import io.github.danix29.irontier.domain.model.Mechanic
 import io.github.danix29.irontier.domain.model.MuscleGroup
 import io.github.danix29.irontier.domain.model.PerformedSet
-import io.github.danix29.irontier.domain.model.StrengthStandard
-import io.github.danix29.irontier.domain.model.TrainingGoal
 import io.github.danix29.irontier.domain.model.UserProfile
 import io.github.danix29.irontier.domain.recovery.MuscleRecovery
 import io.github.danix29.irontier.domain.tier.TierReport
@@ -115,35 +112,14 @@ class RoutineGenerator(
 
     private fun planExercise(selection: Selection, request: RoutineRequest): PlannedExercise {
         val exercise = selection.exercise
-        val target = targetFor(exercise, request.profile)
+        val target = SetPrescription.targetFor(exercise, request.profile)
         return PlannedExercise(
             exercise = exercise,
             sets = selection.sets,
             target = target,
-            restSeconds = restSeconds(exercise, request.profile.goal),
+            restSeconds = SetPrescription.restSeconds(exercise, request.profile.goal),
             suggestion = progressionEngine.suggest(exercise, target, request.history, request.now),
         )
-    }
-
-    private fun targetFor(exercise: Exercise, profile: UserProfile): SetTarget {
-        val isCompound = exercise.mechanic == Mechanic.COMPOUND
-        val base = when {
-            exercise.loadType == LoadType.DURATION -> SetTarget(30..60, rir = 2)
-            // Too light for low repetitions, so they work through proximity to failure instead.
-            exercise.standard is StrengthStandard.Repetitions -> SetTarget(8..20, rir = 2)
-            else -> when (profile.goal) {
-                TrainingGoal.STRENGTH -> if (isCompound) SetTarget(3..6, rir = 2) else SetTarget(8..12, rir = 2)
-                TrainingGoal.HYPERTROPHY -> if (isCompound) SetTarget(6..10, rir = 2) else SetTarget(10..15, rir = 1)
-                TrainingGoal.RECOMPOSITION -> if (isCompound) SetTarget(8..12, rir = 2) else SetTarget(12..15, rir = 2)
-            }
-        }
-        return if (profile.experience == ExperienceLevel.BEGINNER) base.copy(rir = base.rir + 1) else base
-    }
-
-    private fun restSeconds(exercise: Exercise, goal: TrainingGoal): Int = when {
-        exercise.mechanic == Mechanic.ISOLATION -> 75
-        goal == TrainingGoal.STRENGTH -> 180
-        else -> 120
     }
 
     private data class Selection(val exercise: Exercise, val sets: Int)

@@ -1,5 +1,6 @@
 package io.github.danix29.irontier.data.local
 
+import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
@@ -15,11 +16,15 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         MobilityDrillEntity::class,
         CheckInEntity::class,
         WorkoutSessionEntity::class,
+        SessionExerciseEntity::class,
         PerformedSetEntity::class,
         RoutineEntity::class,
         RoutineExerciseEntity::class,
     ],
-    version = 1,
+    version = 2,
+    autoMigrations = [
+        AutoMigration(from = 1, to = 2), // Plan and title of each session.
+    ],
 )
 @TypeConverters(Converters::class)
 internal abstract class AppDatabase : RoomDatabase() {

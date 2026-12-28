@@ -6,6 +6,7 @@ import io.github.danix29.irontier.data.local.AppDatabase
 import io.github.danix29.irontier.data.local.toDomain
 import io.github.danix29.irontier.data.local.toEntity
 import io.github.danix29.irontier.data.local.toExerciseEntities
+import io.github.danix29.irontier.data.local.toSessionEntities
 import io.github.danix29.irontier.data.preferences.UserPreferencesStore
 import io.github.danix29.irontier.domain.backup.BackupSummary
 import io.github.danix29.irontier.domain.backup.ImportResult
@@ -30,6 +31,14 @@ internal class LocalBackupRepository(
         output.write(BackupCodec.encode(snapshot, clock.instant()).encodeToByteArray())
         output.flush()
         snapshot.summary
+    }
+
+    override suspend fun exportCsv(output: OutputStream): Int = withContext(ioDispatcher) {
+        val exercises = database.exercises().getAll().associate { it.id to it.toDomain() }
+        val sets = database.workouts().getSets().map { it.toDomain() }
+        output.write(SetCsv.encode(sets, exercises).encodeToByteArray())
+        output.flush()
+        sets.size
     }
 
     override suspend fun import(input: InputStream): ImportResult = withContext(ioDispatcher) {
@@ -71,6 +80,9 @@ internal class LocalBackupRepository(
         snapshot.routines.forEach { database.routines().create(it.toEntity(), it.toExerciseEntities()) }
         database.checkIns().insertAll(snapshot.checkIns.map { it.toEntity() })
         database.workouts().insertSessions(snapshot.sessions.map { it.toEntity() })
+        database.workouts().insertSessionExercises(
+            snapshot.sessions.flatMap { it.exercises.toSessionEntities(it.id) },
+        )
         database.workouts().insertSets(snapshot.sets.map { it.toEntity() })
 
         preferences.replaceAll(snapshot.profile, snapshot.usualGym)

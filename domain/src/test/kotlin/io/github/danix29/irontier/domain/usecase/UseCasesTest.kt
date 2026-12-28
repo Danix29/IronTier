@@ -2,32 +2,21 @@ package io.github.danix29.irontier.domain.usecase
 
 import io.github.danix29.irontier.domain.BENCH
 import io.github.danix29.irontier.domain.EXERCISES
+import io.github.danix29.irontier.domain.InMemoryStore
 import io.github.danix29.irontier.domain.NOW
 import io.github.danix29.irontier.domain.catalog.ExerciseCatalog
-import io.github.danix29.irontier.domain.catalog.MobilityCatalog
 import io.github.danix29.irontier.domain.daysAgo
 import io.github.danix29.irontier.domain.model.Equipment
-import io.github.danix29.irontier.domain.model.Exercise
 import io.github.danix29.irontier.domain.model.MuscleGroup
-import io.github.danix29.irontier.domain.model.PerformedSet
-import io.github.danix29.irontier.domain.model.UserProfile
-import io.github.danix29.irontier.domain.model.WorkoutSession
 import io.github.danix29.irontier.domain.profile
 import io.github.danix29.irontier.domain.recovery.RecoveryCalculator
 import io.github.danix29.irontier.domain.recovery.RecoveryStatus
-import io.github.danix29.irontier.domain.repository.ExerciseRepository
-import io.github.danix29.irontier.domain.repository.MobilityRepository
-import io.github.danix29.irontier.domain.repository.ProfileRepository
-import io.github.danix29.irontier.domain.repository.WorkoutRepository
 import io.github.danix29.irontier.domain.routine.RoutineGenerator
 import io.github.danix29.irontier.domain.set
 import io.github.danix29.irontier.domain.tier.Tier
 import io.github.danix29.irontier.domain.tier.TierCalculator
 import java.time.Clock
-import java.time.Instant
 import java.time.ZoneOffset
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.runTest
@@ -36,40 +25,6 @@ import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-
-private class InMemoryStore(
-    profile: UserProfile?,
-    exercises: Collection<Exercise>,
-) : ProfileRepository, ExerciseRepository, WorkoutRepository, MobilityRepository {
-    private val sets = MutableStateFlow(emptyList<PerformedSet>())
-    override val profile = MutableStateFlow(profile)
-    override val exercises = MutableStateFlow(exercises.toList())
-    override val drills = MutableStateFlow(MobilityCatalog.drills)
-    override val activeSession = MutableStateFlow<WorkoutSession?>(null)
-
-    override suspend fun startSession(startedAt: Instant, checkInId: Long?): Long = error("not used")
-
-    override suspend fun finishSession(id: Long, endedAt: Instant): Unit = error("not used")
-
-    override suspend fun save(profile: UserProfile) {
-        this.profile.value = profile
-    }
-
-    override suspend fun save(exercise: Exercise) {
-        exercises.value += exercise
-    }
-
-    override suspend fun delete(id: String) {
-        exercises.value = exercises.value.filter { it.id != id }
-    }
-
-    override fun setsSince(since: Instant): Flow<List<PerformedSet>> =
-        sets.map { all -> all.filter { it.completedAt >= since } }
-
-    override suspend fun add(sets: List<PerformedSet>) {
-        this.sets.value += sets
-    }
-}
 
 class UseCasesTest {
     private val clock = Clock.fixed(NOW, ZoneOffset.UTC)

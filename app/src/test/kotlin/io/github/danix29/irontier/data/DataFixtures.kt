@@ -9,6 +9,7 @@ import androidx.test.core.app.ApplicationProvider
 import io.github.danix29.irontier.data.local.AppDatabase
 import io.github.danix29.irontier.domain.checkin.CheckIn
 import io.github.danix29.irontier.domain.checkin.GeoPoint
+import io.github.danix29.irontier.domain.checkin.LocationFix
 import io.github.danix29.irontier.domain.model.ActivityLevel
 import io.github.danix29.irontier.domain.model.BiologicalSex
 import io.github.danix29.irontier.domain.model.Equipment
@@ -22,6 +23,7 @@ import io.github.danix29.irontier.domain.model.TrainingGoal
 import io.github.danix29.irontier.domain.model.UserProfile
 import io.github.danix29.irontier.domain.routine.RoutineExercise
 import io.github.danix29.irontier.domain.routine.SetTarget
+import io.github.danix29.irontier.domain.session.Workout
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
@@ -51,6 +53,12 @@ internal val CUSTOM_EXERCISE = Exercise(
 )
 
 internal val CHECK_IN = CheckIn(GYM, accuracyMeters = 12.5, capturedAt = NOW, photoFileName = "checkin_1.webp")
+
+internal val FIX = LocationFix(GYM, accuracyMeters = 12.5, capturedAt = NOW, isMock = false)
+
+internal val PHOTO = byteArrayOf(1, 2, 3)
+
+internal val WORKOUT = Workout("Torso", listOf(routineExercise("bench_press"), routineExercise("back_squat")))
 
 internal fun routineExercise(id: String) = RoutineExercise(id, sets = 3, target = SetTarget(6..10, 2), restSeconds = 120)
 

@@ -1,20 +1,28 @@
 package io.github.danix29.irontier.data.repository
 
-import io.github.danix29.irontier.data.CHECK_IN
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
 import io.github.danix29.irontier.data.CUSTOM_EXERCISE
+import io.github.danix29.irontier.data.FIX
 import io.github.danix29.irontier.data.NOW
+import io.github.danix29.irontier.data.PHOTO
+import io.github.danix29.irontier.data.WORKOUT
 import io.github.danix29.irontier.data.inMemoryDatabase
 import io.github.danix29.irontier.data.local.CatalogSeeder
+import io.github.danix29.irontier.data.local.PhotoStore
 import io.github.danix29.irontier.data.performedSet
 import io.github.danix29.irontier.data.routineExercise
 import io.github.danix29.irontier.domain.catalog.ExerciseCatalog
 import io.github.danix29.irontier.domain.catalog.MobilityCatalog
 import io.github.danix29.irontier.domain.model.WorkoutSession
 import io.github.danix29.irontier.domain.routine.Routine
+import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -28,7 +36,8 @@ class RoomRepositoriesTest {
     private val mobility = RoomMobilityRepository(database.mobility())
     private val routines = RoomRoutineRepository(database.routines())
     private val workouts = RoomWorkoutRepository(database.workouts())
-    private val checkIns = RoomCheckInRepository(database.checkIns())
+    private val folder = File(ApplicationProvider.getApplicationContext<Context>().cacheDir, "photos")
+    private val checkIns = RoomCheckInRepository(database.checkIns(), PhotoStore(folder))
 
     @After
     fun close() = database.close()
@@ -80,7 +89,7 @@ class RoomRepositoriesTest {
     fun `deleting a custom exercise cleans routines but keeps history`() = runTest {
         exercises.save(CUSTOM_EXERCISE)
         routines.save(Routine("Brazo", listOf(routineExercise(CUSTOM_EXERCISE.id), routineExercise("barbell_curl"))))
-        val set = performedSet(workouts.startSession(NOW, null), CUSTOM_EXERCISE.id)
+        val set = performedSet(workouts.startSession(NOW, null, WORKOUT), CUSTOM_EXERCISE.id)
         workouts.add(listOf(set))
 
         exercises.delete(CUSTOM_EXERCISE.id)
@@ -129,7 +138,7 @@ class RoomRepositoriesTest {
 
     @Test
     fun `sets are read from the requested instant on, in order`() = runTest {
-        val session = workouts.startSession(NOW.minusSeconds(100), null)
+        val session = workouts.startSession(NOW.minusSeconds(100), null, WORKOUT)
         val before = performedSet(session, at = NOW.minusMillis(1))
         val atLimit = performedSet(session, at = NOW)
         val after = performedSet(session, "back_squat", at = NOW.plusSeconds(60))
@@ -146,32 +155,83 @@ class RoomRepositoriesTest {
     @Test
     fun `only one session can be in progress`() = runTest {
         assertNull(workouts.activeSession.first())
-        val checkIn = checkIns.add(CHECK_IN)
-        val id = workouts.startSession(NOW, checkIn)
+        val checkIn = checkIns.add(FIX, PHOTO)
+        val id = workouts.startSession(NOW, checkIn, WORKOUT)
 
-        assertEquals(id, workouts.startSession(NOW.plusSeconds(1), null))
-        assertEquals(WorkoutSession(id, NOW, checkInId = checkIn), workouts.activeSession.first())
+        assertEquals(id, workouts.startSession(NOW.plusSeconds(1), null, WORKOUT))
+        assertEquals(WorkoutSession(id, NOW, checkInId = checkIn, title = WORKOUT.title, exercises = WORKOUT.exercises), workouts.activeSession.first())
 
         workouts.finishSession(id, NOW.plusSeconds(3600))
         assertNull(workouts.activeSession.first())
-        assertTrue(workouts.startSession(NOW.plusSeconds(7200), null) != id)
+        assertTrue(workouts.startSession(NOW.plusSeconds(7200), null, WORKOUT) != id)
     }
 
     @Test
     fun `a clock moving backwards cannot corrupt a session`() = runTest {
-        val id = workouts.startSession(NOW, null)
+        val id = workouts.startSession(NOW, null, WORKOUT)
 
         workouts.finishSession(id, NOW.minusSeconds(3600))
 
-        assertEquals(NOW, database.workouts().getSessions().single().endedAt)
+        assertEquals(NOW, database.workouts().getSessions().single().session.endedAt)
     }
 
     @Test
-    fun `check-ins are listed newest first`() = runTest {
-        val old = CHECK_IN.copy(capturedAt = NOW.minusSeconds(86_400), photoFileName = "old.webp")
-        val oldId = checkIns.add(old)
-        val newId = checkIns.add(CHECK_IN)
+    fun `check-ins are listed newest first with their photos`() = runTest {
+        val oldId = checkIns.add(FIX.copy(capturedAt = NOW.minusSeconds(86_400)), PHOTO)
+        val newId = checkIns.add(FIX, PHOTO)
 
-        assertEquals(listOf(CHECK_IN.copy(id = newId), old.copy(id = oldId)), checkIns.checkIns.first())
+        val stored = checkIns.checkIns.first()
+        assertEquals(listOf(newId, oldId), stored.map { it.id })
+        assertEquals(FIX.point, stored.first().point)
+        stored.forEach { assertArrayEquals(PHOTO, checkIns.photoOf(it).readBytes()) }
+    }
+
+    @Test
+    fun `deleting a check-in removes its photo but not the session`() = runTest {
+        val session = workouts.startSession(NOW, checkIns.add(FIX, PHOTO), WORKOUT)
+        val checkIn = checkIns.checkIns.first().single()
+
+        checkIns.delete(checkIn)
+
+        assertFalse(checkIns.photoOf(checkIn).exists())
+        assertEquals(emptyList<String>(), folder.list()!!.toList())
+        val active = workouts.activeSession.first()!!
+        assertEquals(session, active.id)
+        assertNull(active.checkInId)
+    }
+
+    @Test
+    fun `the plan of a session can change without touching the routine`() = runTest {
+        val routine = routines.save(Routine("Torso", WORKOUT.exercises))
+        val session = workouts.startSession(NOW, null, WORKOUT)
+        val changed = listOf(routineExercise("plank")) + WORKOUT.exercises
+
+        workouts.updateExercises(session, changed)
+
+        assertEquals(changed, workouts.activeSession.first()!!.exercises)
+        assertEquals(WORKOUT.exercises, routines.routines.first().single { it.id == routine }.exercises)
+    }
+
+    @Test
+    fun `undo removes only the last set of that exercise`() = runTest {
+        val session = workouts.startSession(NOW, null, WORKOUT)
+        val first = performedSet(session)
+        val other = performedSet(session, "back_squat", at = NOW.plusSeconds(2))
+        workouts.add(listOf(first, performedSet(session, at = NOW.plusSeconds(1)), other))
+
+        workouts.deleteLastSet(session, "bench_press")
+
+        assertEquals(listOf(first, other), workouts.setsSince(NOW).first())
+    }
+
+    @Test
+    fun `discarding a session deletes its sets`() = runTest {
+        val session = workouts.startSession(NOW, null, WORKOUT)
+        workouts.add(listOf(performedSet(session)))
+
+        workouts.discardSession(session)
+
+        assertNull(workouts.activeSession.first())
+        assertTrue(workouts.setsSince(NOW).first().isEmpty())
     }
 }
