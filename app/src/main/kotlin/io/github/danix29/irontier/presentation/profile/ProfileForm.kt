@@ -33,6 +33,9 @@ data class ProfileForm(
             null
         }
 
+    /** Before this, an invalid date only means that the user has not finished typing. */
+    val isBirthDateWritten: Boolean get() = day.isNotEmpty() && month.isNotEmpty() && year.length == 4
+
     fun isBirthDateValid(today: LocalDate): Boolean =
         birthDate?.let { Period.between(it, today).years in UserProfile.AGE_RANGE && it <= today } ?: false
 
