@@ -30,3 +30,7 @@ tasks.register("testDebugUnitTest") {
     description = "Alias of :domain:test."
     dependsOn(tasks.test)
 }
+
+tasks.jacocoTestReport {
+    reports.xml.required = true
+}

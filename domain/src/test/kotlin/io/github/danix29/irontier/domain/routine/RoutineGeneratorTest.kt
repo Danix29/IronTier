@@ -213,12 +213,12 @@ class RoutineGeneratorTest {
             MuscleRecovery(fatigue, RecoveryStatus.RECOVERED, null, 0.0)
         }
 
-        assertEquals(DayFocus.LOWER, NextDaySelector.select(plan, tiredUpper)?.focus)
-        assertEquals(plan.days.first(), NextDaySelector.select(plan, emptyMap()))
+        assertEquals(DayFocus.LOWER, plan.days[NextDaySelector.select(plan, tiredUpper, NOW)!!].focus)
+        assertEquals(0, NextDaySelector.select(plan, emptyMap(), NOW))
     }
 
     @Test
     fun `there is no next day without exercises`() {
-        assertNull(NextDaySelector.select(generate(exercises = emptyList()), emptyMap()))
+        assertNull(NextDaySelector.select(generate(exercises = emptyList()), emptyMap(), NOW))
     }
 }

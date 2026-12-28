@@ -2,10 +2,14 @@ package io.github.danix29.irontier.domain.repository
 
 import io.github.danix29.irontier.domain.backup.BackupSummary
 import io.github.danix29.irontier.domain.backup.ImportResult
+import io.github.danix29.irontier.domain.body.BaselineMark
 import io.github.danix29.irontier.domain.catalog.MobilityDrill
 import io.github.danix29.irontier.domain.checkin.CheckIn
 import io.github.danix29.irontier.domain.checkin.GeoPoint
 import io.github.danix29.irontier.domain.checkin.LocationFix
+import io.github.danix29.irontier.domain.coach.CoachSettings
+import io.github.danix29.irontier.domain.gym.GymProfile
+import io.github.danix29.irontier.domain.gym.OccupancyReport
 import io.github.danix29.irontier.domain.model.Exercise
 import io.github.danix29.irontier.domain.model.FinishedSession
 import io.github.danix29.irontier.domain.model.PerformedSet
@@ -35,6 +39,41 @@ interface GymRepository {
     suspend fun saveUsualGym(point: GeoPoint)
 
     suspend fun clearUsualGym()
+}
+
+interface BaselineRepository {
+    /** At most one per exercise. */
+    val marks: Flow<List<BaselineMark>>
+
+    /** Creates or replaces the mark of its exercise. */
+    suspend fun saveMark(mark: BaselineMark)
+
+    suspend fun deleteMark(exerciseId: String)
+}
+
+interface CoachRepository {
+    val coachSettings: Flow<CoachSettings>
+
+    suspend fun save(settings: CoachSettings)
+}
+
+/** Gyms described by their equipment. Where the usual one is for check-ins belongs to [GymRepository]. */
+interface GymProfileRepository {
+    val gyms: Flow<List<GymProfile>>
+
+    val activeGym: Flow<GymProfile>
+
+    val occupancyReports: Flow<List<OccupancyReport>>
+
+    /** Creates or updates a gym. Built-in ones can be edited too. */
+    suspend fun saveGym(gym: GymProfile)
+
+    /** Deletes a gym created by the user, or puts a built-in one back as it came. */
+    suspend fun deleteGym(id: String)
+
+    suspend fun selectGym(id: String)
+
+    suspend fun addReport(report: OccupancyReport)
 }
 
 interface SettingsRepository {
@@ -74,6 +113,9 @@ interface WorkoutRepository {
 
     /** Start of every finished session opened by a check-in that still exists. */
     val verifiedStarts: Flow<List<Instant>>
+
+    /** Start of every finished session, oldest first. */
+    val finishedStarts: Flow<List<Instant>>
 
     /** The whole history of an exercise, oldest first. */
     suspend fun setsOf(exerciseId: String): List<PerformedSet>

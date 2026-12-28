@@ -1,9 +1,13 @@
 package io.github.danix29.irontier.domain.tier
 
+import io.github.danix29.irontier.domain.body.BaselineEvaluator
+import io.github.danix29.irontier.domain.body.BaselineMark
+import io.github.danix29.irontier.domain.body.BodyComposition
 import io.github.danix29.irontier.domain.model.BiologicalSex
 import io.github.danix29.irontier.domain.model.Exercise
 import io.github.danix29.irontier.domain.model.MuscleGroup
 import io.github.danix29.irontier.domain.model.PerformedSet
+import io.github.danix29.irontier.domain.model.UserProfile
 import java.time.Duration
 import java.time.Instant
 
@@ -29,6 +33,22 @@ data class TierReport(val global: TierRank, val muscles: Map<MuscleGroup, Muscle
  * They can only discount, so junk volume never buys a tier. The weights are an own design choice.
  */
 class TierCalculator {
+    /** With the marks and the body composition of the user, so that muscles are ranked from the first day. */
+    fun evaluate(
+        profile: UserProfile,
+        sets: List<PerformedSet>,
+        exercises: Map<String, Exercise>,
+        now: Instant,
+        marks: List<BaselineMark>,
+    ): TierReport = evaluate(
+        sex = profile.sex,
+        sets = sets,
+        exercises = exercises,
+        now = now,
+        baselines = BaselineEvaluator.strengths(marks, exercises, profile, now),
+        bodyScale = BodyComposition.strengthScale(profile),
+    )
+
     fun evaluate(
         sex: BiologicalSex,
         sets: List<PerformedSet>,

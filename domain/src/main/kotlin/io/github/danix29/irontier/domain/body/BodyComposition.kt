@@ -83,7 +83,7 @@ data class BodyComposition(
         fun referenceWeightKg(profile: UserProfile): Double? =
             of(profile)?.takeIf { it.isReliable }?.let { it.leanMassKg / (1 - ordinaryBodyFat(profile.sex)) }
 
-        /** Body weight to compare strength with, as a multiple of the real one. 1 when lean mass is unknown. */
+        /** Rule R097: body weight to compare strength with, as a multiple of the real one. 1 when lean mass is unknown. */
         fun strengthScale(profile: UserProfile): Double {
             val lean = of(profile)?.leanMassKg ?: return 1.0
             return (lean / (1 - ordinaryBodyFat(profile.sex)) / profile.weightKg).coerceIn(STRENGTH_SCALE_RANGE)

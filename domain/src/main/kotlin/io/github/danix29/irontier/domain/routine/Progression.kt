@@ -79,6 +79,7 @@ class ProgressionEngine {
     private fun amountStep(exercise: Exercise): Int =
         if (exercise.loadType == LoadType.DURATION) SECONDS_STEP else 1
 
+    /** Rule R056: lower body compounds climb twice as fast. */
     private fun increased(weightKg: Double, exercise: Exercise): Double {
         val isLowerCompound = exercise.mechanic == Mechanic.COMPOUND && exercise.primaryMuscles.any { it in LOWER_BODY }
         val steps = if (isLowerCompound) 2 else 1

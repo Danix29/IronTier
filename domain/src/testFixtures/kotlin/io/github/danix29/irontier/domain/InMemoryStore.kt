@@ -1,16 +1,24 @@
 package io.github.danix29.irontier.domain
 
+import io.github.danix29.irontier.domain.body.BaselineMark
 import io.github.danix29.irontier.domain.catalog.MobilityCatalog
 import io.github.danix29.irontier.domain.checkin.CheckIn
 import io.github.danix29.irontier.domain.checkin.GeoPoint
 import io.github.danix29.irontier.domain.checkin.LocationFix
+import io.github.danix29.irontier.domain.coach.CoachSettings
+import io.github.danix29.irontier.domain.gym.GymCatalog
+import io.github.danix29.irontier.domain.gym.GymProfile
+import io.github.danix29.irontier.domain.gym.OccupancyReport
 import io.github.danix29.irontier.domain.model.Exercise
 import io.github.danix29.irontier.domain.model.FinishedSession
 import io.github.danix29.irontier.domain.model.PerformedSet
 import io.github.danix29.irontier.domain.model.UserProfile
 import io.github.danix29.irontier.domain.model.WorkoutSession
+import io.github.danix29.irontier.domain.repository.BaselineRepository
 import io.github.danix29.irontier.domain.repository.CheckInRepository
+import io.github.danix29.irontier.domain.repository.CoachRepository
 import io.github.danix29.irontier.domain.repository.ExerciseRepository
+import io.github.danix29.irontier.domain.repository.GymProfileRepository
 import io.github.danix29.irontier.domain.repository.GymRepository
 import io.github.danix29.irontier.domain.repository.MobilityRepository
 import io.github.danix29.irontier.domain.repository.ProfileRepository
@@ -37,7 +45,10 @@ class InMemoryStore(
     GymRepository,
     CheckInRepository,
     RoutineRepository,
-    SettingsRepository {
+    SettingsRepository,
+    BaselineRepository,
+    CoachRepository,
+    GymProfileRepository {
     val sets = MutableStateFlow(emptyList<PerformedSet>())
     override val profile = MutableStateFlow(profile)
     override val exercises = MutableStateFlow(exercises.toList())
@@ -47,6 +58,41 @@ class InMemoryStore(
     override val checkIns = MutableStateFlow(emptyList<CheckIn>())
     override val routines = MutableStateFlow(emptyList<Routine>())
     override val settings = MutableStateFlow(TrainingSettings())
+
+    override val marks = MutableStateFlow(emptyList<BaselineMark>())
+    override val coachSettings = MutableStateFlow(CoachSettings())
+    override val gyms = MutableStateFlow(GymCatalog.gyms)
+    override val activeGym = MutableStateFlow(GymCatalog.BASIC_FIT_HILADOS)
+    override val occupancyReports = MutableStateFlow(emptyList<OccupancyReport>())
+
+    override suspend fun saveMark(mark: BaselineMark) {
+        marks.value = marks.value.filter { it.exerciseId != mark.exerciseId } + mark
+    }
+
+    override suspend fun deleteMark(exerciseId: String) {
+        marks.value = marks.value.filter { it.exerciseId != exerciseId }
+    }
+
+    override suspend fun save(settings: CoachSettings) {
+        coachSettings.value = settings
+    }
+
+    override suspend fun saveGym(gym: GymProfile) {
+        gyms.value = gyms.value.filter { it.id != gym.id } + gym
+        if (activeGym.value.id == gym.id) activeGym.value = gym
+    }
+
+    override suspend fun deleteGym(id: String) {
+        gyms.value = gyms.value.filter { it.id != id }
+    }
+
+    override suspend fun selectGym(id: String) {
+        activeGym.value = gyms.value.first { it.id == id }
+    }
+
+    override suspend fun addReport(report: OccupancyReport) {
+        occupancyReports.value += report
+    }
 
     override suspend fun save(profile: UserProfile) {
         this.profile.value = profile
@@ -67,6 +113,8 @@ class InMemoryStore(
 
     override val verifiedStarts: Flow<List<Instant>> =
         finished.map { sessions -> sessions.filter { it.checkInId != null }.map { it.startedAt } }
+
+    override val finishedStarts: Flow<List<Instant>> = finished.map { sessions -> sessions.map { it.startedAt }.sorted() }
 
     override suspend fun setsOf(exerciseId: String): List<PerformedSet> = sets.value.filter { it.exerciseId == exerciseId }
 
