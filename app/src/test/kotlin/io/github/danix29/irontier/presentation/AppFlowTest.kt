@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.core.content.getSystemService
@@ -26,6 +27,7 @@ import io.github.danix29.irontier.data.FIX
 import io.github.danix29.irontier.data.PHOTO
 import io.github.danix29.irontier.data.PROFILE
 import io.github.danix29.irontier.data.WORKOUT
+import io.github.danix29.irontier.domain.repository.BaselineRepository
 import io.github.danix29.irontier.domain.repository.CheckInRepository
 import io.github.danix29.irontier.domain.repository.ProfileRepository
 import io.github.danix29.irontier.domain.repository.RoutineRepository
@@ -61,6 +63,7 @@ class AppFlowTest {
     @Inject lateinit var profiles: ProfileRepository
     @Inject lateinit var checkIns: CheckInRepository
     @Inject lateinit var workouts: WorkoutRepository
+    @Inject lateinit var baselines: BaselineRepository
     @Inject lateinit var routines: RoutineRepository
 
     @Before
@@ -100,7 +103,16 @@ class AppFlowTest {
         compose.onNodeWithText("Altura (cm)").performTextInput("180")
         compose.onNodeWithText("Guardar").assertIsEnabled().performClick()
 
-        waitFor("Sin rango")
+        waitFor("¿Qué levantas ya?")
+        tap("Press de banca")
+        waitFor("Peso (kg)")
+        compose.onNodeWithText("Peso (kg)").performTextInput("80")
+        compose.onNodeWithText("Repeticiones").performTextInput("5")
+        compose.onNodeWithText("Guardar").performScrollTo().performClick()
+        waitFor("80 kg × 5")
+        tap("Continuar")
+        waitFor("Cuerpo")
+        assertEquals("bench_press", compose.inBackground { baselines.marks.first() }.single().exerciseId)
         assertEquals(78.5, compose.inBackground { profiles.profile.first() }!!.weightKg, 0.0)
     }
 

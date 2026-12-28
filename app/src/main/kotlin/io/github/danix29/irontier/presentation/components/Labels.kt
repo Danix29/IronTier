@@ -24,6 +24,7 @@ import io.github.danix29.irontier.domain.recovery.RecoveryStatus
 import io.github.danix29.irontier.domain.routine.DayFocus
 import io.github.danix29.irontier.domain.social.SocialError
 import io.github.danix29.irontier.domain.tier.Tier
+import io.github.danix29.irontier.presentation.profile.BodyFatInput
 import kotlin.math.roundToInt
 
 @get:StringRes
@@ -236,4 +237,12 @@ val MealSlot.label: Int
         MealSlot.SNACK -> R.string.meal_snack
         MealSlot.POST_WORKOUT -> R.string.meal_post_workout
         MealSlot.DINNER -> R.string.meal_dinner
+    }
+
+@get:StringRes
+val BodyFatInput.label: Int
+    get() = when (this) {
+        BodyFatInput.UNKNOWN -> R.string.body_fat_unknown
+        BodyFatInput.KNOWN -> R.string.body_fat_known
+        BodyFatInput.TAPE -> R.string.body_fat_tape
     }
