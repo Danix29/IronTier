@@ -31,4 +31,11 @@ describe("download link", () => {
     github({ [LATEST]: new Error("network") });
     expect(await download()).toBe("/?pronto");
   });
+
+  it("tells the app where the details of the latest version are", async () => {
+    const response = await SELF.fetch("https://irontier.test/android/version", { redirect: "manual" });
+    expect(response.status).toBe(302);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("location")).toBe("https://github.com/Danix29/IronTier/releases/latest/download/irontier.json");
+  });
 });

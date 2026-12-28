@@ -49,15 +49,19 @@ Tras crear las tablas, la migración llama a `CatalogSeeder.seed(db)`, que preca
 
 La **copia de seguridad** pasa a la versión 2. Las copias 1 se siguen importando: los campos nuevos tienen valor por defecto.
 
+## Migración 4 → 5 (v0.2.0)
+
+Solo añade dos índices: `performed_sets(exercise_id, completed_at)`, para el historial de cada ejercicio, y `workout_sessions(ended_at, started_at)`, para la sesión activa y el historial. Es una `AutoMigration`.
+
 ## Copia de seguridad
 
 Un único archivo JSON con `format`, `version` y todos los datos del usuario, sin el catálogo, las fotos, los ajustes ni la identidad online, que tiene su propia clave de recuperación. Los ajustes son del móvil y sobreviven a una importación.
 
-- **Importar reemplaza** todos los datos. Antes se valida el archivo entero, incluidas las referencias entre registros. Si algo falla, no se modifica nada.
+- **Importar reemplaza** todos los datos, borra las fotos que quedan sin check-in, sale de la sala y vuelve a enviar el resumen. Antes se valida el archivo entero, incluidas las referencias entre registros. Si algo falla, no se modifica nada.
 - **Versiones:** un archivo de una versión futura se rechaza con `UnsupportedVersion`. `backup-v1.json` y `backup-v2.json` (tests) fijan los formatos y deben poder leerse siempre.
 - **Límite:** 64 MB, para no agotar la memoria si se elige otro archivo por error.
 - **Privacidad:** el archivo no va cifrado e incluye perfil, ubicación del gimnasio y coordenadas de los check-ins.
 
 ## CSV
 
-Hay dos, solo como salida: no se pueden importar. `SetCsv` escribe una fila por serie y `DiaryCsv` una por alimento o vaso de agua. Siguen RFC 4180, con coma como separador, punto decimal y fechas UTC. Los textos que empiezan por `=`, `+`, `-` o `@` se neutralizan para que una hoja de cálculo no los ejecute como fórmulas.
+Hay dos, solo como salida: no se pueden importar. `SetCsv` escribe una fila por serie y `DiaryCsv` una por alimento o vaso de agua. Siguen RFC 4180, con coma como separador, punto decimal y fechas UTC. Se escriben fila a fila, sin montar el archivo en memoria. Los textos que empiezan por `=`, `+`, `-` o `@`, también tras espacios, se neutralizan para que una hoja de cálculo no los ejecute como fórmulas.

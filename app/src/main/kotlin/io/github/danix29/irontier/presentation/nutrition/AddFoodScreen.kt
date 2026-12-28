@@ -16,6 +16,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -69,12 +70,10 @@ fun AddFoodRoute(onRecipes: () -> Unit, onBack: () -> Unit, viewModel: AddFoodVi
     val state by viewModel.state.collectAsStateWithLifecycle()
     val catalog by viewModel.catalog.collectAsStateWithLifecycle()
     val current = state ?: return Loading()
-    AddFoodScreen(
-        current,
-        AddFoodActions(viewModel::search, viewModel::log, { viewModel.log(it, catalog) }, viewModel::save, viewModel::delete, viewModel::delete),
-        onRecipes,
-        onBack,
-    )
+    val actions = remember(viewModel, catalog) {
+        AddFoodActions(viewModel::search, viewModel::log, { viewModel.log(it, catalog) }, viewModel::save, viewModel::delete, viewModel::delete)
+    }
+    AddFoodScreen(current, actions, onRecipes, onBack)
 }
 
 @Composable
@@ -172,7 +171,7 @@ private fun FoodRow(food: Food, onClick: () -> Unit) {
 /** By portions or by grams, with what it adds up to. */
 @Composable
 private fun AmountSheet(food: Food, onAdd: (Double) -> Unit, onEdit: (() -> Unit)?, onDismiss: () -> Unit) {
-    var grams by rememberSaveable(food.id) { mutableStateOf(food.portionGrams) }
+    var grams by rememberSaveable(food.id) { mutableDoubleStateOf(food.portionGrams) }
     var byPortions by rememberSaveable(food.id) { mutableStateOf(true) }
     var isTyping by rememberSaveable { mutableStateOf(false) }
     val unit = if (byPortions) food.portionGrams else 1.0

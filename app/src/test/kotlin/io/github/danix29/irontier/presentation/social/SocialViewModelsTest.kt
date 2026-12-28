@@ -24,6 +24,7 @@ import java.time.Clock
 import java.time.Duration
 import java.time.LocalDate
 import java.time.ZoneOffset
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
@@ -152,6 +153,29 @@ class SocialViewModelsTest {
 
         assertTrue(account.privacy.value.invisible)
         assertEquals(listOf(R.string.privacy_pending), messages)
+    }
+
+    @Test
+    fun `no switch is lost while the previous one travels`() = runTest {
+        account.answer = CompletableDeferred()
+        val viewModel = OnlineViewModel(account)
+        val (first, second) = SocialPrivacy(sharePhotos = true) to SocialPrivacy(sharePhotos = true, invisible = true)
+
+        viewModel.save(first)
+        viewModel.save(second)
+
+        assertEquals(listOf(first, second), account.saved)
+    }
+
+    @Test
+    fun `the room is only connected while the app is visible`() = runTest {
+        val viewModel = RoomAlertsViewModel(social, store, social)
+
+        viewModel.pause()
+        assertTrue(social.isPaused)
+        viewModel.resume()
+
+        assertFalse(social.isPaused)
     }
 
     @Test

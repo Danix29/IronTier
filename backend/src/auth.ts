@@ -1,3 +1,4 @@
+import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { fromBase64url, toBase64url } from "./codes";
 import { ApiError, invalid } from "./errors";
@@ -16,7 +17,8 @@ export interface User {
 
 export type AppEnv = { Bindings: Env; Variables: { user: User; body: Uint8Array<ArrayBuffer> } };
 
-const MAX_CLOCK_SKEW_MS = 5 * 60_000;
+/** Also how long a signature must be remembered. A phone further off corrects itself with the time of the refusal. */
+const MAX_CLOCK_SKEW_MS = 2 * 60_000;
 const HEADER = /^IronTier ([A-Za-z0-9_-]{22})\.(\d{13})\.([A-Za-z0-9_-]{86})$/;
 const encoder = new TextEncoder();
 
@@ -24,6 +26,7 @@ interface Credentials {
   userId: string;
   time: string;
   signature: Uint8Array<ArrayBuffer>;
+  encoded: string;
 }
 
 const unauthorized = (): ApiError => new ApiError(401, "unauthorized");
@@ -31,10 +34,10 @@ const unauthorized = (): ApiError => new ApiError(401, "unauthorized");
 function credentialsOf(request: Request): Credentials {
   const [, userId, time, encoded] = HEADER.exec(request.headers.get("authorization") ?? "") ?? [];
   const signature = fromBase64url(encoded ?? "");
-  if (!userId || !time || !signature) throw unauthorized();
+  if (!userId || !time || !encoded || !signature) throw unauthorized();
   const now = Date.now();
   if (Math.abs(now - Number(time)) > MAX_CLOCK_SKEW_MS) throw new ApiError(401, "clock_skew", { now });
-  return { userId, time, signature };
+  return { userId, time, signature, encoded };
 }
 
 /** The signature covers everything that identifies the request, so none of it can be swapped. */
@@ -60,6 +63,20 @@ export async function userIdOf(publicKey: string): Promise<string> {
 export async function limit(limiter: RateLimit, key: string): Promise<void> {
   const { success } = await limiter.limit({ key });
   if (!success) throw new ApiError(429, "too_many_requests");
+}
+
+/** For what an address could multiply by creating accounts. */
+export const limitByIp = (c: Context<AppEnv>, limiter: RateLimit, action: string): Promise<void> =>
+  limit(limiter, `${action}-ip:${c.req.header("cf-connecting-ip") ?? "unknown"}`);
+
+/** Whoever copies a request that changes something cannot send it again. */
+async function useOnce(db: D1Database, { userId, time, encoded }: Credentials): Promise<void> {
+  const [, inserted] = await db.batch([
+    db.prepare("DELETE FROM used_signatures WHERE user_id = ? AND time < ?").bind(userId, Date.now() - MAX_CLOCK_SKEW_MS),
+    db.prepare("INSERT OR IGNORE INTO used_signatures VALUES (?, ?, ?)").bind(userId, Number(time), encoded),
+  ]);
+  // The app signs it again: its own network layer may have repeated a request whose answer was lost.
+  if (!inserted!.meta.changes) throw new ApiError(401, "replayed");
 }
 
 /** Reads the body once, bounded, because the signature needs its exact bytes. */
@@ -100,6 +117,7 @@ export const authenticate = createMiddleware<AppEnv>(async (c, next) => {
   await verify(c.req.raw, c.get("body"), user.public_key, credentials);
   // After verifying, so nobody can use up the limit of someone else.
   await limit(c.env.LIMIT_USER, user.id);
+  if (c.req.method !== "GET" || c.req.header("upgrade")) await useOnce(c.env.DB, credentials);
   c.set("user", user);
   await next();
 });

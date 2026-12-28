@@ -3,18 +3,21 @@ package io.github.danix29.irontier.data.backup
 import android.util.Log
 import androidx.room.withTransaction
 import io.github.danix29.irontier.data.local.AppDatabase
+import io.github.danix29.irontier.data.local.PhotoStore
 import io.github.danix29.irontier.data.local.toDomain
 import io.github.danix29.irontier.data.local.toEntity
 import io.github.danix29.irontier.data.local.toExerciseEntities
 import io.github.danix29.irontier.data.local.toItemEntities
 import io.github.danix29.irontier.data.local.toSessionEntities
 import io.github.danix29.irontier.data.preferences.UserPreferencesStore
+import io.github.danix29.irontier.data.social.SENT_SUMMARY
 import io.github.danix29.irontier.domain.backup.BackupSummary
 import io.github.danix29.irontier.domain.backup.ImportResult
 import io.github.danix29.irontier.domain.repository.BackupRepository
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.OutputStream
+import java.io.Writer
 import java.time.Clock
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.first
@@ -23,6 +26,7 @@ import kotlinx.coroutines.withContext
 internal class LocalBackupRepository(
     private val database: AppDatabase,
     private val preferences: UserPreferencesStore,
+    private val photos: PhotoStore,
     private val clock: Clock,
     private val ioDispatcher: CoroutineDispatcher,
     private val maxFileBytes: Int = DEFAULT_MAX_FILE_BYTES,
@@ -35,18 +39,18 @@ internal class LocalBackupRepository(
     }
 
     override suspend fun exportCsv(output: OutputStream): Int = withContext(ioDispatcher) {
-        val exercises = database.exercises().getAll().associate { it.id to it.toDomain() }
-        val sets = database.workouts().getSets().map { it.toDomain() }
-        output.write(SetCsv.encode(sets, exercises).encodeToByteArray())
-        output.flush()
+        val (sets, names) = database.withTransaction {
+            database.workouts().getSets() to database.exercises().getAll().associate { it.id to it.name }
+        }
+        output.writeText { writer -> SetCsv.write(writer, sets.asSequence().map { it.toDomain() }, names) }
         sets.size
     }
 
     override suspend fun exportDiaryCsv(output: OutputStream): Int = withContext(ioDispatcher) {
-        val entries = database.diary().getEntries().map { it.toDomain() }
-        val water = database.diary().getWater().map { it.toDomain() }
-        output.write(DiaryCsv.encode(entries, water).encodeToByteArray())
-        output.flush()
+        val (entries, water) = database.withTransaction { database.diary().getEntries() to database.diary().getWater() }
+        output.writeText { writer ->
+            DiaryCsv.write(writer, entries.asSequence().map { it.toDomain() }, water.asSequence().map { it.toDomain() })
+        }
         entries.size + water.size
     }
 
@@ -55,7 +59,9 @@ internal class LocalBackupRepository(
             ?: return@withContext ImportResult.InvalidFile("larger than $maxFileBytes bytes")
         try {
             val snapshot = BackupCodec.decode(content.decodeToString())
+            val oldPhotos = photos.names()
             replaceEverythingWith(snapshot)
+            (oldPhotos - snapshot.checkIns.mapTo(mutableSetOf()) { it.photoFileName }).forEach(photos::delete)
             ImportResult.Success(snapshot.summary)
         } catch (error: UnsupportedBackupVersionException) {
             ImportResult.UnsupportedVersion(error.version)
@@ -106,6 +112,7 @@ internal class LocalBackupRepository(
         database.workouts().insertSets(snapshot.sets.map { it.toEntity() })
 
         replaceCoachData(snapshot)
+        database.social().remove(SENT_SUMMARY) // It described the replaced data.
 
         preferences.replaceAll(
             snapshot.profile, snapshot.usualGym, snapshot.coach, snapshot.activeGymId, snapshot.waterAdjustmentMl,
@@ -128,6 +135,12 @@ internal class LocalBackupRepository(
         snapshot.meals.forEach { database.diary().saveMeal(it.toEntity(), it.toItemEntities()) }
         database.diary().insertEntries(snapshot.foodEntries.map { it.toEntity() })
         database.diary().insertWater(snapshot.water.map { it.toEntity() })
+    }
+
+    /** Row by row and after the transaction: the file may be in a slow cloud, and the database cannot wait for it. */
+    private fun OutputStream.writeText(write: (Writer) -> Unit) = bufferedWriter().let {
+        write(it)
+        it.flush()
     }
 
     /** Null when there is more than [limit] bytes: the user may pick any file, even a huge video. */

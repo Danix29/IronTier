@@ -6,9 +6,12 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
 class SetCsvTest {
+    private fun csvOf(exerciseId: String, names: Map<String, String>) =
+        buildString { SetCsv.write(this, sequenceOf(performedSet(1, exerciseId)), names) }
+
     private fun nameColumn(name: String): String {
         val exercise = CUSTOM_EXERCISE.copy(name = name)
-        val csv = SetCsv.encode(listOf(performedSet(1, exercise.id)), mapOf(exercise.id to exercise))
+        val csv = csvOf(exercise.id, mapOf(exercise.id to exercise.name))
         return csv.substringAfter("custom_1,").substringBefore(",42.5")
     }
 
@@ -21,11 +24,14 @@ class SetCsvTest {
     fun `a name cannot become a formula`() {
         assertEquals("'=1+1", nameColumn("=1+1"))
         assertEquals("'@SUM", nameColumn("@SUM"))
+        assertEquals("'  =1+1", nameColumn("  =1+1"))
+        assertEquals("\"'\n=1+1\"", nameColumn("\n=1+1"))
+        assertEquals("' \u00A0-1", nameColumn(" \u00A0-1"))
     }
 
     @Test
     fun `sets of deleted exercises keep their id`() {
-        val row = SetCsv.encode(listOf(performedSet(1, "deleted")), emptyMap()).lines()[1]
+        val row = csvOf("deleted", emptyMap()).lines()[1]
 
         assertEquals("deleted,,42.5", row.split(",", limit = 3)[2].substringBefore(",8,"))
     }

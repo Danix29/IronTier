@@ -155,6 +155,12 @@ internal abstract class WorkoutDao {
     @Query("SELECT * FROM performed_sets WHERE exercise_id = :exerciseId ORDER BY completed_at, id")
     abstract suspend fun getSetsOf(exerciseId: String): List<PerformedSetEntity>
 
+    @Query(
+        "SELECT * FROM performed_sets WHERE exercise_id IN (:exerciseIds) AND completed_at < :before " +
+            "AND session_id != :exceptSessionId ORDER BY completed_at, id",
+    )
+    abstract suspend fun getSetsBefore(exerciseIds: Set<String>, before: Instant, exceptSessionId: Long): List<PerformedSetEntity>
+
     @Transaction
     @Query("SELECT * FROM workout_sessions WHERE id = :id AND ended_at IS NOT NULL")
     abstract suspend fun getFinishedSession(id: Long): FinishedSessionRow?

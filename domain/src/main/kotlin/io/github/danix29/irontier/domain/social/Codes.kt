@@ -5,6 +5,9 @@ private const val SCHEME = "irontier://"
 /** No I, O, 0 or 1, so a code can be dictated without mistakes. The backend draws from the same set. */
 private const val SYMBOL = "[2-9A-HJ-NP-Z]"
 
+/** Some readers and keyboards change the case of a link. */
+private fun String.withoutLink(prefix: String): String = trim().uppercase().removePrefix(prefix.uppercase())
+
 /** Identifies a user to their friends. It grants nothing by itself: requests must be accepted. */
 @JvmInline
 value class FriendCode(val value: String) {
@@ -23,7 +26,7 @@ value class FriendCode(val value: String) {
 
         /** Reads what a person types or a QR contains; null when it is not a friend code. */
         fun parse(text: String): FriendCode? =
-            LOOSE.matchEntire(text.trim().removePrefix(LINK_PREFIX).uppercase())?.let { FriendCode("$PREFIX-${it.groupValues[1]}") }
+            LOOSE.matchEntire(text.withoutLink(LINK_PREFIX))?.let { FriendCode("$PREFIX-${it.groupValues[1]}") }
     }
 }
 
@@ -42,6 +45,6 @@ value class RoomCode(val value: String) {
         private val FORMAT = Regex("$SYMBOL{6}")
 
         fun parse(text: String): RoomCode? =
-            text.trim().removePrefix(LINK_PREFIX).uppercase().takeIf(FORMAT::matches)?.let(::RoomCode)
+            text.withoutLink(LINK_PREFIX).takeIf(FORMAT::matches)?.let(::RoomCode)
     }
 }

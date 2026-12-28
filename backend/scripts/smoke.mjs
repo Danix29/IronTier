@@ -88,6 +88,7 @@ function webp(size) {
   bytes.writeUInt32LE(size - 8, 4);
   bytes.write("WEBPVP8 ", 8);
   bytes.writeUInt32LE(size - 20, 16);
+  bytes.set([0x10, 0, 0, 0x9d, 0x01, 0x2a], 20); // Key frame and start code.
   return bytes;
 }
 
@@ -117,6 +118,8 @@ try {
     }
     const link = await fetch(`${base}/android`, { redirect: "manual" });
     assert.equal(link.status, 302);
+    const version = await fetch(`${base}/android/version`, { redirect: "manual" });
+    assert.match(version.headers.get("location"), /irontier\.json$/);
     return link.headers.get("location").startsWith("https://github.com/") ? "APK published" : "APK not published yet";
   });
   await step("registers with Ed25519 (D1 write)", async () => {

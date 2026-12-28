@@ -6,20 +6,20 @@ Para la auditoría externa de eficiencia, batería, memoria y errores. Cifras de
 
 | Medida | Valor |
 |---|---|
-| APK release, R8, sin firmar | 3,77 MB (la v0.1.0: 3,49 MB) |
+| APK release, R8, sin firmar | 3,81 MB (la v0.1.0: 3,49 MB) |
 | APK debug | 24,4 MB |
 | App web | 1,1 MB de JavaScript, 315 KB comprimido |
 | `verifyNetworkHygiene` | Correcto |
-| `lintDebug` | 0 errores, 12 avisos |
+| `lintDebug` | 0 errores, 2 avisos: hay versiones más nuevas de Gradle y JUnit |
 
 | Suite | Pruebas | Fallos |
 |---|---|---|
-| `:domain` | 575 | 0 |
-| `:app` (JVM y Robolectric) | 273 | 0 |
+| `:domain` | 581 | 0 |
+| `:app` (JVM y Robolectric) | 321 | 0 |
 | `:web` en la JVM | 15 | 0 |
 | `/web` en WebKit | 10 | 0 |
-| `/backend` en el runtime de Workers | 103 | 0 |
-| **Total** | **976** | **0** |
+| `/backend` en el runtime de Workers | 133 | 0 |
+| **Total** | **1060** | **0** |
 
 ```bash
 ./gradlew testDebugUnitTest :web:jvmTest verifyNetworkHygiene lintDebug assembleDebug assembleRelease
@@ -27,12 +27,34 @@ cd web && npm test
 cd backend && npm test
 ```
 
+## Primera pasada
+
+Auditoría externa sobre la v0.1.0 (`6023557`), corregida sobre la v0.2.0. Las correcciones de comportamiento tienen su prueba. La recomposición (BUG-15) no la tiene, y el manifiesto (BUG-16, BUG-18) lo vigilan `verifyNetworkHygiene` y lint.
+
+| ID | Estado |
+|---|---|
+| BUG-01 | La sala se desconecta con la app en segundo plano |
+| BUG-02, BUG-10 | La privacidad de una cuenta recuperada la dice el servidor; un nombre invisible se rechaza |
+| BUG-03 | Terminar o descartar una sesión se completa aunque la pantalla se cierre |
+| BUG-04, BUG-05, BUG-07, BUG-11 | Cupos de amistades y solicitudes, salas con conexiones rotas, límites por IP y firmas de un solo uso |
+| BUG-06, BUG-08, BUG-09 | WebP comprobado por dentro, imágenes liberadas siempre, cámara y lector de QR |
+| BUG-12, BUG-13, BUG-14 | Índices de Room (v5), restauración completa, CSV por filas y `ETag` en las fotos |
+| BUG-15 | Fotos y cálculo fuera del hilo principal; menos recomposición |
+| BUG-16, BUG-18 | Lista cerrada de permisos y componentes; datos excluidos de las copias y traspasos del sistema |
+| BUG-17, BUG-19 | Datos dañados que cerraban la app, orden de solicitudes, reloj adelantado y avisos de lint |
+
+Tres decisiones distintas de las propuestas:
+
+- **`@Immutable`** no se añade: el compilador ya infiere estables esas clases. Lo que faltaba era recordar las acciones.
+- **CSV:** los datos se leen dentro de la transacción y se escriben fuera. Un archivo en una nube lenta bloquearía la base de datos.
+- **Entrar en una sala** admite 60 intentos por minuto e IP, no 10: un gimnasio entero comparte WiFi.
+
 ## Migración
 
-Room pasa de la versión 3 a la 4 con una `AutoMigration` que **solo añade**: 8 tablas y 3 columnas nulas en `routine_exercises` y `session_exercises`. Ninguna tabla se borra ni se reescribe. Detalle en [datos.md](datos.md#migración-3--4-v020). `MigrationTest` cubre el salto.
+Room pasa de la versión 3 a la 4 con una `AutoMigration` que **solo añade**: 8 tablas y 3 columnas nulas en `routine_exercises` y `session_exercises`. Ninguna tabla se borra ni se reescribe. La 5 añade dos índices. Detalle en [datos.md](datos.md#migración-3--4-v020). `MigrationTest` cubre los saltos.
 
 - La copia de seguridad pasa a la versión 2 y sigue leyendo la 1.
-- D1: `0002_gym_occupancy.sql` solo crea una tabla.
+- D1: `0002_gym_occupancy.sql` y `0003_used_signatures.sql` solo crean una tabla cada una.
 - **Falta probar** la actualización de la v0.1.0 firmada a la v0.2.0 en un móvil: exige la clave de firma. Conviene exportar antes una copia.
 
 ## Rendimiento
@@ -55,7 +77,7 @@ Medido en un Galaxy S23 Ultra a 1440 × 3088 con la build de **debug**, que es m
 
 **Batería.** GPS de un solo disparo, una alarma por descanso y ningún servicio, `WorkManager`, sondeo ni wake lock. En la web, la pantalla solo se mantiene encendida durante un descanso.
 
-**Red.** Sin modo online no sale ninguna petición. La afluencia se descarga con la sincronización del círculo; nunca se consulta Basic-Fit. Alimentos y recetas van en el APK.
+**Red.** Sin modo online solo sale la [búsqueda de versiones](release.md#cómo-se-actualiza-la-app), sin datos del usuario y como mucho cada 12 horas. La afluencia se descarga con la sincronización del círculo; nunca se consulta Basic-Fit. Alimentos y recetas van en el APK.
 
 ## Dónde mirar
 
@@ -66,12 +88,13 @@ Medido en un Galaxy S23 Ultra a 1440 × 3088 con la build de **debug**, que es m
 | Afluencia | `domain/gym/TrainingTimeAdvisor.kt`, `CrowdModel`; `data/social/CloudCrowd.kt`; `backend/src/gyms.ts` |
 | Migración | `data/local/AppDatabase.kt`, `MigrationTest` |
 | Guardado en la web | `web/src/jsUi/…/Saver.kt`, `Storage.kt` |
-| Enlace de descarga | `backend/src/download.ts` |
+| Actualización automática | `data/update/`, `presentation/update/`, `backend/src/download.ts` |
 
 ## Sin verificar
 
 - iPhone real: instalación, sonido, pantalla encendida y hoja de compartir. Solo se ha probado WebKit en un ordenador.
-- En un móvil: leer con otra cámara el QR de descarga, restaurar una copia y recuperar la cuenta con la clave.
+- En un móvil: leer con otra cámara el QR de descarga y recuperar la cuenta con la clave. Restaurar una copia, la sala en segundo plano y la actualización automática se han probado en un emulador con Android 14.
+- La actualización automática con builds firmadas y en One UI.
 - Afluencia compartida con varias personas reales.
 - Las unidades por máquina, el peso máximo y los saltos de Basic-Fit Calle Hilados son **estimaciones**: el club no las publica.
 - El enlace de descarga no entrega ningún APK hasta que se publique una release en GitHub.

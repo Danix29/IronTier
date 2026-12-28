@@ -21,8 +21,11 @@ import io.github.danix29.irontier.domain.routine.RampSet
 import io.github.danix29.irontier.domain.routine.RoutineExercise
 import io.github.danix29.irontier.domain.tier.TierCalculator
 import java.time.Clock
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 
 data class SetDraft(val weightKg: Double, val amount: Int, val rir: Int)
 
@@ -79,7 +82,9 @@ class ObserveActiveWorkout(
     private val gyms: GymProfileRepository,
     private val progression: ProgressionEngine,
     private val clock: Clock,
+    private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
+    /** It goes through months of sets after each one done, too much for the thread that draws the screen. */
     operator fun invoke(): Flow<ActiveWorkout?> = combine(
         workouts.activeSession,
         profiles.profile,
@@ -90,7 +95,7 @@ class ObserveActiveWorkout(
         if (session == null || profile == null) return@combine null
         val (today, history) = sets.partition { it.sessionId == session.id }
         ActiveWorkout(session, profile.weightKg, exercisesOf(session, catalog.associateBy { it.id }, today, history, gym.loads, profile.goal))
-    }
+    }.flowOn(dispatcher)
 
     private fun exercisesOf(
         session: WorkoutSession,

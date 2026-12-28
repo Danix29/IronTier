@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,7 +31,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -59,9 +56,11 @@ import io.github.danix29.irontier.presentation.components.ToggleRow
 import io.github.danix29.irontier.presentation.components.formatDecimal
 import io.github.danix29.irontier.presentation.components.formatWhole
 import io.github.danix29.irontier.presentation.components.label
+import io.github.danix29.irontier.presentation.components.rememberPhoto
 import io.github.danix29.irontier.presentation.theme.IronColors
 import kotlin.math.roundToInt
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
 
 private val Permissions = arrayOf(
     Manifest.permission.CAMERA,
@@ -125,7 +124,8 @@ private fun CheckInScreen(state: CheckInState, viewModel: CheckInViewModel, onBa
     var isFront by rememberSaveable { mutableStateOf(false) }
     val shoot = {
         viewModel.onCaptureStarted()
-        capture.shoot(ContextCompat.getMainExecutor(context), viewModel::onPhoto, viewModel::onCaptureFailed)
+        // Copying several megabytes would freeze the screen.
+        capture.shoot(Dispatchers.IO.asExecutor(), viewModel::onPhoto, viewModel::onCaptureFailed)
     }
 
     Column(
@@ -147,11 +147,11 @@ private fun CheckInScreen(state: CheckInState, viewModel: CheckInViewModel, onBa
         ) {
             when (state) {
                 is CheckInState.Verified -> CheckInPhoto(state.photo)
-                CheckInState.Framing, CheckInState.Working ->
+                CheckInState.Framing, CheckInState.Capturing ->
                     CameraPreview(capture, isFront, viewModel::onCaptureFailed, Modifier.fillMaxSize())
                 else -> Unit
             }
-            if (state == CheckInState.Working) {
+            if (state == CheckInState.Capturing || state == CheckInState.Working) {
                 Loading(Modifier.background(IronColors.Black.copy(alpha = 0.6f)))
             }
         }
@@ -161,7 +161,7 @@ private fun CheckInScreen(state: CheckInState, viewModel: CheckInViewModel, onBa
 
 @Composable
 private fun CheckInPhoto(webp: ByteArray) {
-    val image = remember(webp) { BitmapFactory.decodeByteArray(webp, 0, webp.size)?.asImageBitmap() } ?: return
+    val image = rememberPhoto(webp)?.image ?: return
     Image(image, stringResource(R.string.check_in_photo), Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
 }
 
@@ -178,7 +178,7 @@ fun CheckInActions(state: CheckInState, onShoot: () -> Unit, onStart: (saveGym: 
                 Hint(stringResource(R.string.check_in_hint))
                 MainButton(stringResource(R.string.check_in_shoot), onShoot)
             }
-            CheckInState.Working, CheckInState.Started -> {
+            CheckInState.Capturing, CheckInState.Working, CheckInState.Started -> {
                 Hint(stringResource(R.string.check_in_working))
                 MainButton(stringResource(R.string.check_in_shoot), {}, enabled = false)
             }

@@ -19,6 +19,7 @@ describe("queries", () => {
     await ana.send("POST", "/v1/sessions", session());
     await ana.send("PUT", `/v1/sessions/${session().id}/photo`, webp());
     await luis.send("GET", "/v1/friends");
+    await luis.send("POST", "/v1/rooms");
     await luis.send("GET", "/v1/feed");
     await luis.send("GET", `/v1/users/${ana.id}/sessions/${session().id}/ghost`);
     await luis.send("GET", `/v1/users/${ana.id}/sessions/${session().id}/photo`);

@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -37,6 +38,7 @@ import io.github.danix29.irontier.domain.social.SocialAccountRepository
 import io.github.danix29.irontier.domain.social.SocialError
 import io.github.danix29.irontier.domain.social.SocialException
 import io.github.danix29.irontier.domain.social.SocialPrivacy
+import io.github.danix29.irontier.domain.social.visibleName
 import io.github.danix29.irontier.presentation.components.ConfirmDialog
 import io.github.danix29.irontier.presentation.components.Hint
 import io.github.danix29.irontier.presentation.components.IronScreen
@@ -67,7 +69,8 @@ class OnlineViewModel @Inject constructor(private val repository: SocialAccountR
     /** Null while hidden. */
     val recoveryKey: StateFlow<String?> = mutableKey.asStateFlow()
 
-    fun save(privacy: SocialPrivacy) = attempt {
+    /** The switches do not wait for each other: the phone obeys at once and the server gets the last ones. */
+    fun save(privacy: SocialPrivacy) = launchExplained {
         try {
             repository.save(privacy)
         } catch (error: SocialException) {
@@ -108,7 +111,9 @@ fun OnlineRoute(onBack: () -> Unit, viewModel: OnlineViewModel = hiltViewModel()
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
     val key by viewModel.recoveryKey.collectAsStateWithLifecycle()
     val current = state ?: return Loading()
-    val actions = OnlineActions(viewModel::save, viewModel::rename, viewModel::showKey, viewModel::hideKey, viewModel::leave)
+    val actions = remember(viewModel) {
+        OnlineActions(viewModel::save, viewModel::rename, viewModel::showKey, viewModel::hideKey, viewModel::leave)
+    }
     if (key != null) HideFromScreenshots()
     WithMessages(viewModel.messages) { OnlineScreen(current, isBusy, key, actions, onBack) }
 }
@@ -189,10 +194,11 @@ private fun PrivacyToggles(privacy: SocialPrivacy, onSave: (SocialPrivacy) -> Un
 private fun NameEditor(saved: String, isBusy: Boolean, onRename: (String) -> Unit) {
     var name by rememberSaveable(saved) { mutableStateOf(saved) }
     NameField(name, stringResource(R.string.circle_name), { name = it })
-    if (name.trim() != saved && name.isNotBlank()) {
+    val visible = visibleName(name)
+    if (visible != saved && visible.isNotEmpty()) {
         QuietButton(
             stringResource(R.string.save),
-            { onRename(name.trim()) },
+            { onRename(visible) },
             Modifier.fillMaxWidth().padding(top = 8.dp),
             enabled = !isBusy,
         )

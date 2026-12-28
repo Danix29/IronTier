@@ -29,12 +29,12 @@ Push-Location $root
 try { Invoke-Tool (Join-Path $root 'gradlew.bat') @('assembleRelease', '--console=plain', '--quiet') } finally { Pop-Location }
 
 $output = Join-Path $root 'app\build\outputs\apk\release'
-$version = (Get-Content (Join-Path $output 'output-metadata.json') -Raw | ConvertFrom-Json).elements[0].versionName
+$built = (Get-Content (Join-Path $output 'output-metadata.json') -Raw | ConvertFrom-Json).elements[0]
 $aligned = Join-Path $output 'app-release-aligned.apk'
 # Not next to the unsigned one: Gradle deletes from its folder whatever it did not create.
 $dist = Join-Path $root 'dist'
 New-Item -ItemType Directory -Force $dist | Out-Null
-$signed = Join-Path $dist "irontier-$version.apk"
+$signed = Join-Path $dist "irontier-$($built.versionName).apk"
 
 if (-not (Test-Path $Keystore)) {
     Write-Host "`nCreating the signing key in $Keystore. Choose a long password and keep it in your password manager."
@@ -53,4 +53,6 @@ try {
     )
 } finally { Remove-Item $aligned }
 Invoke-Tool (Join-Path $buildTools.FullName 'apksigner.bat') @('verify', '--print-certs', $signed)
+& (Join-Path $PSScriptRoot 'update-files.ps1') -Apk $signed -VersionCode $built.versionCode -VersionName $built.versionName -Destination $dist
 Write-Host "`nSigned: $signed"
+Write-Host "To publish: irontier.apk and irontier.json, in $dist"

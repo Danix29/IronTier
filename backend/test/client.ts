@@ -12,14 +12,16 @@ export interface Overrides {
   time?: number;
   signedPath?: string;
   signedBody?: string;
+  authorization?: string;
   headers?: Record<string, string>;
 }
 
 /** Signs requests exactly like the app does, but with WebCrypto, so both ends are tested independently. */
 export class Client {
   friendCode = "";
-  /** A different address each, so clients do not share the limit by IP. */
-  readonly ip = crypto.randomUUID();
+  /** A different address each, so clients do not share the limit by IP unless a test says so. */
+  ip: string = crypto.randomUUID();
+  private lastTime = 0;
 
   private constructor(
     readonly id: string,
@@ -45,7 +47,7 @@ export class Client {
     return this.send("POST", "/v1/users", { publicKey: this.publicKey, name });
   }
 
-  async authorization(method: string, path: string, body: string | Uint8Array<ArrayBuffer>, time = Date.now()): Promise<string> {
+  async authorization(method: string, path: string, body: string | Uint8Array<ArrayBuffer>, time = this.nextTime()): Promise<string> {
     const bytes = typeof body === "string" ? encoder.encode(body) : body;
     const digest = hex(await crypto.subtle.digest("SHA-256", bytes));
     const message = encoder.encode(["irontier-v1", method, path, time, digest].join("\n"));
@@ -53,9 +55,15 @@ export class Client {
     return `IronTier ${this.id}.${time}.${signature}`;
   }
 
+  /** Two equal requests in the same millisecond would have the same signature, which counts as a repetition. */
+  private nextTime(): number {
+    this.lastTime = Math.max(Date.now(), this.lastTime + 1);
+    return this.lastTime;
+  }
+
   async send(method: string, path: string, body?: unknown, overrides: Overrides = {}): Promise<Response> {
     const payload = body === undefined ? "" : body instanceof Uint8Array ? (body as Uint8Array<ArrayBuffer>) : JSON.stringify(body);
-    const authorization = await this.authorization(
+    const authorization = overrides.authorization ?? await this.authorization(
       method,
       overrides.signedPath ?? path,
       overrides.signedBody ?? payload,
@@ -121,8 +129,11 @@ export const session = (overrides: object = {}) => ({
   ...overrides,
 });
 
-/** Smallest container the server accepts: RIFF header plus the given chunks. */
-export function webp(chunks: [string, number][] = [["VP8 ", 32]]): Uint8Array<ArrayBuffer> {
+/** First bytes of each kind of chunk: a key frame, the lossless signature and an extended header without flags. */
+const STARTS: Record<string, number[]> = { "VP8 ": [0x10, 0, 0, 0x9d, 0x01, 0x2a], VP8L: [0x2f], VP8X: [0] };
+
+/** RIFF header plus the given chunks, padded with zeros. Every chunk starts as it should unless told otherwise. */
+export function webp(chunks: [name: string, length: number, start?: number[]][] = [["VP8 ", 32]]): Uint8Array<ArrayBuffer> {
   const size = 12 + chunks.reduce((total, [, length]) => total + 8 + length + (length % 2), 0);
   const bytes = new Uint8Array(size);
   const view = new DataView(bytes.buffer);
@@ -131,9 +142,10 @@ export function webp(chunks: [string, number][] = [["VP8 ", 32]]): Uint8Array<Ar
   view.setUint32(4, size - 8, true);
   text(8, "WEBP");
   let offset = 12;
-  for (const [name, length] of chunks) {
+  for (const [name, length, start = STARTS[name] ?? []] of chunks) {
     text(offset, name);
     view.setUint32(offset + 4, length, true);
+    bytes.set(start.slice(0, length), offset + 8);
     offset += 8 + length + (length % 2);
   }
   return bytes;

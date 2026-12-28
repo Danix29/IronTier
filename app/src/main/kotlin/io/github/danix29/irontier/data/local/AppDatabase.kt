@@ -32,12 +32,13 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         MealEntity::class,
         MealItemEntity::class,
     ],
-    version = 4,
+    version = 5,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), // Plan and title of each session.
         AutoMigration(from = 2, to = 3), // Cache and outbox of the online mode.
         // Marks, gyms, nutrition and detailed plans.
         AutoMigration(from = 3, to = 4, spec = AppDatabase.SeedAfterMigration::class),
+        AutoMigration(from = 4, to = 5), // Indexes of the history.
     ],
 )
 @TypeConverters(Converters::class)
