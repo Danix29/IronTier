@@ -289,6 +289,17 @@ class SessionViewModelTest {
     }
 
     @Test
+    fun `a set logged while looking for a substitute is not lost`() = runTest {
+        val viewModel = open()
+
+        viewModel.findSubstitutes(viewModel.active.current!!)
+        viewModel.logSet()
+
+        assertEquals(1, store.sets.value.size)
+        viewModel.substitutes.first { it != null } // Nothing may be left running after the test.
+    }
+
+    @Test
     fun `a record is announced once, and the first time an exercise is done is not one`() = runTest {
         val viewModel = open()
         val records = mutableListOf<Double>()
