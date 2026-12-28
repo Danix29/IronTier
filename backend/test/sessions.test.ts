@@ -138,6 +138,14 @@ describe("session privacy", () => {
     expect((await luis.send("GET", `/v1/users/${ana.id}/sessions/${session().id}/ghost`)).status).toBe(404);
   });
 
+  it("takes a session from a phone whose clock is ahead as if it had just finished", async () => {
+    const [ana, luis] = await friends();
+    expect((await ana.send("POST", "/v1/sessions", session({ completedAt: Date.now() + 3_600_000 }))).status).toBe(204);
+
+    const [shared] = (await luis.get<{ sessions: { completedAt: number }[] }>("/v1/feed")).sessions;
+    expect(Math.abs(shared!.completedAt - Date.now())).toBeLessThan(5_000);
+  });
+
   it("deletes a session on request", async () => {
     const [ana, luis] = await friends();
     await ana.send("POST", "/v1/sessions", session());
@@ -147,7 +155,6 @@ describe("session privacy", () => {
   });
 
   it.each([
-    ["a date in the future", { completedAt: Date.now() + 3_600_000 }],
     ["an impossible load", { exercises: [{ exerciseId: "x", name: "x", sets: [{ weightKg: 5_000, reps: 1, seconds: 0, rir: 0, oneRepMaxKg: null }] }] }],
     ["no exercises", { exercises: [] }],
     ["an unexpected field", { bodyWeightKg: 80 }],
@@ -213,6 +220,15 @@ describe("photos", () => {
     ["EXIF metadata", webp([["VP8X", 10], ["VP8 ", 32], ["EXIF", 20]]), 400],
     ["XMP metadata", webp([["VP8X", 10], ["VP8 ", 32], ["XMP ", 20]]), 400],
     ["no image", webp([["VP8X", 10]]), 400],
+    ["an empty image", webp([["VP8 ", 0]]), 400],
+    ["something else dressed as an image", webp([["VP8 ", 32, [0x3c, 0x68, 0x74, 0x6d, 0x6c, 0x3e]]]), 400],
+    ["something else dressed as a lossless image", webp([["VP8L", 32, [0x3c]]]), 400],
+    ["two images", webp([["VP8 ", 32], ["VP8 ", 32]]), 400],
+    ["an extended header of the wrong size", webp([["VP8X", 30], ["VP8 ", 32]]), 400],
+    ["an extended header out of place", webp([["VP8 ", 32], ["VP8X", 10]]), 400],
+    ["the EXIF flag", webp([["VP8X", 10, [0x08]], ["VP8 ", 32]]), 400],
+    ["the animation flag", webp([["VP8X", 10, [0x02]], ["VP8 ", 32]]), 400],
+    ["transparency nobody announced", webp([["VP8X", 10], ["ALPH", 40], ["VP8 ", 32]]), 400],
     ["a truncated file", webp().slice(0, 30), 400],
     ["another format", new TextEncoder().encode("\u0089PNG not a webp at all"), 400],
     ["more than 80 KB", webp([["VP8 ", 81_920]]), 413],
@@ -221,6 +237,17 @@ describe("photos", () => {
     await ana.send("POST", "/v1/sessions", session());
 
     expect((await ana.send("PUT", uploadPath, bytes)).status).toBe(status);
+  });
+
+  it.each([
+    ["lossless", webp([["VP8L", 32]])],
+    ["extended", webp([["VP8X", 10], ["VP8 ", 32]])],
+    ["transparent", webp([["VP8X", 10, [0x10]], ["ALPH", 40], ["VP8 ", 32]])],
+  ])("accept %s images", async (_, bytes) => {
+    const [ana] = await friends({ sharePhotos: true });
+    await ana.send("POST", "/v1/sessions", session());
+
+    expect((await ana.send("PUT", uploadPath, bytes)).status).toBe(204);
   });
 
   it("accept exactly 80 KB", async () => {

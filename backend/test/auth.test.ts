@@ -1,6 +1,6 @@
-import { SELF } from "cloudflare:test";
+import { env, SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { Client, errorOf } from "./client";
+import { Client, errorOf, settings } from "./client";
 
 describe("registration", () => {
   it("returns a friend code without ambiguous characters", async () => {
@@ -13,10 +13,14 @@ describe("registration", () => {
   it("gives the same account back to the same key, so a recovery key restores it", async () => {
     const client = await Client.registered("Ana");
 
+    const privacy = { hideBodyWeight: false, hideLocation: false, sharePhotos: true, invisible: true };
+    await client.send("PUT", "/v1/me", settings(privacy));
+
     const again = await client.register("Other name");
 
     expect(again.status).toBe(200);
-    expect(await again.json()).toEqual({ id: client.id, friendCode: client.friendCode, name: "Ana" });
+    // With its privacy, so a new phone does not replace it with the default one.
+    expect(await again.json()).toEqual({ id: client.id, friendCode: client.friendCode, name: "Ana", privacy });
   });
 
   it("rejects a key that did not sign the request", async () => {
@@ -64,7 +68,7 @@ describe("signature", () => {
     expect([path.status, query.status, body.status]).toEqual([401, 401, 401]);
   });
 
-  it.each([-6, 6])("rejects a clock %i minutes off and tells the real time", async (minutes) => {
+  it.each([-3, 3])("rejects a clock %i minutes off and tells the real time", async (minutes) => {
     const client = await Client.registered();
 
     const response = await client.send("GET", "/v1/friends", undefined, { time: Date.now() + minutes * 60_000 });
@@ -83,6 +87,47 @@ describe("signature", () => {
   });
 });
 
+describe("repeated requests", () => {
+  it.each([
+    ["opens another room", "POST", "/v1/rooms", undefined, 201],
+    ["brings back an old privacy", "PUT", "/v1/me", settings(), 204],
+    ["deletes something again", "DELETE", "/v1/sessions/5", undefined, 204],
+  ] as const)("never %s", async (_, method, path, body, status) => {
+    const client = await Client.registered();
+    const authorization = await client.authorization(method, path, body ? JSON.stringify(body) : "");
+
+    expect((await client.send(method, path, body, { authorization })).status).toBe(status);
+    const copy = await client.send(method, path, body, { authorization });
+
+    // Not "unauthorized", which would tell the app that its identity is lost.
+    expect([copy.status, await errorOf(copy)]).toEqual([401, "replayed"]);
+    expect((await client.send(method, path, body)).status).toBe(status);
+  });
+
+  it("cannot take the place of who is in a room", async () => {
+    const client = await Client.registered();
+    const { code } = (await (await client.send("POST", "/v1/rooms")).json()) as { code: string };
+    const path = `/v1/rooms/${code}/socket`;
+    const headers = { authorization: await client.authorization("GET", path, ""), upgrade: "websocket" };
+
+    const first = await SELF.fetch(`https://api.test${path}`, { headers });
+    first.webSocket!.accept();
+
+    expect([first.status, (await SELF.fetch(`https://api.test${path}`, { headers })).status]).toEqual([101, 401]);
+  });
+
+  it("leave no trace once they are too old to be accepted", async () => {
+    const client = await Client.registered();
+    await env.DB.prepare("INSERT INTO used_signatures VALUES (?, ?, 'old')").bind(client.id, Date.now() - 600_000).run();
+
+    await client.send("PUT", "/v1/me", settings());
+
+    const { results } = await env.DB.prepare("SELECT signature FROM used_signatures WHERE user_id = ?").bind(client.id).all();
+    expect(results).toHaveLength(1);
+    expect(results).not.toContainEqual({ signature: "old" });
+  });
+});
+
 describe("limits", () => {
   it("rejects bodies that are too large before reading them as JSON", async () => {
     const client = await Client.registered();
@@ -97,6 +142,19 @@ describe("limits", () => {
     for (let i = 0; i < 12; i++) statuses.push((await client.send("POST", "/v1/friends", { code: "IRON-2222" })).status);
 
     expect(statuses[0]).toBe(404);
+    expect(statuses.at(-1)).toBe(429);
+  });
+
+  it.each([
+    ["codes", "/v1/friends", { code: "IRON-2222" }],
+    ["rooms", "/v1/rooms", undefined],
+  ])("does not give more %s to who changes account", async (_, path, body) => {
+    const accounts = await Promise.all([Client.registered(), Client.registered()]);
+    for (const account of accounts) account.ip = accounts[0]!.ip;
+    const statuses: number[] = [];
+    for (let i = 0; i < 14; i++) statuses.push((await accounts[i % 2]!.send("POST", path, body)).status);
+
+    expect(statuses[0]).not.toBe(429);
     expect(statuses.at(-1)).toBe(429);
   });
 

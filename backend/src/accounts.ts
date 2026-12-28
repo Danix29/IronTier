@@ -1,11 +1,13 @@
 import { Hono } from "hono";
-import { type AppEnv, authenticate, limit, parse, parseJson, type User, verifiedRegistration } from "./auth";
+import { type AppEnv, authenticate, limit, limitByIp, parse, parseJson, type User, verifiedRegistration } from "./auth";
 import { randomCode } from "./codes";
 import { ApiError, notFound } from "./errors";
 import { deletePhotos } from "./photos";
 import { friendRequest, settings, summary, userId } from "./schemas";
 
 const MAX_FRIENDS = 50;
+/** Apart from the friends, so requests nobody asked for do not take their place. */
+const MAX_INCOMING = 50;
 const CODE_ATTEMPTS = 5;
 
 interface FriendRow {
@@ -32,10 +34,17 @@ interface RecordRow {
   achieved_at: number;
 }
 
-const accountOf = (user: Pick<User, "id" | "friend_code" | "name">) => ({
+/** With the privacy, so a phone that restores the account keeps it instead of imposing its own. */
+const accountOf = (user: User) => ({
   id: user.id,
   friendCode: user.friend_code,
   name: user.name,
+  privacy: {
+    hideBodyWeight: user.hide_body_weight === 1,
+    hideLocation: user.hide_location === 1,
+    sharePhotos: user.share_photos === 1,
+    invisible: user.invisible === 1,
+  },
 });
 
 function friendOf(row: FriendRow, records: RecordRow[]) {
@@ -146,7 +155,8 @@ export const accounts = new Hono<AppEnv>()
         .prepare(
           `SELECT u.id, u.name, u.friend_code, u.invisible, f.status, t.*
            FROM friendships f JOIN users u ON u.id = f.friend_id LEFT JOIN tier_summaries t ON t.user_id = f.friend_id
-           WHERE f.user_id = ? ORDER BY u.name, u.id`,
+           -- The order of the requests sent must not hint at names that are still hidden.
+           WHERE f.user_id = ? ORDER BY CASE f.status WHEN 'outgoing' THEN '' ELSE u.name END, u.id`,
         )
         .bind(id),
       db
@@ -169,28 +179,30 @@ export const accounts = new Hono<AppEnv>()
   .post("/friends", async (c) => {
     const { id, friend_code: ownCode } = c.get("user");
     await limit(c.env.LIMIT_SENSITIVE, `friend:${id}`);
+    await limitByIp(c, c.env.LIMIT_SENSITIVE, "friend");
     const { code } = parseJson(friendRequest, c.get("body"));
     if (code === ownCode) throw new ApiError(400, "own_code");
     const db = c.env.DB;
     const friend = await db.prepare("SELECT id FROM users WHERE friend_code = ?").bind(code).first<{ id: string }>();
     if (!friend) throw new ApiError(404, "unknown_code");
 
-    const status = await db
-      .prepare("SELECT status FROM friendships WHERE user_id = ? AND friend_id = ?")
-      .bind(id, friend.id)
-      .first<string>("status");
-    if (status === "accepted" || status === "outgoing") return c.json({ status });
-    if (status === "incoming") {
-      await accept(db, id, friend.id);
-      return c.json({ status: "accepted" });
-    }
+    const known = async () => {
+      const status = await statusOf(db, id, friend.id);
+      if (status === "incoming" && (await accept(db, id, friend.id))) return "accepted";
+      return status;
+    };
+    const status = await known();
+    if (status) return c.json({ status });
+    if (await request(db, id, friend.id)) return c.json({ status: "outgoing" }, 201);
 
-    const count = await db.prepare("SELECT count(*) AS count FROM friendships WHERE user_id = ?").bind(id).first<number>("count");
-    if (count! >= MAX_FRIENDS) throw new ApiError(409, "too_many_friends");
-    const insert = db.prepare("INSERT OR IGNORE INTO friendships VALUES (?, ?, ?, ?)");
-    const now = Date.now();
-    await db.batch([insert.bind(id, friend.id, "outgoing", now), insert.bind(friend.id, id, "incoming", now)]);
-    return c.json({ status: "outgoing" }, 201);
+    // Either they asked at the same time or one of the two has no room.
+    const now = await known();
+    if (now) return c.json({ status: now });
+    const mine = await db
+      .prepare("SELECT count(*) AS count FROM friendships WHERE user_id = ? AND status <> 'incoming'")
+      .bind(id)
+      .first<number>("count");
+    throw new ApiError(409, mine! >= MAX_FRIENDS ? "too_many_friends" : "too_many_requests_pending");
   })
 
   .post("/friends/:id/accept", async (c) => {
@@ -205,10 +217,40 @@ export const accounts = new Hono<AppEnv>()
     return c.body(null, 204);
   });
 
+const statusOf = (db: D1Database, me: string, friend: string): Promise<FriendRow["status"] | null> =>
+  db.prepare("SELECT status FROM friendships WHERE user_id = ? AND friend_id = ?").bind(me, friend).first("status");
+
+/** Checks the room and takes it in one statement, so requests that arrive at once cannot go over it. */
+async function request(db: D1Database, me: string, friend: string): Promise<boolean> {
+  const now = Date.now();
+  const [own] = await db.batch([
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO friendships SELECT ?1, ?2, 'outgoing', ?3
+         WHERE (SELECT count(*) FROM friendships WHERE user_id = ?1 AND status <> 'incoming') < ${MAX_FRIENDS}
+           AND (SELECT count(*) FROM friendships WHERE user_id = ?2 AND status = 'incoming') < ${MAX_INCOMING}`,
+      )
+      .bind(me, friend, now),
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO friendships SELECT ?1, ?2, 'incoming', ?3
+         WHERE EXISTS (SELECT 1 FROM friendships WHERE user_id = ?2 AND friend_id = ?1 AND status = 'outgoing')`,
+      )
+      .bind(friend, me, now),
+  ]);
+  return own!.meta.changes > 0;
+}
+
 /** Only who received the request can accept it. Returns whether there was one. */
 async function accept(db: D1Database, me: string, friend: string): Promise<boolean> {
   const [own] = await db.batch([
-    db.prepare("UPDATE friendships SET status = 'accepted' WHERE user_id = ? AND friend_id = ? AND status = 'incoming'").bind(me, friend),
+    db
+      .prepare(
+        `UPDATE friendships SET status = 'accepted' WHERE user_id = ?1 AND friend_id = ?2 AND status = 'incoming'
+         AND (SELECT count(*) FROM friendships WHERE user_id = ?1 AND status = 'accepted') < ${MAX_FRIENDS}
+         AND (SELECT count(*) FROM friendships WHERE user_id = ?2 AND status = 'accepted') < ${MAX_FRIENDS}`,
+      )
+      .bind(me, friend),
     db
       .prepare(
         `UPDATE friendships SET status = 'accepted' WHERE user_id = ? AND friend_id = ?
@@ -216,5 +258,7 @@ async function accept(db: D1Database, me: string, friend: string): Promise<boole
       )
       .bind(friend, me, me, friend),
   ]);
-  return own!.meta.changes > 0;
+  if (own!.meta.changes > 0) return true;
+  if ((await statusOf(db, me, friend)) === "incoming") throw new ApiError(409, "too_many_friends");
+  return false;
 }
