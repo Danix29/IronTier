@@ -2,6 +2,7 @@ package io.github.danix29.irontier.presentation.theme
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import io.github.danix29.irontier.domain.gym.TimeVerdict
 import io.github.danix29.irontier.domain.social.GhostLead
 import io.github.danix29.irontier.domain.social.Standing
 import io.github.danix29.irontier.domain.tier.Tier
@@ -56,6 +57,13 @@ val GhostLead.color: Color
         GhostLead.AHEAD -> IronColors.Ahead
         GhostLead.LEVEL -> IronColors.ChalkMuted
         GhostLead.BEHIND -> IronColors.Recovering
+    }
+
+val TimeVerdict.color: Color
+    get() = when (this) {
+        TimeVerdict.OPTIMAL -> IronColors.Recovered
+        TimeVerdict.MODERATE -> IronColors.Recovering
+        TimeVerdict.SATURATED -> IronColors.Fatigued
     }
 
 /** Continuous heat scale: from recovered through recovering to fatigued. */

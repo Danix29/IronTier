@@ -49,10 +49,12 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.danix29.irontier.R
 import io.github.danix29.irontier.domain.repository.ProfileRepository
 import io.github.danix29.irontier.domain.repository.WorkoutRepository
+import io.github.danix29.irontier.domain.routine.RoutineExercise
 import io.github.danix29.irontier.presentation.body.BodyRoute
 import io.github.danix29.irontier.presentation.checkin.CheckInRoute
 import io.github.danix29.irontier.presentation.checkin.CheckInsRoute
@@ -72,8 +74,10 @@ import io.github.danix29.irontier.presentation.nav.ExerciseEditorDestination
 import io.github.danix29.irontier.presentation.nav.FriendDestination
 import io.github.danix29.irontier.presentation.nav.NutritionDestination
 import io.github.danix29.irontier.presentation.nav.OnlineDestination
+import io.github.danix29.irontier.presentation.nav.PlanCodec
 import io.github.danix29.irontier.presentation.nav.ProfileDestination
 import io.github.danix29.irontier.presentation.nav.RoomDestination
+import io.github.danix29.irontier.presentation.nav.RoutineDestination
 import io.github.danix29.irontier.presentation.nav.RoutineEditorDestination
 import io.github.danix29.irontier.presentation.nav.SessionDestination
 import io.github.danix29.irontier.presentation.nav.SettingsDestination
@@ -94,6 +98,7 @@ import io.github.danix29.irontier.presentation.social.RoomRoute
 import io.github.danix29.irontier.presentation.theme.IronColors
 import io.github.danix29.irontier.presentation.train.TrainActions
 import io.github.danix29.irontier.presentation.train.TrainRoute
+import io.github.danix29.irontier.presentation.workout.RoutineRoute
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -165,6 +170,11 @@ private fun NavHostController.openTab(destination: Any) = navigate(destination) 
 private fun AppNavHost(controller: NavHostController, hasSession: Boolean, modifier: Modifier) {
     val back: () -> Unit = { controller.popBackStack() }
     val currentHasSession by rememberUpdatedState(hasSession)
+    // With a session open there is nothing to check in: every start leads back to it.
+    val start: (String, List<RoutineExercise>) -> Unit = { title, exercises ->
+        val destination: Any = if (currentHasSession) SessionDestination else CheckInDestination(title, PlanCodec.encode(exercises))
+        controller.navigate(destination) { launchSingleTop = true }
+    }
     NavHost(
         controller,
         startDestination = BodyDestination,
@@ -174,15 +184,10 @@ private fun AppNavHost(controller: NavHostController, hasSession: Boolean, modif
     ) {
         composable<BodyDestination> { BodyRoute() }
         composable<TrainDestination> {
-            // With a session open there is nothing to check in: every start leads back to it.
-            val start = { destination: CheckInDestination ->
-                controller.navigate(if (currentHasSession) SessionDestination else destination) { launchSingleTop = true }
-            }
             TrainRoute(
                 TrainActions(
-                    startDay = { day, title -> start(CheckInDestination(title, planDay = day)) },
-                    startRoutine = { start(CheckInDestination(it.name, routineId = it.id)) },
-                    startFree = { start(CheckInDestination(it)) },
+                    start = start,
+                    openRoutine = { controller.navigate(RoutineDestination(it)) },
                     edit = { controller.navigate(RoutineEditorDestination(it)) },
                 ),
             )
@@ -214,6 +219,7 @@ private fun AppNavHost(controller: NavHostController, hasSession: Boolean, modif
                 onOpenRoom = { controller.navigate(RoomDestination) { launchSingleTop = true } },
             )
         }
+        composable<RoutineDestination> { RoutineRoute(it.toRoute<RoutineDestination>().routineId, start, back) }
         composable<RoutineEditorDestination> {
             RoutineEditorRoute(back, { controller.navigate(ExerciseEditorDestination()) })
         }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.size
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.danix29.irontier.domain.coach.CoachItem
 import io.github.danix29.irontier.domain.model.Exercise
 import io.github.danix29.irontier.domain.model.LoadType
 import io.github.danix29.irontier.domain.model.PerformedSet
@@ -26,14 +27,18 @@ import io.github.danix29.irontier.domain.social.LiveRooms
 import io.github.danix29.irontier.domain.social.LiveSet
 import io.github.danix29.irontier.domain.social.RoomState
 import io.github.danix29.irontier.domain.social.isPersonalRecord
+import io.github.danix29.irontier.domain.usecase.FindSubstitutes
+import io.github.danix29.irontier.domain.usecase.substitute
 import io.github.danix29.irontier.presentation.components.Loading
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
@@ -41,6 +46,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withContext
 
 sealed interface SessionState {
     data object Loading : SessionState
@@ -82,6 +88,7 @@ class SessionViewModel @Inject constructor(
     private val rooms: LiveRooms,
     private val circle: CircleRepository,
     private val clock: Clock,
+    private val findSubstitutes: FindSubstitutes,
 ) : ViewModel() {
     /** Exercise picked by hand; null follows the plan. */
     private val chosen = MutableStateFlow<Int?>(null)
@@ -102,6 +109,32 @@ class SessionViewModel @Inject constructor(
     val rest: StateFlow<RestPeriod?> = restTimer.rest.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val room: StateFlow<RoomState> = rooms.state
+
+    private val mutableSubstitutes = MutableStateFlow<List<CoachItem>?>(null)
+
+    /** Equivalents of the exercise on screen; null while nobody has asked for them. */
+    val substitutes: StateFlow<List<CoachItem>?> = mutableSubstitutes.asStateFlow()
+
+    fun findSubstitutes(exercise: SessionExercise) = exclusively { active ->
+        choose(exercise.position)
+        mutableSubstitutes.value = withContext(Dispatchers.Default) {
+            findSubstitutes(exercise.plan, active.workout.session.exercises)
+        }
+    }
+
+    fun closeSubstitutes() {
+        mutableSubstitutes.value = null
+    }
+
+    /** The sets already done stay; the rest of the exercise changes. */
+    fun substitute(other: CoachItem) = exclusively { active ->
+        val current = active.current ?: return@exclusively
+        val session = active.workout.session
+        val changed = session.exercises.substitute(current.position, current.done.size, other.toRoutineExercise())
+        workouts.updateExercises(session.id, changed)
+        chosen.value = if (current.done.isEmpty()) current.position else current.position + 1
+        edited.value = null
+    }
 
     fun now(): Instant = clock.instant()
 
@@ -127,8 +160,10 @@ class SessionViewModel @Inject constructor(
         val pending = active.workout.exercises.sumOf { (it.plan.sets - it.done.size).coerceAtLeast(0) }
         val wasExtra = current.isComplete
         if (pending > (if (wasExtra) 0 else 1)) {
-            restTimer.start(Duration.ofSeconds(current.plan.restSeconds.toLong()))
-            rooms.announceRest(current.plan.restSeconds)
+            // A collapse in repetitions earns a longer rest.
+            val seconds = current.copy(done = current.done + set).restSeconds
+            restTimer.start(Duration.ofSeconds(seconds.toLong()))
+            rooms.announceRest(seconds)
         }
     }
 

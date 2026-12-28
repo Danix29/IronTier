@@ -30,6 +30,9 @@ import io.github.danix29.irontier.domain.repository.CheckInRepository
 import io.github.danix29.irontier.domain.repository.ProfileRepository
 import io.github.danix29.irontier.domain.repository.RoutineRepository
 import io.github.danix29.irontier.domain.repository.WorkoutRepository
+import io.github.danix29.irontier.domain.routine.Routine
+import io.github.danix29.irontier.domain.routine.RoutineExercise
+import io.github.danix29.irontier.domain.routine.SetTarget
 import java.time.Instant
 import javax.inject.Inject
 import kotlinx.coroutines.flow.first
@@ -76,6 +79,11 @@ class AppFlowTest {
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(text))
     }
 
+    /** The coach works out the day in the background. */
+    private fun waitForWorkout() = compose.waitUntil(TIMEOUT) {
+        compose.onAllNodesWithText("min en total", substring = true).fetchSemanticsNodes().isNotEmpty()
+    }
+
     private fun startSession() = compose.inBackground {
         workouts.startSession(Instant.now(), checkIns.add(FIX, PHOTO), WORKOUT)
     }
@@ -101,11 +109,29 @@ class AppFlowTest {
         compose.inBackground { profiles.save(PROFILE) }
         waitFor("Entrenar")
         tap("Entrenar")
-        compose.waitUntil(TIMEOUT) { compose.onAllNodesWithText("Empezar ", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        waitForWorkout()
         compose.onNodeWithText("Empezar ", substring = true).performClick()
 
         waitFor("Dar permisos")
         assertNull(compose.inBackground { workouts.activeSession.first() })
+    }
+
+    @Test
+    fun `an exercise whose station is busy is changed before starting`() {
+        compose.inBackground { profiles.save(PROFILE) }
+        compose.inBackground { routines.save(Routine("Pecho", listOf(RoutineExercise("bench_press", 4, SetTarget(6..8, 2), 180)))) }
+        waitFor("Entrenar")
+        tap("Entrenar")
+        tap("Mis rutinas")
+        tap("Pecho")
+        tap("Preparar Pecho")
+        waitFor("¿Es buen momento para entrenar hoy?")
+        scrollTo("Press de banca")
+        tap("Press de banca")
+        scrollTo("Máquina ocupada")
+        tap("Técnica")
+        waitFor("Errores comunes")
+        compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
     }
 
     @Test
@@ -154,7 +180,7 @@ class AppFlowTest {
         compose.inBackground { profiles.save(PROFILE) }
         waitFor("Entrenar")
         tap("Entrenar")
-        waitFor("Mis rutinas")
+        waitForWorkout()
         scrollTo("Copiar a mis rutinas")
         tap("Copiar a mis rutinas")
         compose.eventually { compose.inBackground { routines.routines.first() }.size == 1 }

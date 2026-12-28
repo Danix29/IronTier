@@ -4,6 +4,12 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import io.github.danix29.irontier.R
+import io.github.danix29.irontier.domain.catalog.Joint
+import io.github.danix29.irontier.domain.coach.Breathing
+import io.github.danix29.irontier.domain.coach.Readiness
+import io.github.danix29.irontier.domain.gym.OccupancyLevel
+import io.github.danix29.irontier.domain.gym.TimeVerdict
+import io.github.danix29.irontier.domain.gym.Zone
 import io.github.danix29.irontier.domain.model.ActivityLevel
 import io.github.danix29.irontier.domain.model.BiologicalSex
 import io.github.danix29.irontier.domain.model.Equipment
@@ -13,6 +19,7 @@ import io.github.danix29.irontier.domain.model.Mechanic
 import io.github.danix29.irontier.domain.model.MuscleGroup
 import io.github.danix29.irontier.domain.model.PerformedSet
 import io.github.danix29.irontier.domain.model.TrainingGoal
+import io.github.danix29.irontier.domain.nutrition.MealSlot
 import io.github.danix29.irontier.domain.recovery.RecoveryStatus
 import io.github.danix29.irontier.domain.routine.DayFocus
 import io.github.danix29.irontier.domain.social.SocialError
@@ -167,4 +174,66 @@ val SocialError.label: Int
         SocialError.ROOM_FULL -> R.string.error_room_full
         SocialError.IDENTITY_LOST -> R.string.error_identity_lost
         SocialError.REJECTED -> R.string.error_rejected
+    }
+
+@get:StringRes
+val Readiness.label: Int
+    get() = when (this) {
+        Readiness.LOW -> R.string.readiness_low
+        Readiness.NORMAL -> R.string.readiness_normal
+        Readiness.HIGH -> R.string.readiness_high
+    }
+
+@get:StringRes
+val TimeVerdict.label: Int
+    get() = when (this) {
+        TimeVerdict.OPTIMAL -> R.string.verdict_optimal
+        TimeVerdict.MODERATE -> R.string.verdict_moderate
+        TimeVerdict.SATURATED -> R.string.verdict_saturated
+    }
+
+@get:StringRes
+val OccupancyLevel.label: Int
+    get() = when (this) {
+        OccupancyLevel.EMPTY -> R.string.occupancy_empty
+        OccupancyLevel.NORMAL -> R.string.occupancy_normal
+        OccupancyLevel.FULL -> R.string.occupancy_full
+    }
+
+@get:StringRes
+val Zone.label: Int
+    get() = when (this) {
+        Zone.FREE_WEIGHTS -> R.string.zone_free_weights
+        Zone.MACHINES -> R.string.zone_machines
+        Zone.CABLES -> R.string.zone_cables
+        Zone.FLOOR -> R.string.zone_floor
+    }
+
+@get:StringRes
+val Breathing.label: Int
+    get() = when (this) {
+        Breathing.VALSALVA -> R.string.breathing_valsalva
+        Breathing.EXHALE_ON_EFFORT -> R.string.breathing_exhale
+        Breathing.STEADY -> R.string.breathing_steady
+    }
+
+@get:StringRes
+val Joint.label: Int
+    get() = when (this) {
+        Joint.SHOULDER -> R.string.joint_shoulder
+        Joint.ELBOW -> R.string.joint_elbow
+        Joint.WRIST -> R.string.joint_wrist
+        Joint.LOWER_BACK -> R.string.joint_lower_back
+        Joint.HIP -> R.string.joint_hip
+        Joint.KNEE -> R.string.joint_knee
+    }
+
+@get:StringRes
+val MealSlot.label: Int
+    get() = when (this) {
+        MealSlot.BREAKFAST -> R.string.meal_breakfast
+        MealSlot.LUNCH -> R.string.meal_lunch
+        MealSlot.SNACK -> R.string.meal_snack
+        MealSlot.POST_WORKOUT -> R.string.meal_post_workout
+        MealSlot.DINNER -> R.string.meal_dinner
     }
