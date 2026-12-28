@@ -11,6 +11,7 @@
     "typecheck": "wrangler types && tsc --noEmit",
     "test": "npm run typecheck && vitest run",
     "smoke": "node scripts/smoke.mjs",
+    "predeploy": "node -p \"'Web app: ' + require('node:fs').statSync('public/app/irontier.js').size + ' bytes'\"",
     "deploy": "wrangler d1 migrations apply irontier-db --remote && wrangler deploy"
   },
   "dependencies": {

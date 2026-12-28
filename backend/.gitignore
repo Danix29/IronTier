@@ -6,4 +6,4 @@ worker-configuration.d.ts
 .env*
 
 # Built from /web before every deployment
-public/app/irontier.js
+public/app/
