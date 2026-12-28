@@ -9,6 +9,7 @@ import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.core.SurfaceRequest
+import androidx.camera.core.UseCase
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -28,7 +29,7 @@ import kotlinx.coroutines.awaitCancellation
 
 /** Holds the camera only while it is composed. There is no way in from the gallery. */
 @Composable
-fun CameraPreview(capture: ImageCapture, isFront: Boolean, onUnavailable: () -> Unit, modifier: Modifier = Modifier) {
+fun CameraPreview(useCase: UseCase, isFront: Boolean, onUnavailable: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     var request by remember { mutableStateOf<SurfaceRequest?>(null) }
@@ -40,7 +41,7 @@ fun CameraPreview(capture: ImageCapture, isFront: Boolean, onUnavailable: () -> 
         val lens = if (isFront) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
         try {
             provider.unbindAll()
-            provider.bindToLifecycle(owner, lens, preview, capture)
+            provider.bindToLifecycle(owner, lens, preview, useCase)
             awaitCancellation()
         } catch (error: IllegalArgumentException) { // The phone lacks that camera.
             Log.w("CameraPreview", "camera unavailable", error)

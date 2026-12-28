@@ -20,10 +20,13 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PerformedSetEntity::class,
         RoutineEntity::class,
         RoutineExerciseEntity::class,
+        SocialCacheEntity::class,
+        SocialOutboxEntity::class,
     ],
-    version = 2,
+    version = 3,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), // Plan and title of each session.
+        AutoMigration(from = 2, to = 3), // Cache and outbox of the online mode.
     ],
 )
 @TypeConverters(Converters::class)
@@ -33,6 +36,8 @@ internal abstract class AppDatabase : RoomDatabase() {
     abstract fun routines(): RoutineDao
     abstract fun workouts(): WorkoutDao
     abstract fun checkIns(): CheckInDao
+
+    abstract fun social(): SocialDao
 
     /** Fills the catalog in the same transaction that creates the tables. */
     object SeedOnCreate : Callback() {

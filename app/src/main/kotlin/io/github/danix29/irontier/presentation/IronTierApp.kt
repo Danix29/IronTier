@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -61,13 +62,18 @@ import io.github.danix29.irontier.presentation.components.ScreenPadding
 import io.github.danix29.irontier.presentation.components.label
 import io.github.danix29.irontier.presentation.exercises.CustomExercisesRoute
 import io.github.danix29.irontier.presentation.exercises.ExerciseEditorRoute
+import io.github.danix29.irontier.presentation.nav.AddFriendDestination
 import io.github.danix29.irontier.presentation.nav.BodyDestination
 import io.github.danix29.irontier.presentation.nav.CheckInDestination
 import io.github.danix29.irontier.presentation.nav.CheckInsDestination
+import io.github.danix29.irontier.presentation.nav.CircleDestination
 import io.github.danix29.irontier.presentation.nav.CustomExercisesDestination
 import io.github.danix29.irontier.presentation.nav.ExerciseEditorDestination
+import io.github.danix29.irontier.presentation.nav.FriendDestination
 import io.github.danix29.irontier.presentation.nav.NutritionDestination
+import io.github.danix29.irontier.presentation.nav.OnlineDestination
 import io.github.danix29.irontier.presentation.nav.ProfileDestination
+import io.github.danix29.irontier.presentation.nav.RoomDestination
 import io.github.danix29.irontier.presentation.nav.RoutineEditorDestination
 import io.github.danix29.irontier.presentation.nav.SessionDestination
 import io.github.danix29.irontier.presentation.nav.SettingsDestination
@@ -78,6 +84,13 @@ import io.github.danix29.irontier.presentation.routines.RoutineEditorRoute
 import io.github.danix29.irontier.presentation.session.SessionRoute
 import io.github.danix29.irontier.presentation.settings.SettingsNavigation
 import io.github.danix29.irontier.presentation.settings.SettingsRoute
+import io.github.danix29.irontier.presentation.social.AddFriendRoute
+import io.github.danix29.irontier.presentation.social.CircleNavigation
+import io.github.danix29.irontier.presentation.social.CircleRoute
+import io.github.danix29.irontier.presentation.social.FriendRoute
+import io.github.danix29.irontier.presentation.social.OnlineRoute
+import io.github.danix29.irontier.presentation.social.RoomAlerts
+import io.github.danix29.irontier.presentation.social.RoomRoute
 import io.github.danix29.irontier.presentation.theme.IronColors
 import io.github.danix29.irontier.presentation.train.TrainActions
 import io.github.danix29.irontier.presentation.train.TrainRoute
@@ -119,6 +132,7 @@ fun IronTierApp(modifier: Modifier = Modifier, viewModel: AppViewModel = hiltVie
 private enum class Tab(val destination: Any, @param:StringRes val label: Int, val icon: ImageVector) {
     BODY(BodyDestination, R.string.nav_body, IronIcons.Body),
     TRAIN(TrainDestination, R.string.nav_train, IronIcons.Train),
+    CIRCLE(CircleDestination, R.string.nav_circle, IronIcons.Circle),
     NUTRITION(NutritionDestination, R.string.nav_nutrition, IronIcons.Nutrition),
     SETTINGS(SettingsDestination, R.string.nav_settings, IronIcons.Settings),
 }
@@ -129,12 +143,15 @@ private fun MainNavigation(session: String?) {
     val entry by controller.currentBackStackEntryAsState()
     val currentTab = Tab.entries.firstOrNull { entry?.destination?.hasRoute(it.destination::class) == true }
 
-    Column(Modifier.fillMaxSize()) {
-        AppNavHost(controller, hasSession = session != null, Modifier.weight(1f))
-        if (currentTab != null) {
-            if (session != null) SessionBanner(session, { controller.navigate(SessionDestination) { launchSingleTop = true } })
-            TabBar(currentTab, { controller.openTab(it.destination) })
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            AppNavHost(controller, hasSession = session != null, Modifier.weight(1f))
+            if (currentTab != null) {
+                if (session != null) SessionBanner(session, { controller.navigate(SessionDestination) { launchSingleTop = true } })
+                TabBar(currentTab, { controller.openTab(it.destination) })
+            }
         }
+        RoomAlerts(Modifier.align(Alignment.TopCenter))
     }
 }
 
@@ -177,6 +194,7 @@ private fun AppNavHost(controller: NavHostController, hasSession: Boolean, modif
                     profile = { controller.navigate(ProfileDestination) },
                     customExercises = { controller.navigate(CustomExercisesDestination) },
                     checkIns = { controller.navigate(CheckInsDestination) },
+                    online = { controller.navigate(OnlineDestination) },
                 ),
             )
         }
@@ -193,6 +211,7 @@ private fun AppNavHost(controller: NavHostController, hasSession: Boolean, modif
                 onBack = back,
                 onEnded = { controller.popBackStack<BodyDestination>(inclusive = false) },
                 onCreateExercise = { controller.navigate(ExerciseEditorDestination()) },
+                onOpenRoom = { controller.navigate(RoomDestination) { launchSingleTop = true } },
             )
         }
         composable<RoutineEditorDestination> {
@@ -204,6 +223,19 @@ private fun AppNavHost(controller: NavHostController, hasSession: Boolean, modif
         }
         composable<ProfileDestination> { ProfileRoute(back) }
         composable<CheckInsDestination> { CheckInsRoute(back) }
+        composable<CircleDestination> {
+            CircleRoute(
+                CircleNavigation(
+                    friend = { controller.navigate(FriendDestination(it)) },
+                    addFriend = { controller.navigate(AddFriendDestination) },
+                    room = { controller.navigate(RoomDestination) },
+                ),
+            )
+        }
+        composable<FriendDestination> { FriendRoute(back) }
+        composable<AddFriendDestination> { AddFriendRoute(back) }
+        composable<RoomDestination> { RoomRoute(back) }
+        composable<OnlineDestination> { OnlineRoute(back) }
     }
 }
 
