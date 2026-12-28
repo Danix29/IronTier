@@ -13,9 +13,13 @@ import io.github.danix29.irontier.domain.repository.ExerciseRepository
 import io.github.danix29.irontier.domain.repository.GymRepository
 import io.github.danix29.irontier.domain.repository.MobilityRepository
 import io.github.danix29.irontier.domain.repository.ProfileRepository
+import io.github.danix29.irontier.domain.repository.RoutineRepository
+import io.github.danix29.irontier.domain.repository.SettingsRepository
 import io.github.danix29.irontier.domain.repository.WorkoutRepository
+import io.github.danix29.irontier.domain.routine.Routine
 import io.github.danix29.irontier.domain.routine.RoutineExercise
 import io.github.danix29.irontier.domain.session.Workout
+import io.github.danix29.irontier.domain.settings.TrainingSettings
 import java.io.File
 import java.time.Instant
 import kotlinx.coroutines.flow.Flow
@@ -25,7 +29,14 @@ import kotlinx.coroutines.flow.map
 class InMemoryStore(
     profile: UserProfile?,
     exercises: Collection<Exercise>,
-) : ProfileRepository, ExerciseRepository, WorkoutRepository, MobilityRepository, GymRepository, CheckInRepository {
+) : ProfileRepository,
+    ExerciseRepository,
+    WorkoutRepository,
+    MobilityRepository,
+    GymRepository,
+    CheckInRepository,
+    RoutineRepository,
+    SettingsRepository {
     val sets = MutableStateFlow(emptyList<PerformedSet>())
     override val profile = MutableStateFlow(profile)
     override val exercises = MutableStateFlow(exercises.toList())
@@ -33,6 +44,8 @@ class InMemoryStore(
     override val activeSession = MutableStateFlow<WorkoutSession?>(null)
     override val usualGym = MutableStateFlow<GeoPoint?>(null)
     override val checkIns = MutableStateFlow(emptyList<CheckIn>())
+    override val routines = MutableStateFlow(emptyList<Routine>())
+    override val settings = MutableStateFlow(TrainingSettings())
 
     override suspend fun save(profile: UserProfile) {
         this.profile.value = profile
@@ -95,4 +108,18 @@ class InMemoryStore(
     }
 
     override fun photoOf(checkIn: CheckIn) = File(checkIn.photoFileName)
+
+    override suspend fun save(routine: Routine): Long {
+        val id = if (routine.id == Routine.NEW_ID) (routines.value.maxOfOrNull { it.id } ?: 0) + 1 else routine.id
+        routines.value = routines.value.filter { it.id != id } + routine.copy(id = id)
+        return id
+    }
+
+    override suspend fun delete(id: Long) {
+        routines.value = routines.value.filter { it.id != id }
+    }
+
+    override suspend fun save(settings: TrainingSettings) {
+        this.settings.value = settings
+    }
 }
