@@ -48,6 +48,13 @@ class FormsTest {
     }
 
     @Test
+    fun `an unfinished date is not an error yet`() {
+        assertFalse(ProfileForm(year = "2000").isBirthDateWritten)
+        assertFalse(ProfileForm(day = "31", month = "2", year = "200").isBirthDateWritten)
+        assertTrue(ProfileForm(day = "31", month = "2", year = "2000").isBirthDateWritten)
+    }
+
+    @Test
     fun `decimals accept comma and point and nothing else`() {
         assertEquals(72.5, "72,5".toDecimalOrNull())
         assertEquals(72.5, " 72.5 ".toDecimalOrNull())

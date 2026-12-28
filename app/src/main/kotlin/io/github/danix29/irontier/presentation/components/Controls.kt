@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -58,6 +59,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.danix29.irontier.R
 import io.github.danix29.irontier.presentation.theme.IronColors
 
@@ -139,8 +141,11 @@ fun <T> Segmented(
             ) {
                 Text(
                     label(option),
+                    Modifier.padding(horizontal = 6.dp),
                     style = MaterialTheme.typography.labelLarge,
                     color = if (isSelected) IronColors.Black else IronColors.ChalkMuted,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 16.sp, stepSize = 0.5.sp),
+                    maxLines = 1,
                 )
             }
         }

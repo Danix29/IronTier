@@ -99,7 +99,7 @@ fun ProfileScreen(
         }
         item { SectionTitle(stringResource(R.string.birth_date)) }
         item {
-            val isWrong = form.year.length == 4 && !form.isBirthDateValid(today)
+            val isWrong = form.isBirthDateWritten && !form.isBirthDateValid(today)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 NumberField(form.day, R.string.day, { onChange(form.copy(day = it)) }, Modifier.weight(1f), 2, isWrong)
                 NumberField(form.month, R.string.month, { onChange(form.copy(month = it)) }, Modifier.weight(1f), 2, isWrong)
