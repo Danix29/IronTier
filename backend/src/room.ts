@@ -96,13 +96,13 @@ export class LiveRoom extends DurableObject<Env> {
   }
 
   override async webSocketError(socket: WebSocket): Promise<void> {
+    close(socket, CLOSE_BROKEN, "broken");
     await this.left(socket);
   }
 
   override async alarm(): Promise<void> {
     const expiresAt = await this.expiry();
-    const sockets = this.ctx.getWebSockets();
-    if (expiresAt && sockets.some((socket) => socket.readyState === WebSocket.OPEN)) {
+    if (expiresAt && this.sockets().length) {
       await this.ctx.storage.setAlarm(expiresAt);
       return;
     }
@@ -135,7 +135,8 @@ export class LiveRoom extends DurableObject<Env> {
     return this.ctx
       .getWebSockets()
       .filter((socket) => socket.readyState === WebSocket.OPEN)
-      .map((socket) => [socket, socket.deserializeAttachment() as Attachment]);
+      .map((socket): [WebSocket, Attachment] => [socket, socket.deserializeAttachment() as Attachment])
+      .filter(([, who]) => !who.isGone);
   }
 
   private broadcast(from: string, message: object): void {
@@ -147,6 +148,7 @@ export class LiveRoom extends DurableObject<Env> {
       } catch {
         // One broken connection must not keep the message from the rest.
         close(socket, CLOSE_BROKEN, "send failed");
+        this.ctx.waitUntil(this.left(socket));
       }
     }
   }

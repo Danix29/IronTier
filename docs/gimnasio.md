@@ -24,7 +24,7 @@ Los valores van dentro de la app. No se consulta la web de Basic-Fit en ningún 
 
 Al entrar puedes marcar **Vacío, Normal o Lleno**. La curva combina ese dato con la oficial: la oficial pesa como tres avisos, cada aviso pierde la mitad de su peso en 90 días y también corrige, a medias, la hora anterior y la siguiente.
 
-Con el modo online activo, los avisos de todos se suman en el servidor **sin guardar de quién son** y una hora solo se publica desde 3 avisos. Solo vale para los gimnasios que trae la app. La descarga viaja con la sincronización del círculo: nunca hay una petición aparte ni en segundo plano.
+Con el modo online activo, los avisos de todos se suman en el servidor **sin guardar de quién son**, una vez al día, y una hora solo se publica desde 3 avisos. Solo vale para los gimnasios que trae la app. La descarga viaja con la sincronización del círculo: nunca hay una petición aparte ni en segundo plano.
 
 ## ¿Es buen momento para entrenar hoy?
 

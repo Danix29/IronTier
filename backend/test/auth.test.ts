@@ -1,6 +1,6 @@
 import { env, SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { Client, errorOf, settings } from "./client";
+import { Client, errorOf, nightly, settings } from "./client";
 
 describe("registration", () => {
   it("returns a friend code without ambiguous characters", async () => {
@@ -37,6 +37,10 @@ describe("registration", () => {
 
   it("rejects malformed keys", async () => {
     const client = await Client.create();
+    // 43 characters have two bits to spare: this spells the same key in another way.
+    const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    const other = client.publicKey.slice(0, -1) + alphabet[alphabet.indexOf(client.publicKey.at(-1)!) + 1];
+    expect((await client.send("POST", "/v1/users", { publicKey: other, name: "Ana" })).status).toBe(400);
     expect((await client.send("POST", "/v1/users", { publicKey: "abc", name: "Ana" })).status).toBe(400);
   });
 });
@@ -104,6 +108,20 @@ describe("repeated requests", () => {
     expect((await client.send(method, path, body)).status).toBe(status);
   });
 
+  it("cannot be disguised with another spelling of the same signature", async () => {
+    const client = await Client.registered();
+    const authorization = await client.authorization("POST", "/v1/rooms", "");
+    expect((await client.send("POST", "/v1/rooms", undefined, { authorization })).status).toBe(201);
+
+    // The last of its 86 characters has four bits to spare: sixteen texts decode to the same signature.
+    const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    const start = alphabet.indexOf(authorization.at(-1)!);
+    for (let spare = 1; spare < 16; spare += 7) {
+      const copy = await client.send("POST", "/v1/rooms", undefined, { authorization: authorization.slice(0, -1) + alphabet[start + spare] });
+      expect([copy.status, await errorOf(copy)]).toEqual([401, "unauthorized"]);
+    }
+  });
+
   it("cannot take the place of who is in a room", async () => {
     const client = await Client.registered();
     const { code } = (await (await client.send("POST", "/v1/rooms")).json()) as { code: string };
@@ -116,15 +134,17 @@ describe("repeated requests", () => {
     expect([first.status, (await SELF.fetch(`https://api.test${path}`, { headers })).status]).toEqual([101, 401]);
   });
 
-  it("leave no trace once they are too old to be accepted", async () => {
-    const client = await Client.registered();
-    await env.DB.prepare("INSERT INTO used_signatures VALUES (?, ?, 'old')").bind(client.id, Date.now() - 600_000).run();
+  it("leave no trace the next day, not even of who never came back", async () => {
+    const insert = env.DB.prepare("INSERT INTO used_signatures VALUES (?, ?)");
+    await env.DB.batch([insert.bind(Date.now() - 600_000, "old"), insert.bind(Date.now() - 125_000, "at the limit"), insert.bind(Date.now(), "new")]);
 
-    await client.send("PUT", "/v1/me", settings());
+    await nightly();
 
-    const { results } = await env.DB.prepare("SELECT signature FROM used_signatures WHERE user_id = ?").bind(client.id).all();
-    expect(results).toHaveLength(1);
-    expect(results).not.toContainEqual({ signature: "old" });
+    const { results } = await env.DB.prepare("SELECT signature FROM used_signatures").all<{ signature: string }>();
+    const left = results.map((row) => row.signature);
+    expect(left).not.toContain("old");
+    // Another server, with its clock a little behind, would still accept it.
+    expect(left).toEqual(expect.arrayContaining(["at the limit", "new"]));
   });
 });
 
@@ -169,6 +189,9 @@ describe("limits", () => {
 
   it("has a health check without authentication", async () => {
     const response = await SELF.fetch("https://api.test/health");
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(response.headers.get("cache-control")).toBe("no-store");
     expect(await response.json()).toEqual({ status: "ok" });
   });
 });
