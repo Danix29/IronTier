@@ -136,6 +136,23 @@ class RoutineGeneratorTest {
     }
 
     @Test
+    fun `exercises above the user level are never proposed`() = forEveryProfile { profile, plan ->
+        val tooHard = plan.days.flatMap { it.exercises }.map { it.exercise }.filter { it.minExperience > profile.experience }
+
+        assertEquals(emptyList<Any>(), tooHard, "$profile")
+    }
+
+    @Test
+    fun `beginners are not offered unassisted pull-ups or dips but intermediates are`() {
+        val demanding = setOf("pull_up", "chin_up", "dip", "nordic_curl")
+        fun offered(level: ExperienceLevel) = generate(profile(experience = level)).days
+            .flatMap { it.exercises }.map { it.exercise.id }.toSet() intersect demanding
+
+        assertEquals(emptySet<String>(), offered(ExperienceLevel.BEGINNER))
+        assertTrue(offered(ExperienceLevel.INTERMEDIATE).isNotEmpty())
+    }
+
+    @Test
     fun `without exercises the plan is empty and says what is missing`() {
         val plan = generate(exercises = emptyList())
 

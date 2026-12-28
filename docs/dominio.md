@@ -54,6 +54,7 @@ El generador es determinista. Cada día añade el ejercicio que más volumen pen
 
 - Reparto: 2-3 días, cuerpo completo; 4, torso y pierna; 5, torso, pierna, empuje, tirón y pierna; 6, empuje, tirón y pierna dos veces.
 - Ningún músculo pasa de 20 series semanales.
+- Cada ejercicio tiene un nivel mínimo recomendado, de criterio propio. El generador no propone los que superan el del usuario, por ejemplo dominadas o fondos a un principiante. En el editor siguen disponibles.
 - Con 2 o 3 días no caben 10 series para todos los músculos. `belowMinimum` indica cuáles se quedan cortos.
 - Progresión doble: primero repeticiones, luego carga. Descarga del 10 % tras dos sesiones fallidas o más de 21 días de parón.
 
