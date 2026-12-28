@@ -40,6 +40,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.danix29.irontier.R
 import io.github.danix29.irontier.domain.model.MuscleGroup
 import io.github.danix29.irontier.domain.recovery.MuscleRecovery
+import io.github.danix29.irontier.domain.repository.WorkoutRepository
 import io.github.danix29.irontier.domain.tier.MuscleTier
 import io.github.danix29.irontier.domain.tier.RankUp
 import io.github.danix29.irontier.domain.tier.Tier
@@ -66,16 +67,21 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 
 @HiltViewModel
-class BodyViewModel @Inject constructor(observeAnatomyMap: ObserveAnatomyMap, celebrateRanks: CelebrateRanks) : ViewModel() {
+class BodyViewModel @Inject constructor(
+    observeAnatomyMap: ObserveAnatomyMap,
+    celebrateRanks: CelebrateRanks,
+    workouts: WorkoutRepository,
+) : ViewModel() {
     private val mutableRises = MutableStateFlow<List<RankUp>>(emptyList())
 
     /** What has gone up a tier and has not been celebrated yet. */
@@ -83,9 +89,10 @@ class BodyViewModel @Inject constructor(observeAnatomyMap: ObserveAnatomyMap, ce
 
     /** Restarts when the screen comes back, which also refreshes the fatigue that faded meanwhile. */
     val map: StateFlow<AnatomyMap?> = flow { emitAll(observeAnatomyMap()) }
-        .onEach { map ->
-            val risen = map?.let { celebrateRanks(it.tiers) }.orEmpty()
+        .combine(workouts.activeSession.map { it != null }.distinctUntilChanged()) { map, isTraining ->
+            val risen = map?.let { celebrateRanks(it.tiers, isTraining) }.orEmpty()
             if (risen.isNotEmpty()) mutableRises.value = risen
+            map
         }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
