@@ -1,30 +1,258 @@
 package io.github.danix29.irontier.presentation
 
-import androidx.compose.foundation.layout.Box
+import android.provider.Settings
+import androidx.annotation.StringRes
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.danix29.irontier.R
-import io.github.danix29.irontier.presentation.theme.IronTierTheme
+import io.github.danix29.irontier.domain.repository.ProfileRepository
+import io.github.danix29.irontier.domain.repository.WorkoutRepository
+import io.github.danix29.irontier.presentation.body.BodyRoute
+import io.github.danix29.irontier.presentation.checkin.CheckInRoute
+import io.github.danix29.irontier.presentation.checkin.CheckInsRoute
+import io.github.danix29.irontier.presentation.components.IronIcons
+import io.github.danix29.irontier.presentation.components.Loading
+import io.github.danix29.irontier.presentation.components.ScreenPadding
+import io.github.danix29.irontier.presentation.components.label
+import io.github.danix29.irontier.presentation.exercises.CustomExercisesRoute
+import io.github.danix29.irontier.presentation.exercises.ExerciseEditorRoute
+import io.github.danix29.irontier.presentation.nav.BodyDestination
+import io.github.danix29.irontier.presentation.nav.CheckInDestination
+import io.github.danix29.irontier.presentation.nav.CheckInsDestination
+import io.github.danix29.irontier.presentation.nav.CustomExercisesDestination
+import io.github.danix29.irontier.presentation.nav.ExerciseEditorDestination
+import io.github.danix29.irontier.presentation.nav.NutritionDestination
+import io.github.danix29.irontier.presentation.nav.ProfileDestination
+import io.github.danix29.irontier.presentation.nav.RoutineEditorDestination
+import io.github.danix29.irontier.presentation.nav.SessionDestination
+import io.github.danix29.irontier.presentation.nav.SettingsDestination
+import io.github.danix29.irontier.presentation.nav.TrainDestination
+import io.github.danix29.irontier.presentation.nutrition.NutritionRoute
+import io.github.danix29.irontier.presentation.profile.ProfileRoute
+import io.github.danix29.irontier.presentation.routines.RoutineEditorRoute
+import io.github.danix29.irontier.presentation.session.SessionRoute
+import io.github.danix29.irontier.presentation.settings.SettingsNavigation
+import io.github.danix29.irontier.presentation.settings.SettingsRoute
+import io.github.danix29.irontier.presentation.theme.IronColors
+import io.github.danix29.irontier.presentation.train.TrainActions
+import io.github.danix29.irontier.presentation.train.TrainRoute
+import javax.inject.Inject
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 
-/** Root composable. The navigation graph replaces this placeholder in phase 4. */
+sealed interface AppState {
+    data object Loading : AppState
+
+    /** First run: nothing works without a profile. */
+    data object NeedsProfile : AppState
+
+    /** @property session title of the session in progress, if any. */
+    data class Ready(val session: String?) : AppState
+}
+
+@HiltViewModel
+class AppViewModel @Inject constructor(profiles: ProfileRepository, workouts: WorkoutRepository) : ViewModel() {
+    val state: StateFlow<AppState> = combine(profiles.profile, workouts.activeSession) { profile, session ->
+        if (profile == null) AppState.NeedsProfile else AppState.Ready(session?.title)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppState.Loading)
+}
+
 @Composable
-fun IronTierApp(modifier: Modifier = Modifier) {
-    Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(text = stringResource(R.string.app_name), style = MaterialTheme.typography.headlineLarge)
+fun IronTierApp(modifier: Modifier = Modifier, viewModel: AppViewModel = hiltViewModel()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        when (val current = state) {
+            AppState.Loading -> Unit
+            AppState.NeedsProfile -> ProfileRoute(onBack = null)
+            is AppState.Ready -> MainNavigation(current.session)
         }
     }
 }
 
-@Preview
-@Composable
-private fun IronTierAppPreview() {
-    IronTierTheme { IronTierApp() }
+private enum class Tab(val destination: Any, @param:StringRes val label: Int, val icon: ImageVector) {
+    BODY(BodyDestination, R.string.nav_body, IronIcons.Body),
+    TRAIN(TrainDestination, R.string.nav_train, IronIcons.Train),
+    NUTRITION(NutritionDestination, R.string.nav_nutrition, IronIcons.Nutrition),
+    SETTINGS(SettingsDestination, R.string.nav_settings, IronIcons.Settings),
 }
+
+@Composable
+private fun MainNavigation(session: String?) {
+    val controller = rememberNavController()
+    val entry by controller.currentBackStackEntryAsState()
+    val currentTab = Tab.entries.firstOrNull { entry?.destination?.hasRoute(it.destination::class) == true }
+
+    Column(Modifier.fillMaxSize()) {
+        AppNavHost(controller, hasSession = session != null, Modifier.weight(1f))
+        if (currentTab != null) {
+            if (session != null) SessionBanner(session, { controller.navigate(SessionDestination) { launchSingleTop = true } })
+            TabBar(currentTab, { controller.openTab(it.destination) })
+        }
+    }
+}
+
+private fun NavHostController.openTab(destination: Any) = navigate(destination) {
+    popUpTo<BodyDestination> { saveState = true }
+    launchSingleTop = true
+    restoreState = true
+}
+
+@Composable
+private fun AppNavHost(controller: NavHostController, hasSession: Boolean, modifier: Modifier) {
+    val back: () -> Unit = { controller.popBackStack() }
+    val currentHasSession by rememberUpdatedState(hasSession)
+    NavHost(
+        controller,
+        startDestination = BodyDestination,
+        modifier = modifier,
+        enterTransition = { fadeIn(tween(TRANSITION_MILLIS)) },
+        exitTransition = { fadeOut(tween(TRANSITION_MILLIS)) },
+    ) {
+        composable<BodyDestination> { BodyRoute() }
+        composable<TrainDestination> {
+            // With a session open there is nothing to check in: every start leads back to it.
+            val start = { destination: CheckInDestination ->
+                controller.navigate(if (currentHasSession) SessionDestination else destination) { launchSingleTop = true }
+            }
+            TrainRoute(
+                TrainActions(
+                    startDay = { day, title -> start(CheckInDestination(title, planDay = day)) },
+                    startRoutine = { start(CheckInDestination(it.name, routineId = it.id)) },
+                    startFree = { start(CheckInDestination(it)) },
+                    edit = { controller.navigate(RoutineEditorDestination(it)) },
+                ),
+            )
+        }
+        composable<NutritionDestination> { NutritionRoute({ controller.navigate(ProfileDestination) }) }
+        composable<SettingsDestination> {
+            SettingsRoute(
+                SettingsNavigation(
+                    profile = { controller.navigate(ProfileDestination) },
+                    customExercises = { controller.navigate(CustomExercisesDestination) },
+                    checkIns = { controller.navigate(CheckInsDestination) },
+                ),
+            )
+        }
+        composable<CheckInDestination> {
+            CheckInRoute(
+                onBack = back,
+                onStarted = {
+                    controller.navigate(SessionDestination) { popUpTo<CheckInDestination> { inclusive = true } }
+                },
+            )
+        }
+        composable<SessionDestination> {
+            SessionRoute(
+                onBack = back,
+                onEnded = { controller.popBackStack<BodyDestination>(inclusive = false) },
+                onCreateExercise = { controller.navigate(ExerciseEditorDestination()) },
+            )
+        }
+        composable<RoutineEditorDestination> {
+            RoutineEditorRoute(back, { controller.navigate(ExerciseEditorDestination()) })
+        }
+        composable<ExerciseEditorDestination> { ExerciseEditorRoute(back) }
+        composable<CustomExercisesDestination> {
+            CustomExercisesRoute({ controller.navigate(ExerciseEditorDestination(it)) }, back)
+        }
+        composable<ProfileDestination> { ProfileRoute(back) }
+        composable<CheckInsDestination> { CheckInsRoute(back) }
+    }
+}
+
+@Composable
+private fun SessionBanner(title: String, onOpen: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpen)
+            .background(IronColors.Chalk)
+            .heightIn(min = 52.dp)
+            .padding(horizontal = ScreenPadding),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(R.string.session_in_progress, title),
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.titleSmall,
+            color = IronColors.Black,
+        )
+        Icon(IronIcons.Forward, contentDescription = null, tint = IronColors.Black)
+    }
+}
+
+@Composable
+private fun TabBar(current: Tab, onOpen: (Tab) -> Unit) {
+    Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) {
+        HorizontalDivider(color = IronColors.Edge)
+        Row(Modifier.fillMaxWidth().height(64.dp).selectableGroup()) {
+            Tab.entries.forEach { tab ->
+                val color = if (tab == current) IronColors.Chalk else IronColors.ChalkMuted
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .selectable(tab == current, role = Role.Tab) { onOpen(tab) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(tab.icon, contentDescription = null, tint = color)
+                    Text(
+                        stringResource(tab.label),
+                        style = if (tab == current) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelSmall,
+                        color = color,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private const val TRANSITION_MILLIS = 150

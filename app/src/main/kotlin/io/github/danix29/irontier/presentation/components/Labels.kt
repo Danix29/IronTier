@@ -1,0 +1,150 @@
+package io.github.danix29.irontier.presentation.components
+
+import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import io.github.danix29.irontier.R
+import io.github.danix29.irontier.domain.model.ActivityLevel
+import io.github.danix29.irontier.domain.model.BiologicalSex
+import io.github.danix29.irontier.domain.model.Equipment
+import io.github.danix29.irontier.domain.model.ExperienceLevel
+import io.github.danix29.irontier.domain.model.LoadType
+import io.github.danix29.irontier.domain.model.Mechanic
+import io.github.danix29.irontier.domain.model.MuscleGroup
+import io.github.danix29.irontier.domain.model.PerformedSet
+import io.github.danix29.irontier.domain.model.TrainingGoal
+import io.github.danix29.irontier.domain.recovery.RecoveryStatus
+import io.github.danix29.irontier.domain.routine.DayFocus
+import io.github.danix29.irontier.domain.tier.Tier
+
+@get:StringRes
+val MuscleGroup.label: Int
+    get() = when (this) {
+        MuscleGroup.CHEST -> R.string.muscle_chest
+        MuscleGroup.LATS -> R.string.muscle_lats
+        MuscleGroup.TRAPS -> R.string.muscle_traps
+        MuscleGroup.DELTS_ANTERIOR -> R.string.muscle_delts_anterior
+        MuscleGroup.DELTS_LATERAL -> R.string.muscle_delts_lateral
+        MuscleGroup.DELTS_POSTERIOR -> R.string.muscle_delts_posterior
+        MuscleGroup.BICEPS -> R.string.muscle_biceps
+        MuscleGroup.TRICEPS -> R.string.muscle_triceps
+        MuscleGroup.FOREARMS -> R.string.muscle_forearms
+        MuscleGroup.CORE -> R.string.muscle_core
+        MuscleGroup.LOWER_BACK -> R.string.muscle_lower_back
+        MuscleGroup.QUADS -> R.string.muscle_quads
+        MuscleGroup.HAMSTRINGS -> R.string.muscle_hamstrings
+        MuscleGroup.GLUTES -> R.string.muscle_glutes
+        MuscleGroup.CALVES -> R.string.muscle_calves
+    }
+
+@get:StringRes
+val Tier.label: Int
+    get() = when (this) {
+        Tier.UNRANKED -> R.string.tier_unranked
+        Tier.BRONZE -> R.string.tier_bronze
+        Tier.SILVER -> R.string.tier_silver
+        Tier.GOLD -> R.string.tier_gold
+        Tier.PLATINUM -> R.string.tier_platinum
+        Tier.DIAMOND -> R.string.tier_diamond
+        Tier.RUBY -> R.string.tier_ruby
+        Tier.MASTER -> R.string.tier_master
+        Tier.LEGEND -> R.string.tier_legend
+    }
+
+@get:StringRes
+val RecoveryStatus.label: Int
+    get() = when (this) {
+        RecoveryStatus.FATIGUED -> R.string.recovery_fatigued
+        RecoveryStatus.RECOVERING -> R.string.recovery_recovering
+        RecoveryStatus.RECOVERED -> R.string.recovery_recovered
+    }
+
+@get:StringRes
+val DayFocus.label: Int
+    get() = when (this) {
+        DayFocus.FULL_BODY -> R.string.focus_full_body
+        DayFocus.UPPER -> R.string.focus_upper
+        DayFocus.LOWER -> R.string.focus_lower
+        DayFocus.PUSH -> R.string.focus_push
+        DayFocus.PULL -> R.string.focus_pull
+    }
+
+@get:StringRes
+val Equipment.label: Int
+    get() = when (this) {
+        Equipment.BARBELL -> R.string.equipment_barbell
+        Equipment.DUMBBELL -> R.string.equipment_dumbbell
+        Equipment.MACHINE -> R.string.equipment_machine
+        Equipment.CABLE -> R.string.equipment_cable
+        Equipment.BODYWEIGHT -> R.string.equipment_bodyweight
+    }
+
+@get:StringRes
+val BiologicalSex.label: Int
+    get() = when (this) {
+        BiologicalSex.MALE -> R.string.sex_male
+        BiologicalSex.FEMALE -> R.string.sex_female
+    }
+
+@get:StringRes
+val ExperienceLevel.label: Int
+    get() = when (this) {
+        ExperienceLevel.BEGINNER -> R.string.experience_beginner
+        ExperienceLevel.INTERMEDIATE -> R.string.experience_intermediate
+        ExperienceLevel.ADVANCED -> R.string.experience_advanced
+    }
+
+@get:StringRes
+val TrainingGoal.label: Int
+    get() = when (this) {
+        TrainingGoal.HYPERTROPHY -> R.string.goal_hypertrophy
+        TrainingGoal.STRENGTH -> R.string.goal_strength
+        TrainingGoal.RECOMPOSITION -> R.string.goal_recomposition
+    }
+
+@get:StringRes
+val ActivityLevel.label: Int
+    get() = when (this) {
+        ActivityLevel.SEDENTARY -> R.string.activity_sedentary
+        ActivityLevel.LIGHT -> R.string.activity_light
+        ActivityLevel.MODERATE -> R.string.activity_moderate
+        ActivityLevel.HIGH -> R.string.activity_high
+        ActivityLevel.VERY_HIGH -> R.string.activity_very_high
+    }
+
+@get:StringRes
+val Mechanic.label: Int
+    get() = when (this) {
+        Mechanic.COMPOUND -> R.string.mechanic_compound
+        Mechanic.ISOLATION -> R.string.mechanic_isolation
+    }
+
+@get:StringRes
+val LoadType.label: Int
+    get() = when (this) {
+        LoadType.EXTERNAL -> R.string.load_external
+        LoadType.BODYWEIGHT -> R.string.load_bodyweight
+        LoadType.DURATION -> R.string.load_duration
+    }
+
+/** "6-10 reps" or "30-60 s". */
+@Composable
+fun amountText(range: IntRange, loadType: LoadType): String = stringResource(
+    if (loadType == LoadType.DURATION) R.string.amount_seconds else R.string.amount_reps,
+    formatRange(range),
+)
+
+/** "80 kg x 8", "+10 kg x 5", "8 reps" or "45 s". */
+@Composable
+fun setText(set: PerformedSet): String {
+    val amount = if (set.durationSeconds > 0) {
+        stringResource(R.string.amount_seconds, set.durationSeconds.toString())
+    } else {
+        set.reps.toString()
+    }
+    return when {
+        set.weightKg > 0 -> stringResource(R.string.set_loaded, formatDecimal(set.weightKg), amount)
+        set.durationSeconds > 0 -> amount
+        else -> stringResource(R.string.amount_reps, amount)
+    }
+}
