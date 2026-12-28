@@ -8,12 +8,12 @@ preview_urls = false
 [[d1_databases]]
 binding = "DB"
 database_name = "irontier-db"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "b2316ff0-9c46-498d-8bd9-927c654f1b77"
 migrations_dir = "migrations"
 
 [[kv_namespaces]]
 binding = "EPHEMERAL_PHOTOS"
-id = "00000000000000000000000000000000"
+id = "699022252b6b455095b030730e8bcd88"
 
 [[durable_objects.bindings]]
 name = "ROOMS"

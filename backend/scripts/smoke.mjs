@@ -38,7 +38,7 @@ class Client {
       body: body === undefined ? undefined : bytes,
     });
     if (response.status !== expected) {
-      assert.fail(`${method} ${path}: expected ${expected}, got ${response.status} ${await response.text()}`);
+      assert.fail(`${method} ${path}: expected ${expected}, got ${response.status} ${(await response.text()).slice(0, 200)}`);
     }
     return response;
   }
@@ -171,7 +171,10 @@ try {
     return `set delivered in ${latency} ms, alive after 15 s idle`;
   });
 } finally {
-  for (const client of [ana, luis]) if (client.friendCode) await client.send("DELETE", "/v1/me", undefined, 204);
+  const accounts = [ana, luis].filter((client) => client.friendCode);
+  const deletions = await Promise.allSettled(accounts.map((client) => client.send("DELETE", "/v1/me", undefined, 204)));
+  // Reported instead of thrown, so it never hides the failure that brought us here.
+  for (const { reason } of deletions) if (reason) console.error(`Account not deleted: ${reason.message}`), (process.exitCode = 1);
   console.table(steps);
 }
 await assert.rejects(ana.send("GET", "/v1/friends"), /401/);
