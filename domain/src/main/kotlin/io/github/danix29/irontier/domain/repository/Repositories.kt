@@ -10,6 +10,7 @@ import io.github.danix29.irontier.domain.checkin.LocationFix
 import io.github.danix29.irontier.domain.coach.CoachSettings
 import io.github.danix29.irontier.domain.gym.GymProfile
 import io.github.danix29.irontier.domain.gym.OccupancyReport
+import io.github.danix29.irontier.domain.gym.SharedOccupancy
 import io.github.danix29.irontier.domain.model.Exercise
 import io.github.danix29.irontier.domain.model.FinishedSession
 import io.github.danix29.irontier.domain.model.PerformedSet
@@ -70,6 +71,9 @@ interface GymProfileRepository {
 
     val occupancyReports: Flow<List<OccupancyReport>>
 
+    /** What others have reported. Empty unless the online mode is on. */
+    val sharedOccupancy: Flow<List<SharedOccupancy>>
+
     /** Creates or updates a gym. Built-in ones can be edited too. */
     suspend fun saveGym(gym: GymProfile)
 
@@ -78,6 +82,7 @@ interface GymProfileRepository {
 
     suspend fun selectGym(id: String)
 
+    /** Kept on the phone. With the online mode on it is also added, without a name, to the shared one. */
     suspend fun addReport(report: OccupancyReport)
 }
 

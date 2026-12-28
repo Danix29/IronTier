@@ -22,13 +22,30 @@ data class OccupancyReport(
     }
 }
 
-/** Expected occupancy: the curve of the gym corrected by what the user has seen. */
-class CrowdModel(private val gym: GymProfile, private val reports: List<OccupancyReport>, private val now: Instant) {
+/** What everyone with the online mode on has reported about an hour, added up and without names. */
+data class SharedOccupancy(val gymId: String, val dayOfWeek: DayOfWeek, val hour: Int, val percent: Int, val reports: Int) {
+    init {
+        require(hour in 0..23 && percent in 0..100 && reports > 0) { "invalid shared occupancy" }
+    }
+}
+
+/** Expected occupancy: the curve of the gym corrected by what the user and others have seen. */
+class CrowdModel(
+    private val gym: GymProfile,
+    private val reports: List<OccupancyReport>,
+    private val now: Instant,
+    private val shared: List<SharedOccupancy> = emptyList(),
+) {
     /** 0-100, or null when nothing is known about that hour. */
     fun occupancy(day: DayOfWeek, hour: Int): Int? {
         val prior = gym.crowd[day]?.get(hour)
         var weight = if (prior == null) 0.0 else PRIOR_WEIGHT
         var total = weight * (prior ?: 0)
+        shared.firstOrNull { it.gymId == gym.id && it.dayOfWeek == day && it.hour == hour }?.let {
+            val share = minOf(it.reports, MAX_SHARED_WEIGHT).toDouble()
+            weight += share
+            total += share * it.percent
+        }
         for (report in reports) {
             if (report.gymId != gym.id || report.dayOfWeek != day) continue
             val closeness = when (kotlin.math.abs(report.hour - hour)) {
@@ -46,6 +63,9 @@ class CrowdModel(private val gym: GymProfile, private val reports: List<Occupanc
 
     private companion object {
         const val PRIOR_WEIGHT = 3.0
+
+        /** Many opinions count more than the starting curve, but never silence what the user sees. */
+        const val MAX_SHARED_WEIGHT = 9
         const val NEIGHBOUR_WEIGHT = 0.5
         const val HALF_LIFE_DAYS = 90.0
     }

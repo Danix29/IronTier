@@ -7,6 +7,7 @@ import io.github.danix29.irontier.domain.catalog.MobilityCatalog
 import io.github.danix29.irontier.domain.catalog.MobilityDrill
 import io.github.danix29.irontier.domain.gym.GymProfile
 import io.github.danix29.irontier.domain.gym.OccupancyReport
+import io.github.danix29.irontier.domain.gym.SharedOccupancy
 import io.github.danix29.irontier.domain.model.Equipment
 import io.github.danix29.irontier.domain.model.Exercise
 import io.github.danix29.irontier.domain.model.MuscleGroup
@@ -117,6 +118,7 @@ data class CoachItem(
  *
  * @property hour local hour of the day.
  * @property reports what the user has seen in the gym on other days.
+ * @property sharedOccupancy what others have seen, only with the online mode on.
  * @property trainingDates every training day ever; [history] only covers the last weeks.
  * @property occupancy expected occupancy of the gym now, 0-100; null when unknown.
  * @property occurrence how many times the kind of day appears earlier in the week.
@@ -140,6 +142,7 @@ class CoachContext(
     trainingDates: List<Instant>? = null,
     val dayOfWeek: DayOfWeek = DayOfWeek.MONDAY,
     val reports: List<OccupancyReport> = emptyList(),
+    val sharedOccupancy: List<SharedOccupancy> = emptyList(),
 ) {
     val trainingDates: List<Instant> = (trainingDates ?: history.map { it.completedAt }).sorted()
 

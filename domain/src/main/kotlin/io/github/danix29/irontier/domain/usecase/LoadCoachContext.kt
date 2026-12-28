@@ -39,6 +39,7 @@ class LoadCoachContext(
         val history = workouts.setsSince(now - TierCalculator.STRENGTH_WINDOW).first()
         val gym = gyms.activeGym.first()
         val reports = gyms.occupancyReports.first()
+        val shared = gyms.sharedOccupancy.first()
         return CoachContext(
             profile = profile,
             age = profile.ageOn(local.toLocalDate()),
@@ -49,7 +50,7 @@ class LoadCoachContext(
             recovery = recoveryCalculator.evaluate(history, catalog, now),
             marks = baselines.marks.first(),
             gym = gym,
-            occupancy = CrowdModel(gym, reports, now).occupancy(local.dayOfWeek, local.hour),
+            occupancy = CrowdModel(gym, reports, now, shared).occupancy(local.dayOfWeek, local.hour),
             settings = coach.coachSettings.first(),
             today = today,
             occurrence = occurrence,
@@ -58,6 +59,7 @@ class LoadCoachContext(
             trainingDates = workouts.finishedStarts.first(),
             dayOfWeek = local.dayOfWeek,
             reports = reports,
+            sharedOccupancy = shared,
         )
     }
 }
