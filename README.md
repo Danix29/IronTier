@@ -2,7 +2,7 @@
 
 App Android nativa de entrenamiento de fuerza: mapa anatómico con rangos por músculo, check-in verificado en el gimnasio y rutinas adaptativas. Funciona 100 % en local.
 
-**Estado:** fase 1 de 5 (scaffolding). La app compila y muestra una pantalla vacía; todavía no hay lógica de negocio.
+**Estado:** fase 2 de 5. La lógica de dominio está completa y probada; la app aún muestra una pantalla vacía. El modelo de cálculo está en [docs/dominio.md](docs/dominio.md).
 
 ## Invariantes
 
@@ -33,6 +33,7 @@ En Windows, usa `.\gradlew.bat` en lugar de `./gradlew`.
 | Todos los tests unitarios (JVM, sin emulador) | `./gradlew testDebugUnitTest` |
 | Solo la lógica de dominio (lo más rápido) | `./gradlew :domain:test` |
 | Una clase de test | `./gradlew :domain:test --tests "*DomainPurityTest"` |
+| Cobertura del dominio | `./gradlew :domain:test :domain:jacocoTestReport` |
 | APK debug | `./gradlew assembleDebug` |
 | APK release (R8, sin firmar) | `./gradlew assembleRelease` |
 | Comprobar que no hay permisos de red | `./gradlew :app:verifyOfflineDebug` |
@@ -42,6 +43,7 @@ Salidas:
 
 - APK debug: `app/build/outputs/apk/debug/app-debug.apk`
 - APK release: `app/build/outputs/apk/release/app-release-unsigned.apk`
+- Cobertura: `domain/build/reports/jacoco/test/html/index.html`
 - Informes: `domain/build/reports/tests/test/index.html` y `app/build/reports/tests/testDebugUnitTest/index.html`
 
 ## Arquitectura
@@ -72,14 +74,15 @@ IronTier/
 ├── domain/                            Módulo Kotlin/JVM
 │   └── src/
 │       ├── main/kotlin/…/domain/
-│       │   ├── model/                 (F2) Músculos, tiers, perfil, series, rutinas
-│       │   ├── tier/                  (F2) 1RM, estándares de fuerza, cálculo de rango
-│       │   ├── recovery/              (F2) Fatiga por músculo, ventana de 48-72 h
-│       │   ├── routine/               (F2) Generador, progresión, calentamiento
-│       │   ├── nutrition/             (F2) TMB, TDEE, macros
-│       │   ├── checkin/               (F2) Proximidad al gimnasio
-│       │   ├── repository/            (F2) Interfaces que implementa data
-│       │   └── usecase/               (F2) Casos de uso
+│       │   ├── model/                 Músculos, perfil, ejercicios, series, estándares
+│       │   ├── catalog/               Ejercicios y movilidad precargados
+│       │   ├── tier/                  1RM, índice de fuerza, cálculo de rango
+│       │   ├── recovery/              Fatiga por músculo, ventana de 48-72 h
+│       │   ├── routine/               Volumen, generador, progresión, calentamiento
+│       │   ├── nutrition/             TMB, TDEE, macros
+│       │   ├── checkin/               Verificación de ubicación
+│       │   ├── repository/            Interfaces que implementa data
+│       │   └── usecase/               Mapa anatómico y plan semanal
 │       └── test/kotlin/…/domain/      Tests JUnit 5
 └── app/                               Módulo Android
     ├── schemas/                       (F3) Esquemas de Room para migraciones
