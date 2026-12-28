@@ -13,11 +13,9 @@ import io.github.danix29.irontier.domain.checkin.GeoPoint
 import io.github.danix29.irontier.domain.checkin.LocationOutcome
 import io.github.danix29.irontier.domain.checkin.LocationProvider
 import io.github.danix29.irontier.domain.checkin.PhotoCompressor
-import io.github.danix29.irontier.domain.routine.Routine
-import io.github.danix29.irontier.domain.routine.RoutineGenerator
+import io.github.danix29.irontier.domain.gym.OccupancyLevel
 import io.github.danix29.irontier.domain.session.StartWorkout
-import io.github.danix29.irontier.domain.tier.TierCalculator
-import io.github.danix29.irontier.domain.usecase.GenerateWeeklyPlan
+import io.github.danix29.irontier.presentation.nav.PlanCodec
 import java.time.Clock
 import java.time.ZoneOffset
 import kotlinx.coroutines.Dispatchers
@@ -62,9 +60,9 @@ class CheckInViewModelTest {
             }
         },
         startWorkout = StartWorkout(store, store, store, CheckInVerifier(), clock),
-        generatePlan = GenerateWeeklyPlan(store, store, store, store, store, TierCalculator(), RoutineGenerator(), clock),
-        routines = store,
-        settings = store,
+        gyms = store,
+        clock = clock,
+        zone = clock.zone,
     )
 
     private fun rejectionFor(outcome: LocationOutcome): Rejection {
@@ -101,23 +99,31 @@ class CheckInViewModelTest {
     }
 
     @Test
-    fun `the day of the plan becomes the session`() = runTest {
-        val viewModel = viewModel("planDay" to 0)
-        viewModel.onPhoto(byteArrayOf(1), 0)
-        viewModel.start(saveAsUsualGym = false)
-
-        assertTrue(store.activeSession.value!!.exercises.isNotEmpty())
-    }
-
-    @Test
-    fun `a saved routine becomes the session`() = runTest {
-        val exercises = listOf(routineExercise("bench_press"))
-        val id = store.save(Routine("Mía", exercises))
-        val viewModel = viewModel("routineId" to id)
+    fun `what was on the screen becomes the session`() = runTest {
+        val exercises = listOf(routineExercise("bench_press").copy(weightKg = 82.5), routineExercise("back_squat"))
+        val viewModel = viewModel("plan" to PlanCodec.encode(exercises))
         viewModel.onPhoto(byteArrayOf(1), 0)
         viewModel.start(saveAsUsualGym = false)
 
         assertEquals(exercises, store.activeSession.value?.exercises)
+    }
+
+    @Test
+    fun `how full the gym was is kept only if the user says it and gets in`() = runTest {
+        val viewModel = viewModel()
+        viewModel.onPhoto(byteArrayOf(1), 0)
+        viewModel.start(saveAsUsualGym = false)
+        assertEquals(emptyList<Any>(), store.occupancyReports.value)
+
+        store.discardSession(0)
+        viewModel.retry()
+        viewModel.onPhoto(byteArrayOf(1), 0)
+        viewModel.start(saveAsUsualGym = false, crowd = OccupancyLevel.FULL)
+
+        val report = store.occupancyReports.value.single()
+        assertEquals(OccupancyLevel.FULL, report.level)
+        assertEquals(store.activeGym.value.id, report.gymId)
+        assertEquals(12, report.hour)
     }
 
     @Test

@@ -14,22 +14,23 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.danix29.irontier.R
 import io.github.danix29.irontier.domain.model.Exercise
-import io.github.danix29.irontier.domain.routine.PlannedExercise
 import io.github.danix29.irontier.domain.routine.Routine
+import io.github.danix29.irontier.domain.routine.RoutineExercise
+import io.github.danix29.irontier.domain.usecase.WorkoutSource
 import io.github.danix29.irontier.presentation.components.Choice
 import io.github.danix29.irontier.presentation.components.ConfirmDialog
 import io.github.danix29.irontier.presentation.components.Hint
@@ -41,41 +42,47 @@ import io.github.danix29.irontier.presentation.components.MainButton
 import io.github.danix29.irontier.presentation.components.Panel
 import io.github.danix29.irontier.presentation.components.PanelShape
 import io.github.danix29.irontier.presentation.components.QuietButton
-import io.github.danix29.irontier.presentation.components.SectionTitle
 import io.github.danix29.irontier.presentation.components.Segmented
 import io.github.danix29.irontier.presentation.components.Spanish
-import io.github.danix29.irontier.presentation.components.amountText
-import io.github.danix29.irontier.presentation.components.formatDecimal
 import io.github.danix29.irontier.presentation.components.label
 import io.github.danix29.irontier.presentation.theme.IronColors
+import io.github.danix29.irontier.presentation.workout.WorkoutActions
+import io.github.danix29.irontier.presentation.workout.WorkoutState
+import io.github.danix29.irontier.presentation.workout.WorkoutViewModel
+import io.github.danix29.irontier.presentation.workout.actions
+import io.github.danix29.irontier.presentation.workout.workoutDetail
 import kotlinx.coroutines.flow.map
 
 enum class TrainTab { PLAN, ROUTINES }
 
 class TrainActions(
-    val startDay: (index: Int, title: String) -> Unit = { _, _ -> },
-    val startRoutine: (Routine) -> Unit = {},
-    val startFree: (title: String) -> Unit = {},
+    val start: (title: String, exercises: List<RoutineExercise>) -> Unit = { _, _ -> },
+    val openRoutine: (routineId: Long) -> Unit = {},
+    val openDay: (index: Int) -> Unit = {},
     val edit: (routineId: Long) -> Unit = {},
     val save: (Routine) -> Unit = {},
     val delete: (Routine) -> Unit = {},
+    val workout: WorkoutActions = WorkoutActions(),
 )
 
 @Composable
-fun TrainRoute(actions: TrainActions, viewModel: TrainViewModel = hiltViewModel()) {
+fun TrainRoute(actions: TrainActions, viewModel: TrainViewModel = hiltViewModel(), workoutViewModel: WorkoutViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    state?.let {
-        TrainScreen(
-            it,
-            TrainActions(
-                actions.startDay, actions.startRoutine, actions.startFree, actions.edit, viewModel::save, viewModel::delete,
-            ),
-        )
-    } ?: Loading()
+    val workout by workoutViewModel.state.collectAsStateWithLifecycle()
+    val current = state ?: return Loading()
+    TrainScreen(
+        current,
+        workout,
+        TrainActions(
+            actions.start, actions.openRoutine, { workoutViewModel.open(WorkoutSource.PlanDay(it)) }, actions.edit,
+            viewModel::save, viewModel::delete, workoutViewModel.actions(),
+        ),
+    )
 }
 
+/** @param workout the day chosen in the plan, once it has been prepared. */
 @Composable
-fun TrainScreen(state: TrainState, actions: TrainActions, modifier: Modifier = Modifier) {
+fun TrainScreen(state: TrainState, workout: WorkoutState?, actions: TrainActions, modifier: Modifier = Modifier) {
     var tab by rememberSaveable { mutableStateOf(TrainTab.PLAN) }
     val tabs: @Composable () -> Unit = {
         Segmented(
@@ -86,18 +93,28 @@ fun TrainScreen(state: TrainState, actions: TrainActions, modifier: Modifier = M
         )
     }
     when (tab) {
-        TrainTab.PLAN -> PlanTab(state, actions, tabs, modifier)
+        TrainTab.PLAN -> PlanTab(state, workout, actions, tabs, modifier)
         TrainTab.ROUTINES -> RoutinesTab(state, actions, tabs, modifier)
     }
 }
 
 @Composable
-private fun PlanTab(state: TrainState, actions: TrainActions, tabs: @Composable () -> Unit, modifier: Modifier) {
+private fun PlanTab(
+    state: TrainState,
+    workout: WorkoutState?,
+    actions: TrainActions,
+    tabs: @Composable () -> Unit,
+    modifier: Modifier,
+) {
     var chosen by rememberSaveable { mutableStateOf<Int?>(null) }
     val index = chosen?.takeIf { it in state.plan.days.indices } ?: state.suggestedDay
-    val day = state.plan.days[index]
-    val name = stringResource(day.focus.label)
+    val name = stringResource(state.plan.days[index].focus.label)
     var isSaved by rememberSaveable(index) { mutableStateOf(false) }
+    val currentActions by rememberUpdatedState(actions)
+    LaunchedEffect(index) { currentActions.openDay(index) }
+    // The previous day stays out of the way while this one is being prepared.
+    val ready = workout?.takeIf { it.source == WorkoutSource.PlanDay(index) }
+    val exercises = ready?.prepared?.day?.toRoutineExercises().orEmpty()
 
     IronScreen(
         modifier,
@@ -110,62 +127,34 @@ private fun PlanTab(state: TrainState, actions: TrainActions, tabs: @Composable 
                 }
             }
             tabs()
-            MainButton(
-                stringResource(R.string.start_workout, name),
-                onClick = { actions.startDay(index, name) },
-                enabled = day.exercises.isNotEmpty(),
-            )
+            MainButton(stringResource(R.string.start_workout, name), { actions.start(name, exercises) }, enabled = exercises.isNotEmpty())
         },
     ) {
-        if (day.exercises.isEmpty()) item { Hint(stringResource(R.string.plan_no_exercises)) }
-        items(day.exercises, key = { it.exercise.id }) { PlannedRow(it) }
-        if (day.warmUp.drills.isNotEmpty()) {
-            item { SectionTitle(stringResource(R.string.warm_up)) }
-            items(day.warmUp.drills, key = { "drill_" + it.id }) { TwoColumns(it.name, it.prescription) }
+        if (ready == null) return@IronScreen
+        if (exercises.isEmpty()) {
+            item { Hint(stringResource(R.string.plan_no_exercises)) }
+            return@IronScreen
         }
+        workoutDetail(ready, actions.workout)
         if (state.plan.belowMinimum.isNotEmpty()) {
             item {
                 val names = state.plan.belowMinimum.map { stringResource(it.label).lowercase(Spanish) }
                 Hint(stringResource(R.string.plan_below_minimum, names.joinToString()), Modifier.padding(top = 12.dp))
             }
         }
-        if (day.exercises.isNotEmpty()) {
-            item {
-                val savedName = stringResource(R.string.plan_copy_name, name)
-                QuietButton(
-                    stringResource(if (isSaved) R.string.plan_copied else R.string.plan_copy),
-                    onClick = {
-                        actions.save(Routine(savedName, day.toRoutineExercises()))
-                        isSaved = true
-                    },
-                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                    enabled = !isSaved,
-                )
-            }
+        item {
+            val savedName = stringResource(R.string.plan_copy_name, name)
+            QuietButton(
+                stringResource(if (isSaved) R.string.plan_copied else R.string.plan_copy),
+                onClick = {
+                    // The weight is worked out again every day.
+                    actions.save(Routine(savedName, exercises.map { it.copy(weightKg = null) }))
+                    isSaved = true
+                },
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                enabled = !isSaved,
+            )
         }
-    }
-}
-
-@Composable
-private fun PlannedRow(planned: PlannedExercise) {
-    val amount = amountText(planned.target.range, planned.exercise.loadType)
-    val weight = planned.suggestion.weightKg?.takeIf { it > 0 }
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(planned.exercise.name, style = MaterialTheme.typography.titleMedium)
-            Hint(pluralStringResource(R.plurals.sets_of, planned.sets, planned.sets, amount))
-        }
-        if (weight != null) {
-            Text(stringResource(R.string.kilograms, formatDecimal(weight)), style = MaterialTheme.typography.titleLarge)
-        }
-    }
-}
-
-@Composable
-internal fun TwoColumns(start: String, end: String) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(start, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        Hint(end)
     }
 }
 
@@ -184,8 +173,8 @@ private fun RoutinesTab(state: TrainState, actions: TrainActions, tabs: @Composa
         actions = {
             tabs()
             MainButton(
-                if (selected == null) freeTitle else stringResource(R.string.start_workout, selected.name),
-                onClick = { if (selected == null) actions.startFree(freeTitle) else actions.startRoutine(selected) },
+                if (selected == null) freeTitle else stringResource(R.string.prepare_workout, selected.name),
+                onClick = { if (selected == null) actions.start(freeTitle, emptyList()) else actions.openRoutine(selected.id) },
             )
         },
     ) {

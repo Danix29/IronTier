@@ -26,6 +26,7 @@ import io.github.danix29.irontier.domain.session.StartWorkout
 import io.github.danix29.irontier.domain.social.ObserveSnapshot
 import io.github.danix29.irontier.domain.social.SnapshotFactory
 import io.github.danix29.irontier.domain.tier.TierCalculator
+import io.github.danix29.irontier.domain.usecase.FindSubstitutes
 import io.github.danix29.irontier.domain.usecase.GenerateWeeklyPlan
 import io.github.danix29.irontier.domain.usecase.LoadCoachContext
 import io.github.danix29.irontier.domain.usecase.ObserveAnatomyMap
@@ -86,6 +87,9 @@ internal object DomainModule {
         gyms: GymProfileRepository,
         clock: Clock,
     ) = ObserveActiveWorkout(profiles, exercises, workouts, gyms, ProgressionEngine(), clock)
+
+    @Provides
+    fun findSubstitutes(contexts: LoadCoachContext) = FindSubstitutes(contexts)
 
     @Provides
     fun loadCoachContext(

@@ -8,6 +8,7 @@ import io.github.danix29.irontier.data.routineExercise
 import io.github.danix29.irontier.domain.FakeRestTimer
 import io.github.danix29.irontier.domain.InMemoryStore
 import io.github.danix29.irontier.domain.catalog.ExerciseCatalog
+import io.github.danix29.irontier.domain.recovery.RecoveryCalculator
 import io.github.danix29.irontier.domain.routine.ProgressionEngine
 import io.github.danix29.irontier.domain.session.ObserveActiveWorkout
 import io.github.danix29.irontier.domain.session.Workout
@@ -19,12 +20,15 @@ import io.github.danix29.irontier.domain.social.GhostSet
 import io.github.danix29.irontier.domain.social.GhostWorkout
 import io.github.danix29.irontier.domain.social.LiveSet
 import io.github.danix29.irontier.domain.social.RoomState
+import io.github.danix29.irontier.domain.usecase.FindSubstitutes
+import io.github.danix29.irontier.domain.usecase.LoadCoachContext
 import io.github.danix29.irontier.presentation.MainDispatcher
 import io.github.danix29.irontier.presentation.social.FakeSocial
 import java.time.Clock
 import java.time.Duration
 import java.time.ZoneOffset
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -46,7 +50,10 @@ class SessionViewModelTest {
     private suspend fun TestScope.open(workout: Workout = WORKOUT): SessionViewModel {
         store.startSession(NOW, 1, workout)
         val observe = ObserveActiveWorkout(store, store, store, store, ProgressionEngine(), clock)
-        val viewModel = SessionViewModel(observe, store, store, timer, social, social, social, clock)
+        val viewModel = SessionViewModel(
+            observe, store, store, timer, social, social, social, clock,
+            FindSubstitutes(LoadCoachContext(store, store, store, store, store, store, store, store, RecoveryCalculator(), clock, clock.zone)),
+        )
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
         return viewModel
     }
@@ -68,6 +75,37 @@ class SessionViewModelTest {
         assertEquals(PROFILE.weightKg, set.bodyWeightKg)
         assertEquals(Duration.ofSeconds(120), timer.rest.value?.total)
         assertEquals(62.5, viewModel.active.draft?.weightKg)
+    }
+
+    @Test
+    fun `a busy station is replaced for the sets that are left`() = runTest {
+        val viewModel = open()
+        viewModel.logSet()
+
+        viewModel.findSubstitutes(viewModel.active.current!!)
+        val options = viewModel.substitutes.first { it != null }!!
+        assertTrue(options.none { it.exercise.id == "bench_press" || it.exercise.id == "back_squat" })
+
+        viewModel.substitute(options.first())
+
+        assertEquals(options.first().exercise.id, viewModel.active.current?.exercise?.id)
+        val plan = store.activeSession.value!!.exercises
+        assertEquals(listOf("bench_press", options.first().exercise.id, "back_squat"), plan.map { it.exerciseId })
+        assertEquals(listOf(1, 2), plan.take(2).map { it.sets })
+        assertEquals(1, viewModel.active.totalSets)
+    }
+
+    @Test
+    fun `a collapse in repetitions earns a longer rest`() = runTest {
+        val viewModel = open()
+        viewModel.edit(viewModel.active.draft!!.copy(weightKg = 60.0, amount = 10))
+        viewModel.logSet()
+        assertEquals(Duration.ofSeconds(120), timer.rest.value!!.total)
+        viewModel.edit(viewModel.active.draft!!.copy(weightKg = 60.0, amount = 5))
+
+        viewModel.logSet()
+
+        assertTrue(timer.rest.value!!.total > Duration.ofSeconds(120))
     }
 
     @Test

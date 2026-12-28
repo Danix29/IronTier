@@ -19,6 +19,12 @@ object LoadText {
         }
     }
 
+    /** How to prepare a load that is not read directly: plates, two dumbbells or assistance. Null when there is nothing to add. */
+    fun howToLoad(exercise: Exercise, loadKg: Double, bodyWeightKg: Double, loads: GymLoads): String? = plates(exercise, loadKg, loads)
+        ?: of(exercise, loadKg, bodyWeightKg).takeIf {
+            LoadMath.dumbbells(exercise) == 2 || CalisthenicsLadder.assistanceKg(exercise, loadKg, bodyWeightKg) != null
+        }
+
     /** "20 + 1,25 por lado", "Solo la barra", or null when the exercise has no plates to put on. */
     fun plates(exercise: Exercise, loadKg: Double?, loads: GymLoads): String? {
         val plates = loadKg?.let { LoadMath.platesPerSide(it, exercise, loads) } ?: return null
