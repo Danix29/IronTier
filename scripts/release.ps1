@@ -31,7 +31,10 @@ try { Invoke-Tool (Join-Path $root 'gradlew.bat') @('assembleRelease', '--consol
 $output = Join-Path $root 'app\build\outputs\apk\release'
 $version = (Get-Content (Join-Path $output 'output-metadata.json') -Raw | ConvertFrom-Json).elements[0].versionName
 $aligned = Join-Path $output 'app-release-aligned.apk'
-$signed = Join-Path $output "irontier-$version.apk"
+# Not next to the unsigned one: Gradle deletes from its folder whatever it did not create.
+$dist = Join-Path $root 'dist'
+New-Item -ItemType Directory -Force $dist | Out-Null
+$signed = Join-Path $dist "irontier-$version.apk"
 
 if (-not (Test-Path $Keystore)) {
     Write-Host "`nCreating the signing key in $Keystore. Choose a long password and keep it in your password manager."
