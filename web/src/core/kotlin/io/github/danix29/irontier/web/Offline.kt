@@ -38,6 +38,10 @@ internal object Offline : GhostRepository, LiveRooms, CircleRepository {
 
     override fun reconnect() = Unit
 
+    override fun pause() = Unit
+
+    override fun resume() = Unit
+
     override fun leave() = Unit
 
     override fun announce(set: LiveSet) = Unit

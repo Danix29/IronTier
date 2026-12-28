@@ -77,12 +77,14 @@ internal class SocialApi @Inject constructor(
             .build()
     }
 
-    /** Learns the server's time from a refused request. Returns whether it is worth repeating it. */
-    fun correctClock(refusal: ByteArray): Boolean {
+    /**
+     * Whether signing the request again would solve the refusal: with the time of the server, which this learns, or
+     * because the network layer repeated by itself a request whose answer was lost.
+     */
+    fun isWorthRepeating(refusal: ByteArray): Boolean {
         val error = refusal.toError() ?: return false
-        if (error.error != "clock_skew" || error.now == null) return false
-        clockOffsetMillis = error.now - clock.millis()
-        return true
+        if (error.error == "clock_skew" && error.now != null) clockOffsetMillis = error.now - clock.millis()
+        return error.error == "replayed" || (error.error == "clock_skew" && error.now != null)
     }
 
     fun errorOf(status: Int, body: ByteArray): SocialException {
@@ -95,6 +97,7 @@ internal class SocialApi @Inject constructor(
                 "own_code" -> SocialError.OWN_CODE
                 "unknown_code" -> SocialError.UNKNOWN_CODE
                 "too_many_friends" -> SocialError.TOO_MANY_FRIENDS
+                "too_many_requests_pending" -> SocialError.REQUESTS_FULL
                 "invisible" -> SocialError.INVISIBLE
                 "not_found" -> SocialError.NOT_FOUND
                 "room_full" -> SocialError.ROOM_FULL
@@ -107,7 +110,7 @@ internal class SocialApi @Inject constructor(
     private suspend fun send(identity: Identity, method: String, path: String, body: RequestBody?, etag: String?): ApiResponse =
         try {
             var result = exchange(signed(identity, method, path, body, etag))
-            if (result.status == 401 && correctClock(result.body)) result = exchange(signed(identity, method, path, body, etag))
+            if (result.status == 401 && isWorthRepeating(result.body)) result = exchange(signed(identity, method, path, body, etag))
             when (result.status) {
                 in 200..299 -> ApiResponse(isUnchanged = false, result.etag, result.body)
                 304 -> ApiResponse(isUnchanged = true, etag, ByteArray(0))

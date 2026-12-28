@@ -24,16 +24,20 @@ import io.github.danix29.irontier.domain.usecase.FindSubstitutes
 import io.github.danix29.irontier.domain.usecase.LoadCoachContext
 import io.github.danix29.irontier.presentation.MainDispatcher
 import io.github.danix29.irontier.presentation.social.FakeSocial
+import androidx.lifecycle.viewModelScope
 import java.time.Clock
 import java.time.Duration
 import java.time.ZoneOffset
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -294,6 +298,43 @@ class SessionViewModelTest {
         viewModel.finish()
 
         assertEquals(listOf(id), social.shared)
+        assertEquals(RoomState.Closed(), social.state.value)
+        assertNull(social.rival.value)
+    }
+
+    /** What navigation does: the screen goes away with its scope as soon as the session ends. */
+    private fun TestScope.closeWhenEnded(viewModel: SessionViewModel) {
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.state.first { it == SessionState.Ended }
+            viewModel.viewModelScope.cancel()
+        }
+    }
+
+    @Test
+    fun `finishing is completed although the screen closes halfway`() = runTest {
+        social.rival.value = ghost
+        social.open()
+        val viewModel = open()
+        viewModel.logSet()
+        closeWhenEnded(viewModel)
+
+        viewModel.finish()
+
+        assertFalse(viewModel.viewModelScope.isActive)
+        assertEquals(1, social.shared.size)
+        assertEquals(RoomState.Closed(), social.state.value)
+        assertNull(social.rival.value)
+    }
+
+    @Test
+    fun `discarding also leaves the room and the ghost although the screen closes halfway`() = runTest {
+        social.rival.value = ghost
+        social.open()
+        val viewModel = open()
+        closeWhenEnded(viewModel)
+
+        viewModel.discard()
+
         assertEquals(RoomState.Closed(), social.state.value)
         assertNull(social.rival.value)
     }

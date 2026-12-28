@@ -12,6 +12,8 @@ enum class SocialError {
     OWN_CODE,
     UNKNOWN_CODE,
     TOO_MANY_FRIENDS,
+    /** The other person has too many requests to answer. */
+    REQUESTS_FULL,
     INVISIBLE,
     /** Deleted, expired or no longer shared. */
     NOT_FOUND,
@@ -108,6 +110,10 @@ interface LiveRooms {
 
     /** Tries again at once after losing the connection. */
     fun reconnect()
+
+    /** Without connection while nobody looks at the app. The user is still in the room, which waits for them for a while. */
+    fun pause()
+    fun resume()
     fun leave()
 
     /** Both do nothing outside a room. */

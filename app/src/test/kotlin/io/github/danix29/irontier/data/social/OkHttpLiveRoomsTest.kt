@@ -144,6 +144,49 @@ class OkHttpLiveRoomsTest {
     }
 
     @Test
+    fun `out of sight the connection closes and nothing tries to open it again`() = runTest {
+        rooms.join(code)
+        socket()
+
+        rooms.pause()
+
+        assertEquals("closed 1000", next())
+        assertEquals("the user is still in the room", code, open { !it.isConnected }.code)
+        rooms.reconnect()
+        assertNull(sockets.poll(1_500, TimeUnit.MILLISECONDS))
+        assertEquals(1, backend.requests.size)
+
+        rooms.resume()
+
+        assertEquals(2, open { it.isConnected }.room.members.size)
+        assertNull("only once", sockets.apply { poll(5, TimeUnit.SECONDS) }.poll(1_500, TimeUnit.MILLISECONDS))
+        assertEquals(2, backend.requests.size)
+    }
+
+    @Test
+    fun `a connection lost out of sight waits for the user`() = runTest {
+        rooms.join(code)
+        socket().close(1001, null)
+        open { !it.isConnected }
+
+        rooms.pause()
+        assertNull(sockets.poll(2_500, TimeUnit.MILLISECONDS))
+
+        rooms.resume()
+        open { it.isConnected }
+    }
+
+    @Test
+    fun `a request the network repeated by itself is signed again`() = runTest {
+        var refusals = 1
+        backend.answers[path] = { if (refusals-- > 0) error(401, "replayed") else upgrade }
+
+        rooms.join(code)
+
+        assertTrue(open { true }.isConnected)
+    }
+
+    @Test
     fun `an expired room closes for good`() = runTest {
         rooms.join(code)
 

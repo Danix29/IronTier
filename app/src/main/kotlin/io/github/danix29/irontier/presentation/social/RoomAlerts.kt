@@ -94,7 +94,9 @@ class RoomAlertsViewModel @Inject constructor(
         viewModelScope.launch { rooms.state.filter { it is RoomState.Closed }.collect { mutableAlert.value = null } }
     }
 
-    fun reconnect() = rooms.reconnect()
+    fun pause() = rooms.pause()
+
+    fun resume() = rooms.resume()
 
     private suspend fun alertOf(event: LiveEvent): RoomAlert? = when (event) {
         is LiveEvent.Rest -> nameOf(event.userId)?.let { RoomAlert.Rest(it, Duration.ofSeconds(event.seconds.toLong())) }
@@ -121,8 +123,8 @@ class RoomAlertsViewModel @Inject constructor(
 fun RoomAlerts(modifier: Modifier = Modifier, viewModel: RoomAlertsViewModel = hiltViewModel()) {
     val alert by viewModel.alert.collectAsStateWithLifecycle()
     LifecycleStartEffect(viewModel) {
-        viewModel.reconnect() // Android may have cut the connection while the app was not visible.
-        onStopOrDispose {}
+        viewModel.resume()
+        onStopOrDispose { viewModel.pause() }
     }
     // Keeps the text while it fades out.
     var last by remember { mutableStateOf<RoomAlert?>(null) }

@@ -170,6 +170,7 @@ val SocialError.label: Int
         SocialError.OWN_CODE -> R.string.error_own_code
         SocialError.UNKNOWN_CODE -> R.string.error_unknown_code
         SocialError.TOO_MANY_FRIENDS -> R.string.error_too_many_friends
+        SocialError.REQUESTS_FULL -> R.string.error_requests_full
         SocialError.INVISIBLE -> R.string.error_invisible
         SocialError.NOT_FOUND -> R.string.error_not_found
         SocialError.ROOM_FULL -> R.string.error_room_full

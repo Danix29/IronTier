@@ -21,6 +21,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -40,7 +41,7 @@ import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 
-/** Keeps a single WebSocket, and only while the user is in a room. */
+/** Keeps a single WebSocket, and only while the user is in a room and looking at the app. */
 @Singleton
 internal class OkHttpLiveRooms @Inject constructor(
     client: OkHttpClient,
@@ -60,6 +61,9 @@ internal class OkHttpLiveRooms @Inject constructor(
 
     private val entering = Mutex()
     private val retryNow = Channel<Unit>(Channel.CONFLATED)
+
+    /** Out of sight there is neither connection nor attempts: each ping would wake the radio up. */
+    private val isForeground = MutableStateFlow(true)
 
     /** Guards [stay] together with [mutableState], so a late message can never reopen a room already left. */
     private val lock = Any()
@@ -99,6 +103,15 @@ internal class OkHttpLiveRooms @Inject constructor(
         if ((state.value as? RoomState.Open)?.isConnected == false) retryNow.trySend(Unit)
     }
 
+    override fun pause() {
+        isForeground.value = false
+    }
+
+    override fun resume() {
+        reconnect() // Before, so that whoever was only out of sight does not keep it for later.
+        isForeground.value = true
+    }
+
     override fun leave() = synchronized(lock) {
         stay?.cancel()
         stay = null
@@ -136,8 +149,10 @@ internal class OkHttpLiveRooms @Inject constructor(
     /** Runs for as long as the user is in the room, across lost connections. */
     private suspend fun stayIn(code: RoomCode, identity: Identity, entered: CompletableDeferred<Unit>) {
         var failures = 0
-        var isClockCorrected = false
+        var wasRepeated = false
         while (true) {
+            isForeground.first { it }
+            retryNow.tryReceive()
             val end = connect(code, identity) { event ->
                 failures = 0
                 change { current ->
@@ -147,8 +162,13 @@ internal class OkHttpLiveRooms @Inject constructor(
                 entered.complete(Unit)
                 mutableEvents.tryEmit(event)
             }
-            if (!isClockCorrected && end.refusal != null && api.correctClock(end.refusal)) {
-                isClockCorrected = true
+            if (!isForeground.value) {
+                failures = 0
+                change { if (it is RoomState.Open) it.copy(isConnected = false) else it }
+                continue
+            }
+            if (!wasRepeated && end.refusal != null && api.isWorthRepeating(end.refusal)) {
+                wasRepeated = true
                 continue
             }
             if (!entered.isCompleted) {
@@ -180,7 +200,7 @@ internal class OkHttpLiveRooms @Inject constructor(
         if (status != null && refusal != null) api.errorOf(status, refusal) else SocialException(SocialError.OFFLINE, error)
 
     /** Returns when the connection ends, whatever the reason. */
-    private suspend fun connect(code: RoomCode, identity: Identity, onEvent: suspend (LiveEvent) -> Unit): End {
+    private suspend fun connect(code: RoomCode, identity: Identity, onEvent: suspend (LiveEvent) -> Unit): End = coroutineScope {
         val frames = Channel<Any>(Channel.UNLIMITED)
         val connection = client.newWebSocket(
             api.signed(identity, "GET", "/v1/rooms/${code.value}/socket"),
@@ -205,13 +225,19 @@ internal class OkHttpLiveRooms @Inject constructor(
             },
         )
         socket = connection
+        val pausing = launch {
+            isForeground.first { !it }
+            frames.trySend(End())
+        }
         try {
-            for (frame in frames) {
-                if (frame is End) return frame
+            var frame = frames.receive()
+            while (frame !is End) {
                 (frame as String).toEvent()?.let { onEvent(it) }
+                frame = frames.receive()
             }
-            return End()
+            frame
         } finally {
+            pausing.cancel()
             if (socket === connection) socket = null
             connection.close(NORMAL_CLOSURE, null)
         }
