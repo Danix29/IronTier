@@ -1,0 +1,12 @@
+{
+  "name": "irontier-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "bundle": "node bundle.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "preact": "^11.3.0"
+  }
+}

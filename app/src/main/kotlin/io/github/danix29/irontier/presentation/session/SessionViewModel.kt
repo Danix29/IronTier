@@ -1,6 +1,5 @@
 package io.github.danix29.irontier.presentation.session
 
-import androidx.compose.foundation.layout.size
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -29,7 +28,6 @@ import io.github.danix29.irontier.domain.social.RoomState
 import io.github.danix29.irontier.domain.social.isPersonalRecord
 import io.github.danix29.irontier.domain.usecase.FindSubstitutes
 import io.github.danix29.irontier.domain.usecase.substitute
-import io.github.danix29.irontier.presentation.components.Loading
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
