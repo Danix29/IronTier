@@ -4,16 +4,19 @@ import io.github.danix29.irontier.domain.BENCH
 import io.github.danix29.irontier.domain.EXERCISES
 import io.github.danix29.irontier.domain.NOW
 import io.github.danix29.irontier.domain.catalog.ExerciseCatalog
+import io.github.danix29.irontier.domain.catalog.MobilityCatalog
 import io.github.danix29.irontier.domain.daysAgo
 import io.github.danix29.irontier.domain.model.Equipment
 import io.github.danix29.irontier.domain.model.Exercise
 import io.github.danix29.irontier.domain.model.MuscleGroup
 import io.github.danix29.irontier.domain.model.PerformedSet
 import io.github.danix29.irontier.domain.model.UserProfile
+import io.github.danix29.irontier.domain.model.WorkoutSession
 import io.github.danix29.irontier.domain.profile
 import io.github.danix29.irontier.domain.recovery.RecoveryCalculator
 import io.github.danix29.irontier.domain.recovery.RecoveryStatus
 import io.github.danix29.irontier.domain.repository.ExerciseRepository
+import io.github.danix29.irontier.domain.repository.MobilityRepository
 import io.github.danix29.irontier.domain.repository.ProfileRepository
 import io.github.danix29.irontier.domain.repository.WorkoutRepository
 import io.github.danix29.irontier.domain.routine.RoutineGenerator
@@ -37,10 +40,16 @@ import org.junit.jupiter.api.Test
 private class InMemoryStore(
     profile: UserProfile?,
     exercises: Collection<Exercise>,
-) : ProfileRepository, ExerciseRepository, WorkoutRepository {
+) : ProfileRepository, ExerciseRepository, WorkoutRepository, MobilityRepository {
     private val sets = MutableStateFlow(emptyList<PerformedSet>())
     override val profile = MutableStateFlow(profile)
     override val exercises = MutableStateFlow(exercises.toList())
+    override val drills = MutableStateFlow(MobilityCatalog.drills)
+    override val activeSession = MutableStateFlow<WorkoutSession?>(null)
+
+    override suspend fun startSession(startedAt: Instant, checkInId: Long?): Long = error("not used")
+
+    override suspend fun finishSession(id: Long, endedAt: Instant): Unit = error("not used")
 
     override suspend fun save(profile: UserProfile) {
         this.profile.value = profile
@@ -69,7 +78,7 @@ class UseCasesTest {
         ObserveAnatomyMap(store, store, store, TierCalculator(), RecoveryCalculator(), clock)
 
     private fun weeklyPlan(store: InMemoryStore) =
-        GenerateWeeklyPlan(store, store, store, TierCalculator(), RoutineGenerator(), clock)
+        GenerateWeeklyPlan(store, store, store, store, TierCalculator(), RoutineGenerator(), clock)
 
     @Test
     fun `the map waits for a profile`() = runTest {

@@ -2,7 +2,10 @@
 
 App Android nativa de entrenamiento de fuerza: mapa anatómico con rangos por músculo, check-in verificado en el gimnasio y rutinas adaptativas. Funciona 100 % en local.
 
-**Estado:** fase 2 de 5. La lógica de dominio está completa y probada; la app aún muestra una pantalla vacía. El modelo de cálculo está en [docs/dominio.md](docs/dominio.md).
+**Estado:** fase 3 de 5. El dominio y la capa de datos están completos y probados; la app aún muestra una pantalla vacía.
+
+- [docs/dominio.md](docs/dominio.md): modelo de cálculo y fuentes
+- [docs/datos.md](docs/datos.md): almacenamiento, migraciones y copia de seguridad
 
 ## Invariantes
 
@@ -12,6 +15,7 @@ Cualquier cambio, humano o de un agente, debe respetarlos.
 |---|---|
 | Sin red | `verifyOffline<Variant>` rompe `assemble` si el manifest fusionado declara permisos de red |
 | Sin copia en la nube | `android:allowBackup="false"` |
+| Sin pérdida de datos | Migraciones de Room explícitas, nunca destructivas ([cómo](docs/datos.md#cambiar-el-esquema)) |
 | Dominio sin Android | `:domain` es un módulo Kotlin/JVM; `DomainPurityTest` lo comprueba |
 | Fondo `#000000` | `AmoledColorSchemeTest` |
 | GPS de disparo único | Solo `getCurrentLocation()`. Prohibido `requestLocationUpdates()` |
@@ -33,6 +37,7 @@ En Windows, usa `.\gradlew.bat` en lugar de `./gradlew`.
 | Todos los tests unitarios (JVM, sin emulador) | `./gradlew testDebugUnitTest` |
 | Solo la lógica de dominio (lo más rápido) | `./gradlew :domain:test` |
 | Una clase de test | `./gradlew :domain:test --tests "*DomainPurityTest"` |
+| Solo la capa de datos (Robolectric) | `./gradlew :app:testDebugUnitTest --tests "*.data.*"` |
 | Cobertura del dominio | `./gradlew :domain:test :domain:jacocoTestReport` |
 | APK debug | `./gradlew assembleDebug` |
 | APK release (R8, sin firmar) | `./gradlew assembleRelease` |
@@ -81,22 +86,24 @@ IronTier/
 │       │   ├── routine/               Volumen, generador, progresión, calentamiento
 │       │   ├── nutrition/             TMB, TDEE, macros
 │       │   ├── checkin/               Verificación de ubicación
+│       │   ├── backup/                Resultados de exportar e importar
 │       │   ├── repository/            Interfaces que implementa data
 │       │   └── usecase/               Mapa anatómico y plan semanal
 │       └── test/kotlin/…/domain/      Tests JUnit 5
 └── app/                               Módulo Android
-    ├── schemas/                       (F3) Esquemas de Room para migraciones
+    ├── schemas/                       Esquemas de Room para migraciones
     ├── proguard-rules.pro
     └── src/
         ├── main/kotlin/…/
         │   ├── IronTierApplication.kt
         │   ├── MainActivity.kt
-        │   ├── di/                    (F3) Módulos Hilt
+        │   ├── di/                    Módulos Hilt
         │   ├── data/
-        │   │   ├── local/             (F3) Room: entities, DAOs, precarga
-        │   │   ├── preferences/       (F3) DataStore: perfil biométrico
-        │   │   ├── repository/        (F3) Implementaciones
-        │   │   ├── backup/            (F3) Exportación JSON/CSV
+        │   │   ├── local/             Room: entities, DAOs, precarga
+        │   │   ├── preferences/       DataStore: perfil y gimnasio habitual
+        │   │   ├── repository/        Implementaciones
+        │   │   ├── serialization/     JSON compartido por Room y backup
+        │   │   ├── backup/            Exportación e importación JSON
         │   │   └── device/            (F4) GPS de disparo único, WebP, vibración
         │   └── presentation/
         │       ├── IronTierApp.kt     Composable raíz
@@ -107,7 +114,7 @@ IronTier/
         │       ├── routines/          (F4) Editor CRUD
         │       ├── nutrition/         (F4) Calculadora
         │       └── settings/          (F4) Perfil y backup
-        └── test/kotlin/…/             Tests JVM de la capa Android
+        └── test/kotlin/…/             Tests JVM (JUnit 5) e integración (Robolectric)
 ```
 
 ## Convenciones

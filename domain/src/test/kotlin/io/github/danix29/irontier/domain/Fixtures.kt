@@ -15,8 +15,10 @@ import io.github.danix29.irontier.domain.model.TrainingGoal
 import io.github.danix29.irontier.domain.model.UserProfile
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 
 val NOW: Instant = Instant.parse("2026-12-28T12:00:00Z")
+val TODAY: LocalDate = LocalDate.parse("2026-12-28")
 
 fun hoursAgo(hours: Number): Instant = NOW.minus(Duration.ofMinutes((hours.toDouble() * 60).toLong()))
 
@@ -31,7 +33,7 @@ fun profile(
     goal: TrainingGoal = TrainingGoal.HYPERTROPHY,
     activity: ActivityLevel = ActivityLevel.MODERATE,
     trainingDaysPerWeek: Int = 4,
-) = UserProfile(sex, ageYears, weightKg, heightCm, experience, goal, activity, trainingDaysPerWeek)
+) = UserProfile(sex, TODAY.minusYears(ageYears.toLong()), weightKg, heightCm, experience, goal, activity, trainingDaysPerWeek)
 
 val BENCH = Exercise(
     id = "bench",

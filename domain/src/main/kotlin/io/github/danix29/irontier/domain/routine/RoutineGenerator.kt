@@ -1,5 +1,7 @@
 package io.github.danix29.irontier.domain.routine
 
+import io.github.danix29.irontier.domain.catalog.MobilityCatalog
+import io.github.danix29.irontier.domain.catalog.MobilityDrill
 import io.github.danix29.irontier.domain.model.Equipment
 import io.github.danix29.irontier.domain.model.Exercise
 import io.github.danix29.irontier.domain.model.ExperienceLevel
@@ -21,6 +23,7 @@ data class RoutineRequest(
     val history: List<PerformedSet>,
     val now: Instant,
     val tiers: TierReport? = null,
+    val drills: List<MobilityDrill> = MobilityCatalog.drills,
     val availableEquipment: Set<Equipment> = Equipment.entries.toSet(),
 )
 
@@ -48,7 +51,7 @@ class RoutineGenerator(
             val planned = selection
                 .sortedBy { it.exercise.mechanic }
                 .map { planExercise(it, request) }
-            RoutineDay(focus, planned, warmUpPlanner.plan(planned))
+            RoutineDay(focus, planned, warmUpPlanner.plan(planned, request.drills))
         }
         return WeeklyPlan(
             days = days,
