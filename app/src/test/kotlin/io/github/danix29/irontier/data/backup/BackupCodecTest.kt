@@ -122,6 +122,16 @@ class BackupCodecTest {
     }
 
     @Test
+    fun `at most one session can be in progress`() {
+        val open = WorkoutSession(8, NOW)
+        val one = SNAPSHOT.copy(sessions = SNAPSHOT.sessions + open)
+        val two = one.copy(sessions = one.sessions + open.copy(id = 9))
+
+        assertEquals(one, BackupCodec.decode(BackupCodec.encode(one, NOW)))
+        assertThrows<InvalidBackupException> { BackupCodec.decode(BackupCodec.encode(two, NOW)) }
+    }
+
+    @Test
     fun `history of deleted exercises is still valid`() {
         val orphan = SNAPSHOT.copy(sets = listOf(performedSet(session = 7, exercise = "deleted")))
 

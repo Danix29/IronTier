@@ -99,6 +99,7 @@ internal object BackupCodec {
 
         verify(customIds.none { it in builtInExerciseIds }) { "a custom exercise replaces a built-in one" }
         verify(snapshot.sessions.all { it.checkInId == null || it.checkInId in checkInIds }) { "missing check-in" }
+        verify(snapshot.sessions.count { it.endedAt == null } <= 1) { "several sessions in progress" }
         verify(snapshot.sets.all { it.sessionId in sessionIds }) { "missing session" }
         verify(
             snapshot.routines.all { routine ->
