@@ -13,11 +13,11 @@ const step = async (name, run) => {
   steps.push({ check: name, result: "ok", ms: Math.round(performance.now() - start), detail: detail ?? "" });
 };
 
-/** New static files take a few seconds to reach every Cloudflare location after a deployment. */
-const settledStatus = async (path) => {
+/** New files and routes take a few seconds to reach every Cloudflare location after a deployment. */
+const settled = async (path, options) => {
   for (let attempt = 1; ; attempt++) {
-    const { status } = await fetch(base + path);
-    if (status !== 404 || attempt === 10) return status;
+    const response = await fetch(base + path, options);
+    if (response.status !== 404 || attempt === 10) return response;
     await new Promise((resolve) => setTimeout(resolve, 3000));
   }
 };
@@ -114,11 +114,11 @@ try {
     assert.match(await page.text(), /Descargar para Android/);
     assert.match(page.headers.get("content-security-policy"), /script-src 'self'/);
     for (const path of ["/app/", "/app/irontier.js", "/app/sw.js", "/app/app.webmanifest", "/icon-180.png"]) {
-      assert.equal(await settledStatus(path), 200, path);
+      assert.equal((await settled(path)).status, 200, path);
     }
     const link = await fetch(`${base}/android`, { redirect: "manual" });
     assert.equal(link.status, 302);
-    const version = await fetch(`${base}/android/version`, { redirect: "manual" });
+    const version = await settled("/android/version", { redirect: "manual" });
     assert.match(version.headers.get("location"), /irontier\.json$/);
     return link.headers.get("location").startsWith("https://github.com/") ? "APK published" : "APK not published yet";
   });
