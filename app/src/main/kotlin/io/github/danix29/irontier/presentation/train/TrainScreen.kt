@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -70,14 +69,13 @@ fun TrainRoute(actions: TrainActions, viewModel: TrainViewModel = hiltViewModel(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val workout by workoutViewModel.state.collectAsStateWithLifecycle()
     val current = state ?: return Loading()
-    TrainScreen(
-        current,
-        workout,
+    val all = remember(actions, viewModel, workoutViewModel) {
         TrainActions(
             actions.start, actions.openRoutine, { workoutViewModel.open(WorkoutSource.PlanDay(it)) }, actions.edit,
             viewModel::save, viewModel::delete, workoutViewModel.actions(),
-        ),
-    )
+        )
+    }
+    TrainScreen(current, workout, all)
 }
 
 /** @param workout the day chosen in the plan, once it has been prepared. */

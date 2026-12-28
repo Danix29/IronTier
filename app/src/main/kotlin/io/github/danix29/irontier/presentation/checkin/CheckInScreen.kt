@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,7 +31,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -59,6 +56,7 @@ import io.github.danix29.irontier.presentation.components.ToggleRow
 import io.github.danix29.irontier.presentation.components.formatDecimal
 import io.github.danix29.irontier.presentation.components.formatWhole
 import io.github.danix29.irontier.presentation.components.label
+import io.github.danix29.irontier.presentation.components.rememberPhoto
 import io.github.danix29.irontier.presentation.theme.IronColors
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -163,7 +161,7 @@ private fun CheckInScreen(state: CheckInState, viewModel: CheckInViewModel, onBa
 
 @Composable
 private fun CheckInPhoto(webp: ByteArray) {
-    val image = remember(webp) { BitmapFactory.decodeByteArray(webp, 0, webp.size)?.asImageBitmap() } ?: return
+    val image = rememberPhoto(webp)?.image ?: return
     Image(image, stringResource(R.string.check_in_photo), Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
 }
 

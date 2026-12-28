@@ -16,13 +16,15 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -134,7 +136,8 @@ fun FriendScreen(state: FriendState.Ready, onBack: () -> Unit, onRemove: () -> U
     }
     var mode by rememberSaveable { mutableStateOf(VersusMode.DUEL) }
     var selected by rememberSaveable { mutableStateOf<MuscleGroup?>(null) }
-    var split by rememberSaveable { mutableFloatStateOf(0.5f) }
+    val slider = rememberSliderState(0.5f)
+    val split = remember(slider) { { slider.value } }
     val select = { muscle: MuscleGroup? -> selected = if (muscle == selected) null else muscle }
 
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
@@ -164,7 +167,7 @@ fun FriendScreen(state: FriendState.Ready, onBack: () -> Unit, onRemove: () -> U
             if (muscle == null) VersusSummary(versus) else DuelDetail(versus.duels.getValue(muscle), friend.name)
         }
         Column(Modifier.padding(horizontal = ScreenPadding, vertical = 12.dp)) {
-            if (mode == VersusMode.COMPARE) SplitSlider(split, friend.name) { split = it }
+            if (mode == VersusMode.COMPARE) SplitSlider(slider, friend.name)
             Segmented(
                 VersusMode.entries,
                 mode,
@@ -175,12 +178,16 @@ fun FriendScreen(state: FriendState.Ready, onBack: () -> Unit, onRemove: () -> U
     }
 }
 
-/** The user's tiers on the left of the line and the friend's on the right, over the same figure. */
+/**
+ * The user's tiers on the left of the line and the friend's on the right, over the same figure.
+ *
+ * @param split read only while drawing: moving the slider repaints, but composes and measures nothing.
+ */
 @Composable
 private fun SplitBodyMap(
     view: BodyView,
     versus: Versus,
-    split: Float,
+    split: () -> Float,
     selected: MuscleGroup?,
     onSelect: (MuscleGroup?) -> Unit,
     modifier: Modifier,
@@ -193,7 +200,7 @@ private fun SplitBodyMap(
             selected,
             onSelect,
             modifier.clearAndSetSemantics {}.drawWithContent {
-                val x = size.width * split
+                val x = size.width * split()
                 clipRect(left = x) {
                     drawRect(IronColors.Black)
                     this@drawWithContent.drawContent()
@@ -205,15 +212,15 @@ private fun SplitBodyMap(
 }
 
 @Composable
-private fun SplitSlider(split: Float, name: String, onChange: (Float) -> Unit) {
+private fun SplitSlider(slider: SliderState, name: String) {
     val description = stringResource(R.string.versus_slider)
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
         Hint(stringResource(R.string.you))
         Hint(name)
     }
     Slider(
-        split,
-        onChange,
+        slider,
+        { slider.value = it },
         Modifier.semantics { contentDescription = description },
         colors = SliderDefaults.colors(
             thumbColor = IronColors.Chalk,

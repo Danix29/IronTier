@@ -3,14 +3,16 @@ package io.github.danix29.irontier.presentation.social
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
@@ -33,7 +35,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -73,6 +74,7 @@ import io.github.danix29.irontier.presentation.components.formatDecimal
 import io.github.danix29.irontier.presentation.components.formatWhole
 import io.github.danix29.irontier.presentation.components.label
 import io.github.danix29.irontier.presentation.components.points
+import io.github.danix29.irontier.presentation.components.rememberPhoto
 import io.github.danix29.irontier.presentation.theme.IronColors
 import io.github.danix29.irontier.presentation.theme.color
 import kotlin.math.roundToInt
@@ -339,13 +341,14 @@ private fun openMap(context: Context, point: GeoPoint) {
 
 @Composable
 private fun SharedPhoto(webp: ByteArray, name: String) {
-    val image = remember(webp) { BitmapFactory.decodeByteArray(webp, 0, webp.size)?.asImageBitmap() } ?: return
-    Image(
-        image,
-        stringResource(R.string.feed_photo_of, name),
-        Modifier.padding(top = 12.dp).fillMaxWidth().aspectRatio(4f / 3f).clip(ButtonShape),
-        contentScale = ContentScale.Crop,
-    )
+    val photo = rememberPhoto(webp)
+    if (photo != null && photo.image == null) return Hint(stringResource(R.string.photo_missing))
+    // Its place is reserved while it loads, so the list does not jump.
+    Box(Modifier.padding(top = 12.dp).fillMaxWidth().aspectRatio(4f / 3f).clip(ButtonShape).background(IronColors.RaisedHigh)) {
+        photo?.image?.let {
+            Image(it, stringResource(R.string.feed_photo_of, name), Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
+    }
 }
 
 private fun LazyListScope.crowns(state: CircleState.On) {

@@ -1,5 +1,6 @@
 package io.github.danix29.irontier.presentation.session
 
+import androidx.lifecycle.viewModelScope
 import io.github.danix29.irontier.data.NOW
 import io.github.danix29.irontier.data.PROFILE
 import io.github.danix29.irontier.data.WORKOUT
@@ -24,10 +25,10 @@ import io.github.danix29.irontier.domain.usecase.FindSubstitutes
 import io.github.danix29.irontier.domain.usecase.LoadCoachContext
 import io.github.danix29.irontier.presentation.MainDispatcher
 import io.github.danix29.irontier.presentation.social.FakeSocial
-import androidx.lifecycle.viewModelScope
 import java.time.Clock
 import java.time.Duration
 import java.time.ZoneOffset
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
@@ -53,7 +54,7 @@ class SessionViewModelTest {
 
     private suspend fun TestScope.open(workout: Workout = WORKOUT): SessionViewModel {
         store.startSession(NOW, 1, workout)
-        val observe = ObserveActiveWorkout(store, store, store, store, ProgressionEngine(), clock)
+        val observe = ObserveActiveWorkout(store, store, store, store, ProgressionEngine(), clock, Dispatchers.Unconfined)
         val viewModel = SessionViewModel(
             observe, store, store, timer, social, social, social, clock,
             FindSubstitutes(LoadCoachContext(store, store, store, store, store, store, store, store, RecoveryCalculator(), clock, clock.zone)),

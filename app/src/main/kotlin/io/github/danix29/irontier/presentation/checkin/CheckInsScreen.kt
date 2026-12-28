@@ -1,6 +1,5 @@
 package io.github.danix29.irontier.presentation.checkin
 
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -16,14 +15,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -44,16 +40,15 @@ import io.github.danix29.irontier.presentation.components.Panel
 import io.github.danix29.irontier.presentation.components.QuietButton
 import io.github.danix29.irontier.presentation.components.formatDate
 import io.github.danix29.irontier.presentation.components.formatWhole
+import io.github.danix29.irontier.presentation.components.rememberPhoto
 import io.github.danix29.irontier.presentation.theme.IronColors
 import java.io.File
 import javax.inject.Inject
 import kotlin.math.roundToInt
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @HiltViewModel
 class CheckInsViewModel @Inject constructor(private val repository: CheckInRepository) : ViewModel() {
@@ -102,18 +97,16 @@ fun CheckInsRoute(onBack: () -> Unit, viewModel: CheckInsViewModel = hiltViewMod
 
 @Composable
 private fun Thumbnail(file: File) {
-    val image by produceState<ImageBitmap?>(null, file) {
-        value = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(file.path)?.asImageBitmap() }
-    }
+    val photo = rememberPhoto(file)
     Box(
         Modifier.fillMaxWidth().aspectRatio(4f / 3f).clip(ButtonShape).background(IronColors.RaisedHigh),
         contentAlignment = Alignment.Center,
     ) {
-        val photo = image
-        if (photo == null) {
+        val image = photo?.image
+        if (image != null) {
+            Image(image, stringResource(R.string.check_in_photo), Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        } else if (photo != null) {
             Hint(stringResource(R.string.photo_missing))
-        } else {
-            Image(photo, stringResource(R.string.check_in_photo), Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         }
     }
 }
