@@ -27,6 +27,17 @@ internal object BodyFigure {
         BodyView.entries.associateWith { view -> muscles(view).mapValues { (_, path) -> path.toRegion() } }
     }
 
+    private val cuts: Map<BodyView, Map<MuscleGroup, GemCut>> by lazy {
+        BodyView.entries.associateWith { view ->
+            (if (view == BodyView.FRONT) BodyPaths.front else BodyPaths.back)
+                .groupBy({ it.first }, { it.second })
+                .mapValues { (_, paths) -> GemCut.of(paths, WIDTH) }
+        }
+    }
+
+    /** How the gem of each muscle is cut. */
+    fun cuts(view: BodyView): Map<MuscleGroup, GemCut> = cuts.getValue(view)
+
     fun muscles(view: BodyView): Map<MuscleGroup, Path> = when (view) {
         BodyView.FRONT -> front
         BodyView.BACK -> back
