@@ -15,10 +15,10 @@ object StrengthIndex {
     private const val ALLOMETRIC_EXPONENT = 2.0 / 3.0
 
     /** Null when the exercise has no standard or the set was recorded in another unit. */
-    fun of(set: PerformedSet, exercise: Exercise, sex: BiologicalSex): Double? =
+    fun of(set: PerformedSet, exercise: Exercise, sex: BiologicalSex, bodyScale: Double = 1.0): Double? =
         when (val standard = exercise.standard) {
             null -> null
-            is StrengthStandard.RelativeLoad -> if (set.reps == 0) null else relativeLoad(set, exercise, standard, sex)
+            is StrengthStandard.RelativeLoad -> if (set.reps == 0) null else relativeLoad(set, exercise, standard, sex, bodyScale)
             is StrengthStandard.Repetitions -> if (set.reps == 0) null else set.reps.toDouble() / standard.master(sex)
             is StrengthStandard.HoldTime ->
                 if (set.durationSeconds == 0) null else set.durationSeconds.toDouble() / standard.masterSeconds
@@ -29,21 +29,29 @@ object StrengthIndex {
         exercise: Exercise,
         standard: StrengthStandard.RelativeLoad,
         sex: BiologicalSex,
+        bodyScale: Double,
     ): Double {
         val load = set.weightKg + exercise.bodyweightFraction * set.bodyWeightKg
-        val oneRepMax = OneRepMax.epley(load, set.reps, set.rir)
+        return ofOneRepMax(OneRepMax.epley(load, set.reps, set.rir), set.bodyWeightKg * bodyScale, standard, sex)
+    }
+
+    /** @param bodyWeightKg weight to compare with: the real one or, when lean mass is known, the one it corresponds to. */
+    fun ofOneRepMax(
+        oneRepMaxKg: Double,
+        bodyWeightKg: Double,
+        standard: StrengthStandard.RelativeLoad,
+        sex: BiologicalSex,
+    ): Double = oneRepMaxKg / masterOneRepMaxKg(bodyWeightKg, standard, sex)
+
+    /** One-repetition maximum that earns the MASTER tier. */
+    fun masterOneRepMaxKg(bodyWeightKg: Double, standard: StrengthStandard.RelativeLoad, sex: BiologicalSex): Double {
         val reference = referenceBodyWeightKg(sex)
-        val scaledBodyWeight = reference * (set.bodyWeightKg / reference).pow(ALLOMETRIC_EXPONENT)
-        return oneRepMax / scaledBodyWeight / (standard.anchor.masterRatio(sex) * standard.proportion)
+        val scaledBodyWeight = reference * (bodyWeightKg / reference).pow(ALLOMETRIC_EXPONENT)
+        return scaledBodyWeight * standard.anchor.masterRatio(sex) * standard.proportion
     }
 
     private fun referenceBodyWeightKg(sex: BiologicalSex): Double = when (sex) {
         BiologicalSex.MALE -> 80.0
         BiologicalSex.FEMALE -> 65.0
-    }
-
-    private fun StrengthStandard.Repetitions.master(sex: BiologicalSex): Int = when (sex) {
-        BiologicalSex.MALE -> masterMale
-        BiologicalSex.FEMALE -> masterFemale
     }
 }

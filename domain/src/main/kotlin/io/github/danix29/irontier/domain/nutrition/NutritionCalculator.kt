@@ -1,5 +1,6 @@
 package io.github.danix29.irontier.domain.nutrition
 
+import io.github.danix29.irontier.domain.body.BodyComposition
 import io.github.danix29.irontier.domain.model.BiologicalSex
 import io.github.danix29.irontier.domain.model.TrainingGoal
 import io.github.danix29.irontier.domain.model.UserProfile
@@ -11,6 +12,8 @@ data class GramRange(val min: Int, val max: Int)
 
 enum class SafetyAdjustment { NO_DEFICIT_UNDER_18, NO_DEFICIT_UNDERWEIGHT, DEFICIT_LIMITED }
 
+enum class BmrFormula { MIFFLIN_ST_JEOR, KATCH_MCARDLE }
+
 /** @property safetyAdjustment why the calorie deficit of the goal was withheld or reduced, if it was. */
 data class NutritionPlan(
     val bmrKcal: Int,
@@ -20,9 +23,10 @@ data class NutritionPlan(
     val fat: GramRange,
     val carbs: GramRange,
     val safetyAdjustment: SafetyAdjustment?,
+    val formula: BmrFormula = BmrFormula.MIFFLIN_ST_JEOR,
 )
 
-/** General guidance for healthy people, not medical advice. BMR uses the Mifflin-St Jeor equation. */
+/** General guidance for healthy people, not medical advice. */
 class NutritionCalculator {
     fun calculate(profile: UserProfile, today: LocalDate): NutritionPlan {
         val age = profile.ageOn(today)
@@ -50,10 +54,15 @@ class NutritionCalculator {
                 max = remainingCarbs(target, proteinMin, fatMin),
             ),
             safetyAdjustment = adjustment,
+            formula = formulaFor(profile),
         )
     }
 
+    private fun formulaFor(profile: UserProfile): BmrFormula =
+        if (BodyComposition.of(profile)?.isReliable == true) BmrFormula.KATCH_MCARDLE else BmrFormula.MIFFLIN_ST_JEOR
+
     private fun basalMetabolicRate(profile: UserProfile, age: Int): Double {
+        BodyComposition.of(profile)?.takeIf { it.isReliable }?.let { return 370 + 21.6 * it.leanMassKg }
         val sexOffset = when (profile.sex) {
             BiologicalSex.MALE -> 5
             BiologicalSex.FEMALE -> -161
@@ -90,8 +99,9 @@ class NutritionCalculator {
         TrainingGoal.RECOMPOSITION -> 1.8..2.4
     }
 
-    /** Above BMI 30 only a quarter of the excess counts: adipose tissue barely raises protein needs. */
+    /** Lean mass decides when it is known. Otherwise, above BMI 30 only a quarter of the excess counts: adipose tissue barely raises protein needs. */
     private fun macroReferenceWeightKg(profile: UserProfile): Double {
+        BodyComposition.referenceWeightKg(profile)?.let { return it }
         val obesityThreshold = weightAtBmi(OBESITY_BMI, profile)
         val excess = (profile.weightKg - obesityThreshold).coerceAtLeast(0.0)
         return profile.weightKg - excess * (1 - COUNTED_EXCESS)
