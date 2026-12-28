@@ -41,10 +41,10 @@ gh release create v0.3.0 dist\irontier.apk dist\irontier.json --title "IronTier 
 
 Desde la v0.3.0, la app instalada se actualiza sola. La v0.1.0 no sabe hacerlo: el paso a la v0.3.0 es a mano.
 
-1. **Busca** al abrirse, como mucho cada 12 horas, en `GET /android/version`, que lleva a `irontier.json`. No hay nada programado en segundo plano ni viaja ningún dato del usuario.
-2. **Descarga** el APK a la caché, también con datos móviles (unos 4 MB por versión), y comprueba tamaño y SHA-256.
+1. **Busca** al abrirse, como mucho cada 12 horas, en `GET /android/version`, que lleva a `irontier.json`. Si falla, no insiste hasta pasados 30 minutos. No hay nada programado en segundo plano ni viaja ningún dato del usuario.
+2. **Descarga** el APK a la caché, también con datos móviles (unos 4 MB por versión, con un tope de 10), y comprueba tamaño, SHA-256, que sea esta misma app y su firma. Solo sigue redirecciones al servidor de la app y a GitHub.
 3. **Instala** al salir de la app, solo si estaba en una pestaña, sin sesión, sala ni selector de archivos abiertos. Android exige la misma firma y un `versionCode` mayor.
 
-La primera vez Android pide permitir la instalación de apps desde IronTier. En Android 8 a 11 pide además confirmar cada versión. Una versión que Android rechaza no se vuelve a descargar; si algo sale mal, publica otra con un `versionCode` mayor.
+La primera vez Android pide permitir la instalación de apps desde IronTier. En Android 8 a 11 pide además confirmar cada versión. Un archivo que Android rechaza no se vuelve a descargar. Si algo sale mal, publica el archivo corregido o una versión con un `versionCode` mayor.
 
 Se apaga en Ajustes, Actualizaciones. Las builds de debug no se actualizan, salvo contra un servidor local (`irontier.apiUrl`).
