@@ -1,5 +1,8 @@
 package io.github.danix29.irontier.presentation
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -12,10 +15,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.core.content.getSystemService
+import androidx.lifecycle.Lifecycle
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
 import io.github.danix29.irontier.MainActivity
+import io.github.danix29.irontier.R
 import io.github.danix29.irontier.data.FIX
 import io.github.danix29.irontier.data.PHOTO
 import io.github.danix29.irontier.data.PROFILE
@@ -126,6 +132,20 @@ class AppFlowTest {
         waitFor("Cuerpo")
         compose.waitUntil(TIMEOUT) { runBlocking { workouts.activeSession.first() } == null }
         assertEquals(1, setCount())
+    }
+
+    @Test
+    fun `opening the app clears the rest notification`() {
+        val notifications = compose.activity.getSystemService<NotificationManager>()!!
+        notifications.createNotificationChannel(NotificationChannel("test", "test", NotificationManager.IMPORTANCE_LOW))
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        val notification = Notification.Builder(compose.activity, "test").setSmallIcon(R.drawable.ic_notification).build()
+        notifications.notify(1, notification)
+        assertEquals(1, notifications.activeNotifications.size)
+
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+
+        assertEquals(0, notifications.activeNotifications.size)
     }
 
     private fun setCount() = runBlocking { workouts.setsSince(Instant.EPOCH).first().size }

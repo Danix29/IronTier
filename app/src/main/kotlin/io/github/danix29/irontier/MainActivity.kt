@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.core.app.NotificationManagerCompat
 import dagger.hilt.android.AndroidEntryPoint
 import io.github.danix29.irontier.data.device.AppVisibility
 import io.github.danix29.irontier.presentation.IronTierApp
@@ -28,6 +29,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         visibility.isVisible = true
+        NotificationManagerCompat.from(this).cancelAll() // The screen already shows what they announced.
     }
 
     override fun onStop() {
