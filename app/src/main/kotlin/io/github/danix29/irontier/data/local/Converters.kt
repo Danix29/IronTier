@@ -8,6 +8,7 @@ import io.github.danix29.irontier.data.serialization.toDto
 import io.github.danix29.irontier.domain.model.MuscleGroup
 import io.github.danix29.irontier.domain.model.StrengthStandard
 import java.time.Instant
+import java.time.LocalDate
 
 /** Room already stores enums by name. */
 internal class Converters {
@@ -16,6 +17,12 @@ internal class Converters {
 
     @TypeConverter
     fun millisToInstant(value: Long?): Instant? = value?.let(Instant::ofEpochMilli)
+
+    @TypeConverter
+    fun dateToText(value: LocalDate): String = value.toString()
+
+    @TypeConverter
+    fun textToDate(value: String): LocalDate = LocalDate.parse(value)
 
     @TypeConverter
     fun stimulusToJson(value: Map<MuscleGroup, Double>): String = StorageJson.encodeToString(value)

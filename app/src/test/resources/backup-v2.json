@@ -1,0 +1,413 @@
+{
+ "format": "irontier-backup",
+ "version": 2,
+ "exportedAt": 1798459200000,
+ "profile": {
+  "sex": "FEMALE",
+  "birthDate": "2000-02-29",
+  "weightKg": 61.5,
+  "heightCm": 168.0,
+  "experience": "INTERMEDIATE",
+  "goal": "STRENGTH",
+  "activity": "HIGH",
+  "trainingDaysPerWeek": 4,
+  "bodyFatPercent": 22.5,
+  "measurements": {
+   "neckCm": 33.0,
+   "waistCm": 70.0,
+   "hipCm": 96.0
+  }
+ },
+ "usualGym": {
+  "latitude": 40.4168,
+  "longitude": -3.7038
+ },
+ "customExercises": [
+  {
+   "id": "custom_1",
+   "name": "Curl araña",
+   "mechanic": "ISOLATION",
+   "equipment": "DUMBBELL",
+   "loadType": "EXTERNAL",
+   "stimulus": {
+    "BICEPS": 1.0,
+    "FOREARMS": 0.5
+   },
+   "bodyweightFraction": 0.0,
+   "standard": null,
+   "minExperience": "BEGINNER"
+  }
+ ],
+ "routines": [
+  {
+   "id": 3,
+   "name": "Brazo",
+   "exercises": [
+    {
+     "exerciseId": "custom_1",
+     "sets": 3,
+     "targetMin": 6,
+     "targetMax": 10,
+     "targetRir": 2,
+     "restSeconds": 120
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "name": "Detallada",
+   "exercises": [
+    {
+     "exerciseId": "bench_press",
+     "sets": 3,
+     "targetMin": 6,
+     "targetMax": 10,
+     "targetRir": 2,
+     "restSeconds": 120,
+     "weightKg": 62.5,
+     "tempo": "3-1-1-0",
+     "superset": 1
+    }
+   ]
+  }
+ ],
+ "checkIns": [
+  {
+   "id": 5,
+   "latitude": 40.4168,
+   "longitude": -3.7038,
+   "accuracyMeters": 12.5,
+   "capturedAt": 1798459200000,
+   "photoFileName": "checkin_1.webp"
+  }
+ ],
+ "sessions": [
+  {
+   "id": 7,
+   "startedAt": 1798459200000,
+   "endedAt": 1798462800000,
+   "checkInId": 5
+  }
+ ],
+ "sets": [
+  {
+   "sessionId": 7,
+   "exerciseId": "bench_press",
+   "completedAt": 1798459200000,
+   "bodyWeightKg": 61.5,
+   "weightKg": 42.5,
+   "reps": 8,
+   "durationSeconds": 0,
+   "rir": 2
+  }
+ ],
+ "marks": [
+  {
+   "exerciseId": "pull_up",
+   "recordedAt": 1798459200000,
+   "weightKg": 10.0,
+   "reps": 5,
+   "durationSeconds": 0,
+   "variant": "PULL_UP_WEIGHTED"
+  }
+ ],
+ "gyms": [
+  {
+   "id": "my_gym",
+   "name": "Garaje",
+   "address": "",
+   "stations": {
+    "BENCH": 1,
+    "DUMBBELLS": 1
+   },
+   "barKg": 15.0,
+   "platesKg": [
+    10.0,
+    5.0
+   ],
+   "dumbbellStepKg": 2.0,
+   "dumbbellMaxKg": 20.0,
+   "stackStepKg": 5.0,
+   "hours": {
+    "MONDAY": [
+     6,
+     24
+    ],
+    "TUESDAY": [
+     6,
+     24
+    ],
+    "WEDNESDAY": [
+     6,
+     24
+    ],
+    "THURSDAY": [
+     6,
+     24
+    ],
+    "FRIDAY": [
+     6,
+     24
+    ],
+    "SATURDAY": [
+     6,
+     21
+    ],
+    "SUNDAY": [
+     6,
+     21
+    ]
+   },
+   "crowd": {
+    "MONDAY": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     3,
+     40,
+     27,
+     36,
+     54,
+     54,
+     61,
+     56,
+     41,
+     36,
+     54,
+     60,
+     78,
+     100,
+     90,
+     70,
+     34,
+     27
+    ],
+    "TUESDAY": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     3,
+     38,
+     30,
+     41,
+     65,
+     63,
+     70,
+     63,
+     52,
+     38,
+     56,
+     67,
+     100,
+     96,
+     98,
+     60,
+     47,
+     21
+    ],
+    "WEDNESDAY": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     3,
+     34,
+     34,
+     29,
+     58,
+     44,
+     41,
+     44,
+     36,
+     31,
+     48,
+     63,
+     81,
+     95,
+     70,
+     67,
+     32,
+     22
+    ],
+    "THURSDAY": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     3,
+     27,
+     21,
+     22,
+     39,
+     40,
+     52,
+     42,
+     27,
+     24,
+     39,
+     47,
+     58,
+     90,
+     67,
+     49,
+     31,
+     16
+    ],
+    "FRIDAY": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     2,
+     37,
+     24,
+     33,
+     46,
+     45,
+     42,
+     37,
+     37,
+     20,
+     49,
+     59,
+     59,
+     80,
+     59,
+     46,
+     27,
+     17
+    ],
+    "SATURDAY": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     2,
+     9,
+     21,
+     23,
+     35,
+     61,
+     65,
+     56,
+     37,
+     17,
+     20,
+     24,
+     30,
+     36,
+     36,
+     8,
+     2,
+     2
+    ],
+    "SUNDAY": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     2,
+     4,
+     9,
+     26,
+     26,
+     44,
+     55,
+     50,
+     34,
+     18,
+     12,
+     15,
+     22,
+     34,
+     36,
+     9,
+     2,
+     2
+    ]
+   },
+   "isBuiltIn": false
+  }
+ ],
+ "activeGymId": "my_gym",
+ "occupancy": [
+  {
+   "gymId": "my_gym",
+   "dayOfWeek": "MONDAY",
+   "hour": 19,
+   "level": "FULL",
+   "reportedAt": 1798459200000
+  }
+ ],
+ "coach": {
+  "discomfort": [
+   "SHOULDER"
+  ],
+  "sessionMinutes": 45
+ },
+ "customFoods": [
+  {
+   "id": "custom_food_1",
+   "name": "Bizcocho de la abuela",
+   "per100g": {
+    "kcal": 380.0,
+    "protein": 7.0,
+    "carbs": 50.0,
+    "fat": 16.0,
+    "fiber": 1.5
+   },
+   "portionGrams": 80.0,
+   "portionLabel": "1 trozo"
+  }
+ ],
+ "meals": [
+  {
+   "name": "Merienda",
+   "items": [
+    {
+     "foodId": "custom_food_1", "grams": 80.0 }
+   ]
+  }
+ ],
+ "foodEntries": [
+  {
+   "date": "2026-12-28",
+   "slot": "SNACK",
+   "name": "Bizcocho de la abuela",
+   "grams": 80.0,
+   "nutrients": {
+    "kcal": 304.0,
+    "protein": 5.6,
+    "carbs": 40.0,
+    "fat": 12.8,
+    "fiber": 1.2
+   },
+   "loggedAt": 1798459200000,
+   "foodId": "custom_food_1"
+  }
+ ],
+ "water": [
+  {
+   "date": "2026-12-28",
+   "milliliters": 500,
+   "loggedAt": 1798459200000
+  }
+ ],
+ "waterAdjustmentMl": 250
+}

@@ -62,7 +62,7 @@ class CheckInViewModelTest {
             }
         },
         startWorkout = StartWorkout(store, store, store, CheckInVerifier(), clock),
-        generatePlan = GenerateWeeklyPlan(store, store, store, store, TierCalculator(), RoutineGenerator(), clock),
+        generatePlan = GenerateWeeklyPlan(store, store, store, store, store, TierCalculator(), RoutineGenerator(), clock),
         routines = store,
         settings = store,
     )

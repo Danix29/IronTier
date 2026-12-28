@@ -94,6 +94,9 @@ internal data class PlannedExerciseColumns(
     @ColumnInfo(name = "target_max") val targetMax: Int,
     @ColumnInfo(name = "target_rir") val targetRir: Int,
     @ColumnInfo(name = "rest_seconds") val restSeconds: Int,
+    @ColumnInfo(name = "weight_kg") val weightKg: Double?,
+    val tempo: String?,
+    val superset: Int?,
 )
 
 internal data class SessionWithExercises(

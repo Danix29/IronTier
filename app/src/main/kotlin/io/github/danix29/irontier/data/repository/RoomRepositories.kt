@@ -71,6 +71,8 @@ internal class RoomWorkoutRepository @Inject constructor(private val dao: Workou
 
     override val verifiedStarts: Flow<List<Instant>> = dao.observeVerifiedStarts().distinctUntilChanged()
 
+    override val finishedStarts: Flow<List<Instant>> = dao.observeFinishedStarts().distinctUntilChanged()
+
     override suspend fun setsOf(exerciseId: String): List<PerformedSet> = dao.getSetsOf(exerciseId).map { it.toDomain() }
 
     override suspend fun finishedSession(id: Long): FinishedSession? = dao.getFinishedSession(id)?.toDomain()

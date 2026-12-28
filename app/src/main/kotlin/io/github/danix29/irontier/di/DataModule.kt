@@ -15,8 +15,12 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import io.github.danix29.irontier.data.backup.LocalBackupRepository
 import io.github.danix29.irontier.data.local.AppDatabase
+import io.github.danix29.irontier.data.local.BaselineDao
 import io.github.danix29.irontier.data.local.CheckInDao
+import io.github.danix29.irontier.data.local.DiaryDao
 import io.github.danix29.irontier.data.local.ExerciseDao
+import io.github.danix29.irontier.data.local.FoodDao
+import io.github.danix29.irontier.data.local.GymDao
 import io.github.danix29.irontier.data.local.MobilityDao
 import io.github.danix29.irontier.data.local.PhotoStore
 import io.github.danix29.irontier.data.local.RoutineDao
@@ -56,6 +60,18 @@ internal object DataModule {
 
     @Provides
     fun socialDao(database: AppDatabase): SocialDao = database.social()
+
+    @Provides
+    fun baselineDao(database: AppDatabase): BaselineDao = database.baselines()
+
+    @Provides
+    fun gymDao(database: AppDatabase): GymDao = database.gyms()
+
+    @Provides
+    fun foodDao(database: AppDatabase): FoodDao = database.foods()
+
+    @Provides
+    fun diaryDao(database: AppDatabase): DiaryDao = database.diary()
 
     @Provides
     fun photoStore(@ApplicationContext context: Context) = PhotoStore(File(context.filesDir, "checkins"))
