@@ -18,10 +18,12 @@ import io.github.danix29.irontier.data.local.AppDatabase
 import io.github.danix29.irontier.data.local.CheckInDao
 import io.github.danix29.irontier.data.local.ExerciseDao
 import io.github.danix29.irontier.data.local.MobilityDao
+import io.github.danix29.irontier.data.local.PhotoStore
 import io.github.danix29.irontier.data.local.RoutineDao
 import io.github.danix29.irontier.data.local.WorkoutDao
 import io.github.danix29.irontier.data.preferences.UserPreferencesStore
 import io.github.danix29.irontier.domain.repository.BackupRepository
+import java.io.File
 import java.time.Clock
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +52,9 @@ internal object DataModule {
 
     @Provides
     fun checkInDao(database: AppDatabase): CheckInDao = database.checkIns()
+
+    @Provides
+    fun photoStore(@ApplicationContext context: Context) = PhotoStore(File(context.filesDir, "checkins"))
 
     @Provides
     @Singleton

@@ -2,10 +2,11 @@
 
 App Android nativa de entrenamiento de fuerza: mapa anatómico con rangos por músculo, check-in verificado en el gimnasio y rutinas adaptativas. Funciona 100 % en local.
 
-**Estado:** fase 3 de 5. El dominio y la capa de datos están completos y probados; la app aún muestra una pantalla vacía.
+**Estado:** fase 4 de 5. La app es funcional; falta la verificación final y el APK firmado.
 
 - [docs/dominio.md](docs/dominio.md): modelo de cálculo y fuentes
 - [docs/datos.md](docs/datos.md): almacenamiento, migraciones y copia de seguridad
+- [docs/interfaz.md](docs/interfaz.md): diseño, navegación, check-in y temporizador
 
 ## Invariantes
 
@@ -17,7 +18,7 @@ Cualquier cambio, humano o de un agente, debe respetarlos.
 | Sin copia en la nube | `android:allowBackup="false"` |
 | Sin pérdida de datos | Migraciones de Room explícitas, nunca destructivas ([cómo](docs/datos.md#cambiar-el-esquema)) |
 | Dominio sin Android | `:domain` es un módulo Kotlin/JVM; `DomainPurityTest` lo comprueba |
-| Fondo `#000000` | `AmoledColorSchemeTest` |
+| Fondo `#000000` y contraste de los rangos | `AmoledColorSchemeTest`, `TierColorTest` |
 | GPS de disparo único | Solo `getCurrentLocation()`. Prohibido `requestLocationUpdates()` |
 | Sin trabajo en segundo plano | Prohibidos `WorkManager` periódico y foreground services |
 
@@ -38,6 +39,7 @@ En Windows, usa `.\gradlew.bat` en lugar de `./gradlew`.
 | Solo la lógica de dominio (lo más rápido) | `./gradlew :domain:test` |
 | Una clase de test | `./gradlew :domain:test --tests "*DomainPurityTest"` |
 | Solo la capa de datos (Robolectric) | `./gradlew :app:testDebugUnitTest --tests "*.data.*"` |
+| Flujos completos de la interfaz | `./gradlew :app:testDebugUnitTest --tests "*AppFlowTest"` |
 | Cobertura del dominio | `./gradlew :domain:test :domain:jacocoTestReport` |
 | APK debug | `./gradlew assembleDebug` |
 | APK release (R8, sin firmar) | `./gradlew assembleRelease` |
@@ -70,7 +72,7 @@ flowchart LR
 
 ### Árbol de directorios
 
-`(Fn)` marca lo que aún no existe y la fase en que se creará. La raíz de paquetes es `io.github.danix29.irontier`.
+La raíz de paquetes es `io.github.danix29.irontier`.
 
 ```text
 IronTier/
@@ -85,11 +87,14 @@ IronTier/
 │       │   ├── recovery/              Fatiga por músculo, ventana de 48-72 h
 │       │   ├── routine/               Volumen, generador, progresión, calentamiento
 │       │   ├── nutrition/             TMB, TDEE, macros
-│       │   ├── checkin/               Verificación de ubicación
+│       │   ├── checkin/               Verificación de ubicación; interfaces de GPS y compresión
+│       │   ├── session/               Inicio, sesión activa e interfaz del temporizador
+│       │   ├── settings/              Ajustes de entrenamiento
 │       │   ├── backup/                Resultados de exportar e importar
 │       │   ├── repository/            Interfaces que implementa data
 │       │   └── usecase/               Mapa anatómico y plan semanal
-│       └── test/kotlin/…/domain/      Tests JUnit 5
+│       ├── test/kotlin/…/domain/      Tests JUnit 5
+│       └── testFixtures/kotlin/…/     Repositorios en memoria, compartidos con :app
 └── app/                               Módulo Android
     ├── schemas/                       Esquemas de Room para migraciones
     ├── proguard-rules.pro
@@ -100,20 +105,25 @@ IronTier/
         │   ├── di/                    Módulos Hilt
         │   ├── data/
         │   │   ├── local/             Room: entities, DAOs, precarga
-        │   │   ├── preferences/       DataStore: perfil y gimnasio habitual
+        │   │   ├── preferences/       DataStore: perfil, gimnasio y ajustes
         │   │   ├── repository/        Implementaciones
         │   │   ├── serialization/     JSON compartido por Room y backup
-        │   │   ├── backup/            Exportación e importación JSON
-        │   │   └── device/            (F4) GPS de disparo único, WebP, vibración
+        │   │   ├── backup/            JSON (copia completa) y CSV (series)
+        │   │   └── device/            GPS de disparo único, WebP, alarma de descanso
         │   └── presentation/
-        │       ├── IronTierApp.kt     Composable raíz
-        │       ├── theme/             Esquema AMOLED
-        │       ├── anatomy/           (F4) Mapa en Canvas
-        │       ├── checkin/           (F4) CameraX + ubicación
-        │       ├── session/           (F4) Entrenamiento activo y descanso
-        │       ├── routines/          (F4) Editor CRUD
-        │       ├── nutrition/         (F4) Calculadora
-        │       └── settings/          (F4) Perfil y backup
+        │       ├── IronTierApp.kt     Composable raíz, pestañas y navegación
+        │       ├── nav/               Destinos tipados
+        │       ├── components/        Controles, iconos, formatos y etiquetas
+        │       ├── theme/             Colores, esquema AMOLED y tipografía
+        │       ├── body/              Mapa anatómico en Canvas
+        │       ├── train/             Plan del día y lista de rutinas
+        │       ├── checkin/           CameraX, verificación e historial
+        │       ├── session/           Entrenamiento activo y descanso
+        │       ├── routines/          Editor de rutinas
+        │       ├── exercises/         Catálogo y ejercicios propios
+        │       ├── profile/           Perfil y primer arranque
+        │       ├── nutrition/         Calorías y macros
+        │       └── settings/          Ajustes, copia de seguridad y CSV
         └── test/kotlin/…/             Tests JVM (JUnit 5) e integración (Robolectric)
 ```
 
@@ -123,6 +133,10 @@ IronTier/
 - Commits: Conventional Commits en español (`feat:`, `fix:`, `refactor:`, `docs:`, `test:`, `chore:`).
 - Versiones solo en `gradle/libs.versions.toml`.
 - La lógica nueva entra en `:domain` con sus tests.
+
+## Licencias de terceros
+
+Las tipografías Big Shoulders e Instrument Sans se distribuyen con la SIL Open Font License; el texto está en `licenses/`.
 
 ## CI
 

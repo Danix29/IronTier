@@ -4,19 +4,24 @@ import android.util.Log
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import io.github.danix29.irontier.domain.checkin.GeoPoint
 import io.github.danix29.irontier.domain.model.ActivityLevel
 import io.github.danix29.irontier.domain.model.BiologicalSex
+import io.github.danix29.irontier.domain.model.Equipment
 import io.github.danix29.irontier.domain.model.ExperienceLevel
 import io.github.danix29.irontier.domain.model.TrainingGoal
 import io.github.danix29.irontier.domain.model.UserProfile
 import io.github.danix29.irontier.domain.repository.GymRepository
 import io.github.danix29.irontier.domain.repository.ProfileRepository
+import io.github.danix29.irontier.domain.repository.SettingsRepository
+import io.github.danix29.irontier.domain.settings.TrainingSettings
 import java.io.IOException
 import java.time.DateTimeException
 import java.time.LocalDate
@@ -31,7 +36,7 @@ import kotlinx.coroutines.flow.map
 @Singleton
 internal class UserPreferencesStore @Inject constructor(
     private val dataStore: DataStore<Preferences>,
-) : ProfileRepository, GymRepository {
+) : ProfileRepository, GymRepository, SettingsRepository {
     private val preferences: Flow<Preferences> = dataStore.data.catch { error ->
         if (error !is IOException) throw error
         Log.w(TAG, "preferences could not be read", error)
@@ -41,6 +46,16 @@ internal class UserPreferencesStore @Inject constructor(
     override val profile: Flow<UserProfile?> = preferences.map(::readProfile).distinctUntilChanged()
 
     override val usualGym: Flow<GeoPoint?> = preferences.map(::readGym).distinctUntilChanged()
+
+    override val settings: Flow<TrainingSettings> = preferences.map(::readSettings).distinctUntilChanged()
+
+    override suspend fun save(settings: TrainingSettings) {
+        dataStore.edit {
+            it[REST_SOUND] = settings.restSound
+            it[REST_VIBRATION] = settings.restVibration
+            it[EQUIPMENT] = settings.equipment.mapTo(mutableSetOf()) { item -> item.name }
+        }
+    }
 
     override suspend fun save(profile: UserProfile) {
         dataStore.edit { it.write(profile) }
@@ -57,10 +72,10 @@ internal class UserPreferencesStore @Inject constructor(
         }
     }
 
-    /** Replaces both values in one atomic write; null clears them. */
+    /** Replaces both values in one atomic write; null clears them. Settings belong to the phone and stay. */
     suspend fun replaceAll(profile: UserProfile?, usualGym: GeoPoint?) {
         dataStore.edit {
-            it.clear()
+            USER_KEYS.forEach { key -> it.remove(key) }
             if (profile != null) it.write(profile)
             if (usualGym != null) it.write(usualGym)
         }
@@ -102,6 +117,18 @@ internal class UserPreferencesStore @Inject constructor(
         )
     }
 
+    /** Unknown equipment names, for example from a newer version, are ignored. */
+    private fun readSettings(preferences: Preferences): TrainingSettings {
+        val default = TrainingSettings()
+        return TrainingSettings(
+            restSound = preferences[REST_SOUND] ?: default.restSound,
+            restVibration = preferences[REST_VIBRATION] ?: default.restVibration,
+            equipment = preferences[EQUIPMENT]
+                ?.let { names -> Equipment.entries.filterTo(mutableSetOf()) { it.name in names } }
+                ?: default.equipment,
+        )
+    }
+
     private inline fun <T> readOrNull(what: String, read: () -> T): T? = try {
         read()
     } catch (error: IllegalArgumentException) {
@@ -129,5 +156,11 @@ internal class UserPreferencesStore @Inject constructor(
         private val TRAINING_DAYS = intPreferencesKey("training_days")
         private val GYM_LATITUDE = doublePreferencesKey("gym_latitude")
         private val GYM_LONGITUDE = doublePreferencesKey("gym_longitude")
+        private val USER_KEYS = listOf(
+            SEX, BIRTH_DATE, WEIGHT_KG, HEIGHT_CM, EXPERIENCE, GOAL, ACTIVITY, TRAINING_DAYS, GYM_LATITUDE, GYM_LONGITUDE,
+        )
+        private val REST_SOUND = booleanPreferencesKey("rest_sound")
+        private val REST_VIBRATION = booleanPreferencesKey("rest_vibration")
+        private val EQUIPMENT = stringSetPreferencesKey("equipment")
     }
 }

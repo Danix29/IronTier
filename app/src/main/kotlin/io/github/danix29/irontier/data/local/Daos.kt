@@ -13,6 +13,9 @@ internal abstract class ExerciseDao {
     @Query("SELECT * FROM exercises ORDER BY name")
     abstract fun observeAll(): Flow<List<ExerciseEntity>>
 
+    @Query("SELECT * FROM exercises")
+    abstract suspend fun getAll(): List<ExerciseEntity>
+
     @Query("SELECT * FROM exercises WHERE is_custom = 1 ORDER BY id")
     abstract suspend fun getCustom(): List<ExerciseEntity>
 
@@ -90,14 +93,16 @@ internal abstract class RoutineDao {
 
 @Dao
 internal abstract class WorkoutDao {
+    @Transaction
     @Query("SELECT * FROM workout_sessions WHERE ended_at IS NULL ORDER BY started_at DESC LIMIT 1")
-    abstract fun observeActiveSession(): Flow<WorkoutSessionEntity?>
+    abstract fun observeActiveSession(): Flow<SessionWithExercises?>
 
     @Query("SELECT id FROM workout_sessions WHERE ended_at IS NULL ORDER BY started_at DESC LIMIT 1")
     protected abstract suspend fun activeSessionId(): Long?
 
+    @Transaction
     @Query("SELECT * FROM workout_sessions ORDER BY id")
-    abstract suspend fun getSessions(): List<WorkoutSessionEntity>
+    abstract suspend fun getSessions(): List<SessionWithExercises>
 
     @Insert
     protected abstract suspend fun insertSession(session: WorkoutSessionEntity): Long
@@ -105,12 +110,32 @@ internal abstract class WorkoutDao {
     @Insert
     abstract suspend fun insertSessions(sessions: List<WorkoutSessionEntity>)
 
+    @Insert
+    abstract suspend fun insertSessionExercises(exercises: List<SessionExerciseEntity>)
+
+    @Query("DELETE FROM session_exercises WHERE session_id = :sessionId")
+    protected abstract suspend fun deleteSessionExercises(sessionId: Long)
+
     @Transaction
-    open suspend fun startSession(session: WorkoutSessionEntity): Long = activeSessionId() ?: insertSession(session)
+    open suspend fun startSession(session: WorkoutSessionEntity, exercises: List<SessionExerciseEntity>): Long {
+        activeSessionId()?.let { return it }
+        val id = insertSession(session)
+        insertSessionExercises(exercises.map { it.copy(sessionId = id) })
+        return id
+    }
+
+    @Transaction
+    open suspend fun replaceSessionExercises(sessionId: Long, exercises: List<SessionExerciseEntity>) {
+        deleteSessionExercises(sessionId)
+        insertSessionExercises(exercises)
+    }
 
     /** MAX protects against the clock moving backwards during the session. */
     @Query("UPDATE workout_sessions SET ended_at = MAX(started_at, :endedAt) WHERE id = :id AND ended_at IS NULL")
     abstract suspend fun finishSession(id: Long, endedAt: Instant)
+
+    @Query("DELETE FROM workout_sessions WHERE id = :id")
+    abstract suspend fun deleteSession(id: Long)
 
     @Query("DELETE FROM workout_sessions")
     abstract suspend fun deleteAllSessions()
@@ -123,6 +148,12 @@ internal abstract class WorkoutDao {
 
     @Insert
     abstract suspend fun insertSets(sets: List<PerformedSetEntity>)
+
+    @Query(
+        "DELETE FROM performed_sets WHERE id = " +
+            "(SELECT MAX(id) FROM performed_sets WHERE session_id = :sessionId AND exercise_id = :exerciseId)",
+    )
+    abstract suspend fun deleteLastSet(sessionId: Long, exerciseId: String)
 }
 
 @Dao
@@ -138,6 +169,9 @@ internal interface CheckInDao {
 
     @Insert
     suspend fun insertAll(checkIns: List<CheckInEntity>)
+
+    @Query("DELETE FROM check_ins WHERE id = :id")
+    suspend fun delete(id: Long)
 
     @Query("DELETE FROM check_ins")
     suspend fun deleteAll()

@@ -7,6 +7,8 @@ import io.github.danix29.irontier.data.GYM
 import io.github.danix29.irontier.data.PROFILE
 import io.github.danix29.irontier.data.dataStoreIn
 import io.github.danix29.irontier.domain.checkin.GeoPoint
+import io.github.danix29.irontier.domain.model.Equipment
+import io.github.danix29.irontier.domain.settings.TrainingSettings
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -77,6 +79,17 @@ class UserPreferencesStoreTest {
         dataStore.edit { it.remove(stringPreferencesKey("goal")) }
 
         assertNull(store.profile.first())
+    }
+
+    @Test
+    fun `settings have defaults and survive an import`() = runTest {
+        assertEquals(TrainingSettings(), store.settings.first())
+        val changed = TrainingSettings(restSound = false, restVibration = true, equipment = setOf(Equipment.DUMBBELL))
+        store.save(changed)
+
+        store.replaceAll(PROFILE, GYM)
+
+        assertEquals(changed, store.settings.first())
     }
 
     @Test

@@ -42,7 +42,10 @@ data class RampSet(val exerciseId: String, val percent: Int, val reps: Int, val 
 
 data class WarmUp(val drills: List<MobilityDrill>, val rampSets: List<RampSet>)
 
-data class RoutineDay(val focus: DayFocus, val exercises: List<PlannedExercise>, val warmUp: WarmUp)
+data class RoutineDay(val focus: DayFocus, val exercises: List<PlannedExercise>, val warmUp: WarmUp) {
+    fun toRoutineExercises(): List<RoutineExercise> =
+        exercises.map { RoutineExercise(it.exercise.id, it.sets, it.target, it.restSeconds) }
+}
 
 /**
  * @property weeklySets hard sets per muscle, counting secondary work at half value.

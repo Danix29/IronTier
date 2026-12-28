@@ -5,11 +5,16 @@ import io.github.danix29.irontier.domain.backup.ImportResult
 import io.github.danix29.irontier.domain.catalog.MobilityDrill
 import io.github.danix29.irontier.domain.checkin.CheckIn
 import io.github.danix29.irontier.domain.checkin.GeoPoint
+import io.github.danix29.irontier.domain.checkin.LocationFix
 import io.github.danix29.irontier.domain.model.Exercise
 import io.github.danix29.irontier.domain.model.PerformedSet
 import io.github.danix29.irontier.domain.model.UserProfile
 import io.github.danix29.irontier.domain.model.WorkoutSession
 import io.github.danix29.irontier.domain.routine.Routine
+import io.github.danix29.irontier.domain.routine.RoutineExercise
+import io.github.danix29.irontier.domain.session.Workout
+import io.github.danix29.irontier.domain.settings.TrainingSettings
+import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
 import java.time.Instant
@@ -29,6 +34,12 @@ interface GymRepository {
     suspend fun saveUsualGym(point: GeoPoint)
 
     suspend fun clearUsualGym()
+}
+
+interface SettingsRepository {
+    val settings: Flow<TrainingSettings>
+
+    suspend fun save(settings: TrainingSettings)
 }
 
 interface ExerciseRepository {
@@ -61,24 +72,42 @@ interface WorkoutRepository {
     fun setsSince(since: Instant): Flow<List<PerformedSet>>
 
     /** Returns the session already in progress, if any, so a double tap never opens two. */
-    suspend fun startSession(startedAt: Instant, checkInId: Long?): Long
+    suspend fun startSession(startedAt: Instant, checkInId: Long?, workout: Workout): Long
+
+    /** Changes the plan of a session in progress. */
+    suspend fun updateExercises(sessionId: Long, exercises: List<RoutineExercise>)
 
     suspend fun finishSession(id: Long, endedAt: Instant)
 
+    /** Deletes a session together with its sets. */
+    suspend fun discardSession(id: Long)
+
     suspend fun add(sets: List<PerformedSet>)
+
+    suspend fun deleteLastSet(sessionId: Long, exerciseId: String)
 }
 
 interface CheckInRepository {
     /** Newest first. */
     val checkIns: Flow<List<CheckIn>>
 
-    suspend fun add(checkIn: CheckIn): Long
+    /** @param photo WebP image, kept in private storage. */
+    suspend fun add(fix: LocationFix, photo: ByteArray): Long
+
+    /** Deletes the record and its photo. The session it opened is kept. */
+    suspend fun delete(checkIn: CheckIn)
+
+    /** The file may be missing, for example after importing a backup from another phone. */
+    fun photoOf(checkIn: CheckIn): File
 }
 
 /** Local files only. Callers own the streams and handle their IOExceptions. */
 interface BackupRepository {
     /** Writes everything except the check-in photos. */
     suspend fun export(output: OutputStream): BackupSummary
+
+    /** Writes one row per set, for spreadsheets. It cannot be imported back. Returns the number of sets. */
+    suspend fun exportCsv(output: OutputStream): Int
 
     /** Replaces all user data, or changes nothing if the file is not valid. */
     suspend fun import(input: InputStream): ImportResult
