@@ -1,0 +1,38 @@
+{
+  "format": "irontier-backup",
+  "version": 1,
+  "exportedAt": 1798459200000,
+  "profile": {
+    "sex": "FEMALE", "birthDate": "2000-02-29", "weightKg": 61.5, "heightCm": 168.0,
+    "experience": "INTERMEDIATE", "goal": "STRENGTH", "activity": "HIGH", "trainingDaysPerWeek": 4
+  },
+  "usualGym": { "latitude": 40.4168, "longitude": -3.7038 },
+  "customExercises": [
+    {
+      "id": "custom_1", "name": "Curl araña", "mechanic": "ISOLATION", "equipment": "DUMBBELL",
+      "loadType": "EXTERNAL", "stimulus": { "BICEPS": 1.0, "FOREARMS": 0.5 },
+      "bodyweightFraction": 0.0, "standard": null, "minExperience": "BEGINNER"
+    }
+  ],
+  "routines": [
+    {
+      "id": 3, "name": "Brazo",
+      "exercises": [
+        { "exerciseId": "custom_1", "sets": 3, "targetMin": 6, "targetMax": 10, "targetRir": 2, "restSeconds": 120 }
+      ]
+    }
+  ],
+  "checkIns": [
+    {
+      "id": 5, "latitude": 40.4168, "longitude": -3.7038, "accuracyMeters": 12.5,
+      "capturedAt": 1798459200000, "photoFileName": "checkin_1.webp"
+    }
+  ],
+  "sessions": [ { "id": 7, "startedAt": 1798459200000, "endedAt": 1798462800000, "checkInId": 5 } ],
+  "sets": [
+    {
+      "sessionId": 7, "exerciseId": "bench_press", "completedAt": 1798459200000, "bodyWeightKg": 61.5,
+      "weightKg": 42.5, "reps": 8, "durationSeconds": 0, "rir": 2
+    }
+  ]
+}

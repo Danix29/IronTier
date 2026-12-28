@@ -1,8 +1,17 @@
 package io.github.danix29.irontier.domain.repository
 
+import io.github.danix29.irontier.domain.backup.BackupSummary
+import io.github.danix29.irontier.domain.backup.ImportResult
+import io.github.danix29.irontier.domain.catalog.MobilityDrill
+import io.github.danix29.irontier.domain.checkin.CheckIn
+import io.github.danix29.irontier.domain.checkin.GeoPoint
 import io.github.danix29.irontier.domain.model.Exercise
 import io.github.danix29.irontier.domain.model.PerformedSet
 import io.github.danix29.irontier.domain.model.UserProfile
+import io.github.danix29.irontier.domain.model.WorkoutSession
+import io.github.danix29.irontier.domain.routine.Routine
+import java.io.InputStream
+import java.io.OutputStream
 import java.time.Instant
 import kotlinx.coroutines.flow.Flow
 
@@ -13,16 +22,64 @@ interface ProfileRepository {
     suspend fun save(profile: UserProfile)
 }
 
+interface GymRepository {
+    /** Emits null when the user has not saved a usual gym. */
+    val usualGym: Flow<GeoPoint?>
+
+    suspend fun saveUsualGym(point: GeoPoint)
+
+    suspend fun clearUsualGym()
+}
+
 interface ExerciseRepository {
     val exercises: Flow<List<Exercise>>
 
+    /** Creates or updates a custom exercise. Built-in ones are read-only. */
     suspend fun save(exercise: Exercise)
 
+    /** Deletes a custom exercise and removes it from routines. Its past sets are kept. */
     suspend fun delete(id: String)
 }
 
+interface MobilityRepository {
+    val drills: Flow<List<MobilityDrill>>
+}
+
+interface RoutineRepository {
+    val routines: Flow<List<Routine>>
+
+    /** Creates the routine when its id is [Routine.NEW_ID], otherwise replaces it. Returns its id. */
+    suspend fun save(routine: Routine): Long
+
+    suspend fun delete(id: Long)
+}
+
 interface WorkoutRepository {
+    /** The session in progress, or null. */
+    val activeSession: Flow<WorkoutSession?>
+
     fun setsSince(since: Instant): Flow<List<PerformedSet>>
 
+    /** Returns the session already in progress, if any, so a double tap never opens two. */
+    suspend fun startSession(startedAt: Instant, checkInId: Long?): Long
+
+    suspend fun finishSession(id: Long, endedAt: Instant)
+
     suspend fun add(sets: List<PerformedSet>)
+}
+
+interface CheckInRepository {
+    /** Newest first. */
+    val checkIns: Flow<List<CheckIn>>
+
+    suspend fun add(checkIn: CheckIn): Long
+}
+
+/** Local files only. Callers own the streams and handle their IOExceptions. */
+interface BackupRepository {
+    /** Writes everything except the check-in photos. */
+    suspend fun export(output: OutputStream): BackupSummary
+
+    /** Replaces all user data, or changes nothing if the file is not valid. */
+    suspend fun import(input: InputStream): ImportResult
 }

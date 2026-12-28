@@ -3,6 +3,7 @@ package io.github.danix29.irontier.domain.nutrition
 import io.github.danix29.irontier.domain.model.BiologicalSex
 import io.github.danix29.irontier.domain.model.TrainingGoal
 import io.github.danix29.irontier.domain.model.UserProfile
+import java.time.LocalDate
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
@@ -23,10 +24,13 @@ data class NutritionPlan(
 
 /** General guidance for healthy people, not medical advice. BMR uses the Mifflin-St Jeor equation. */
 class NutritionCalculator {
-    fun calculate(profile: UserProfile): NutritionPlan {
-        val bmr = basalMetabolicRate(profile)
+    fun calculate(profile: UserProfile, today: LocalDate): NutritionPlan {
+        val age = profile.ageOn(today)
+        require(age in UserProfile.AGE_RANGE) { "age must be in ${UserProfile.AGE_RANGE}, was $age" }
+
+        val bmr = basalMetabolicRate(profile, age)
         val tdee = bmr * profile.activity.factor
-        val (target, adjustment) = energyTarget(profile, tdee)
+        val (target, adjustment) = energyTarget(profile, age, tdee)
 
         val macroWeight = macroReferenceWeightKg(profile)
         val proteinPerKg = proteinGramsPerKg(profile.goal)
@@ -49,20 +53,20 @@ class NutritionCalculator {
         )
     }
 
-    private fun basalMetabolicRate(profile: UserProfile): Double {
+    private fun basalMetabolicRate(profile: UserProfile, age: Int): Double {
         val sexOffset = when (profile.sex) {
             BiologicalSex.MALE -> 5
             BiologicalSex.FEMALE -> -161
         }
-        return 10 * profile.weightKg + 6.25 * profile.heightCm - 5 * profile.ageYears + sexOffset
+        return 10 * profile.weightKg + 6.25 * profile.heightCm - 5 * age + sexOffset
     }
 
-    private fun energyTarget(profile: UserProfile, tdee: Double): Pair<Double, SafetyAdjustment?> {
+    private fun energyTarget(profile: UserProfile, age: Int, tdee: Double): Pair<Double, SafetyAdjustment?> {
         val goalTarget = tdee * energyFactor(profile.goal)
         val lowestDeficitTarget = minOf(tdee, minimumDeficitKcal(profile.sex))
         return when {
             goalTarget >= tdee -> goalTarget to null
-            profile.ageYears < ADULT_AGE -> tdee to SafetyAdjustment.NO_DEFICIT_UNDER_18
+            age < ADULT_AGE -> tdee to SafetyAdjustment.NO_DEFICIT_UNDER_18
             profile.weightKg < weightAtBmi(UNDERWEIGHT_BMI, profile) -> tdee to SafetyAdjustment.NO_DEFICIT_UNDERWEIGHT
             goalTarget < lowestDeficitTarget -> lowestDeficitTarget to SafetyAdjustment.DEFICIT_LIMITED
             else -> goalTarget to null

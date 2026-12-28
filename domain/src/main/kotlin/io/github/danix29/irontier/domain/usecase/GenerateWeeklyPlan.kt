@@ -2,6 +2,7 @@ package io.github.danix29.irontier.domain.usecase
 
 import io.github.danix29.irontier.domain.model.Equipment
 import io.github.danix29.irontier.domain.repository.ExerciseRepository
+import io.github.danix29.irontier.domain.repository.MobilityRepository
 import io.github.danix29.irontier.domain.repository.ProfileRepository
 import io.github.danix29.irontier.domain.repository.WorkoutRepository
 import io.github.danix29.irontier.domain.routine.RoutineGenerator
@@ -16,6 +17,7 @@ class GenerateWeeklyPlan(
     private val profiles: ProfileRepository,
     private val exercises: ExerciseRepository,
     private val workouts: WorkoutRepository,
+    private val mobility: MobilityRepository,
     private val tierCalculator: TierCalculator,
     private val generator: RoutineGenerator,
     private val clock: Clock,
@@ -30,6 +32,7 @@ class GenerateWeeklyPlan(
             exercises = catalog,
             history = history,
             now = now,
+            drills = mobility.drills.first(),
             tiers = tierCalculator.evaluate(profile.sex, history, catalog.associateBy { it.id }, now),
             availableEquipment = availableEquipment,
         )
