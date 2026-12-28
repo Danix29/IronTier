@@ -14,6 +14,8 @@ import java.time.ZoneOffset
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
@@ -48,6 +50,7 @@ class SelfUpdaterTest {
     private val asked = CopyOnWriteArrayList<String>()
     private var release: String? = manifest(3, "0.3.0")
     private var served = apk
+    private var elsewhere: String? = null
     private var now: Instant = NOW
     private val clock = object : Clock() {
         override fun instant() = now
@@ -65,8 +68,10 @@ class SelfUpdaterTest {
     private class FakeInstaller : ApkInstaller {
         override var isAllowed = true
         override var isSilent = true
-        override var onResult: (InstallResult) -> Unit = {}
+        var isReplacement = true
         val installed = CopyOnWriteArrayList<ByteArray>()
+
+        override fun isReplacement(apk: File, versionCode: Int) = isReplacement
 
         override suspend fun install(apk: File) {
             installed += apk.readBytes()
@@ -79,7 +84,7 @@ class SelfUpdaterTest {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 asked += request.url.encodedPath
                 return when (request.url.encodedPath) {
-                    "/android/version" -> redirect("/files/irontier.json")
+                    "/android/version" -> elsewhere?.let(::redirectTo) ?: redirect("/files/irontier.json")
                     "/android" -> redirect("/files/irontier.apk")
                     "/files/irontier.json" -> release?.let { MockResponse(body = it) } ?: MockResponse(code = 404)
                     "/files/irontier.apk" -> MockResponse.Builder().body(Buffer().write(served)).build()
@@ -87,7 +92,9 @@ class SelfUpdaterTest {
                 }
             }
 
-            private fun redirect(path: String) = MockResponse.Builder().code(302).setHeader("Location", server.url(path).toString()).build()
+            private fun redirect(path: String) = redirectTo(server.url(path).toString())
+
+            private fun redirectTo(url: String) = MockResponse.Builder().code(302).setHeader("Location", url).build()
         }
         server.start()
     }
@@ -210,12 +217,24 @@ class SelfUpdaterTest {
     }
 
     @Test
-    fun `without connection the next opening tries again`() = runBlocking {
+    fun `without connection it tries again a while later, not every time the app is opened`() = runBlocking {
         val good = release
         release = "broken"
         updater().shown()
         release = good
+        asked.clear()
 
+        now = NOW + Duration.ofMinutes(20)
+        updater().shown()
+        assertEquals(emptyList<String>(), asked)
+        assertEquals("the user can always ask", CheckResult.READY, updater().check())
+        downloads.deleteRecursively()
+
+        now = NOW + Duration.ofHours(13)
+        release = "broken"
+        updater().shown()
+        release = good
+        now += Duration.ofMinutes(31)
         assertEquals(ready, updater().shown().state.value)
     }
 
@@ -246,12 +265,12 @@ class SelfUpdaterTest {
     @Test
     fun `if Android asks anyway, it does not insist every time the app closes`() = runBlocking {
         val updater = updater().shown().hidden()
-        installer.onResult(InstallResult.NEEDS_USER)
-        settle()
+        updater.finished(InstallResult.NEEDS_USER)
 
         updater.hidden()
 
         assertEquals(ready.copy(installsAlone = false), updater.state.value)
+        assertEquals("neither after closing the app", ready.copy(installsAlone = false), updater().shown().hidden().state.value)
         assertEquals(1, installer.installed.size)
     }
 
@@ -259,8 +278,7 @@ class SelfUpdaterTest {
     @Test
     fun `a version Android rejects is not downloaded again until there is another`() = runBlocking {
         val updater = updater().shown().hidden()
-        installer.onResult(InstallResult.REJECTED)
-        settle()
+        updater.finished(InstallResult.REJECTED)
         assertEquals(UpdateState.None, updater.state.value)
         assertEquals(0, downloads.listFiles()!!.size)
         asked.clear()
@@ -270,8 +288,73 @@ class SelfUpdaterTest {
         assertFalse("/android" in asked)
 
         now = NOW + Duration.ofDays(2)
-        release = manifest(4, "0.4.0")
+        served = apk.copyOf().also { it[7] = 99 }
+        release = manifest(4, "0.4.0", sha256 = served.toByteString().sha256().hex())
         assertEquals(ready.copy(version = AppVersion(4, "0.4.0")), updater.shown().state.value)
+    }
+
+    @Test
+    fun `the right file of a version is accepted after a wrong one`() = runBlocking {
+        installer.isReplacement = false
+        assertEquals(UpdateState.None, updater().shown().state.value)
+        assertEquals(0, downloads.listFiles().orEmpty().size)
+        asked.clear()
+        now = NOW + Duration.ofDays(1)
+        updater().shown()
+        assertFalse("the wrong one is not downloaded twice", "/android" in asked)
+
+        installer.isReplacement = true
+        served = apk.copyOf().also { it[7] = 99 }
+        release = manifest(3, "0.3.0", sha256 = served.toByteString().sha256().hex())
+        now = NOW + Duration.ofDays(2)
+
+        assertEquals(ready, updater().shown().state.value)
+    }
+
+    @Test
+    fun `a file that changed after the download is not installed`() = runBlocking {
+        val updater = updater().shown()
+        val file = downloads.listFiles()!!.single { it.extension == "apk" }
+        file.writeBytes(apk.copyOf().also { it[7] = 99 })
+
+        updater.hidden()
+
+        assertEquals(0, installer.installed.size)
+        assertEquals(UpdateState.None, updater.state.value)
+    }
+
+    @Test
+    fun `it only follows redirections to where the versions are kept`() = runBlocking {
+        for (place in listOf("http://evil.test/x", "https://github.com.evil.test/x", "https://evilgithubusercontent.com/x", "file:///x", null)) {
+            elsewhere = place ?: server.url("/android/version").toString() // The last one never ends.
+            assertEquals("$place", CheckResult.FAILED, updater().check())
+        }
+        assertTrue("${asked.size}", asked.size < 20)
+    }
+
+    @Test
+    fun `leaving the settings does not stop a download halfway`() = runBlocking {
+        val updater = updater()
+        val screen = launch(Dispatchers.Default) { updater.check() }
+        updater.state.first { it is UpdateState.Downloading }
+        screen.cancelAndJoin()
+        settle()
+
+        assertEquals(ready, updater.state.value)
+    }
+
+    @Test
+    fun `tapping twice installs once`() = runBlocking {
+        val updater = updater().shown()
+        updater.install()
+        updater.install()
+        settle()
+        assertEquals(1, installer.installed.size)
+
+        now += Duration.ofMinutes(1)
+        updater.install()
+        settle()
+        assertEquals("the question may have been closed", 2, installer.installed.size)
     }
 
     @Test

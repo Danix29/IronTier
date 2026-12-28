@@ -7,6 +7,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import io.github.danix29.irontier.BuildConfig
+import io.github.danix29.irontier.data.update.InstallListener
 import io.github.danix29.irontier.data.update.InstalledApp
 import io.github.danix29.irontier.data.update.PackageApkInstaller
 import io.github.danix29.irontier.data.update.ReleaseSource
@@ -34,7 +35,7 @@ internal object UpdateModule {
         preferences: UpdatePreferences,
         @ApplicationScope scope: CoroutineScope,
         clock: Clock,
-    ): AppUpdater = SelfUpdater(
+    ): SelfUpdater = SelfUpdater(
         InstalledApp(
             AppVersion(BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME),
             // A debug build can only be replaced by another one, and only a development server has them.
@@ -47,4 +48,10 @@ internal object UpdateModule {
         scope,
         clock,
     )
+
+    @Provides
+    fun appUpdater(updater: SelfUpdater): AppUpdater = updater
+
+    @Provides
+    fun installListener(updater: SelfUpdater): InstallListener = updater
 }

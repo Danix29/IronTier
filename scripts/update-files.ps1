@@ -13,6 +13,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# Same as MAX_APK_BYTES in Release.kt. To go over it, publish first a version that accepts more.
+if ((Get-Item $Apk).Length -gt 10MB) { throw 'The installed apps refuse downloads of more than 10 MB.' }
 $details = [ordered]@{
     versionCode = $VersionCode
     versionName = $VersionName

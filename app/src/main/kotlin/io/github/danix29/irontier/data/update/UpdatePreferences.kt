@@ -5,8 +5,8 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
-import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import java.io.IOException
 import java.time.Instant
 import javax.inject.Inject
@@ -32,16 +32,32 @@ internal class UpdatePreferences @Inject constructor(private val dataStore: Data
         dataStore.edit { it[LAST_CHECK] = at.toEpochMilli() }
     }
 
-    /** Version that Android refused to install. */
-    suspend fun rejected(): Int? = preferences.first()[REJECTED]
+    /** When it last failed, for example without connection. */
+    suspend fun lastFailure(): Instant? = preferences.first()[LAST_FAILURE]?.let(Instant::ofEpochMilli)
 
-    suspend fun reject(versionCode: Int) {
-        dataStore.edit { it[REJECTED] = versionCode }
+    suspend fun failed(at: Instant) {
+        dataStore.edit { it[LAST_FAILURE] = at.toEpochMilli() }
+    }
+
+    /** Checksum of the file that cannot be installed. Not its version, which may be published again, well made. */
+    suspend fun rejected(): String? = preferences.first()[REJECTED]
+
+    suspend fun reject(sha256: String) {
+        dataStore.edit { it[REJECTED] = sha256 }
+    }
+
+    /** Checksum of the file Android wanted to ask about. */
+    suspend fun confirmed(): String? = preferences.first()[CONFIRMED]
+
+    suspend fun confirm(sha256: String) {
+        dataStore.edit { it[CONFIRMED] = sha256 }
     }
 
     private companion object {
         val AUTOMATIC = booleanPreferencesKey("update_automatic")
         val LAST_CHECK = longPreferencesKey("update_last_check")
-        val REJECTED = intPreferencesKey("update_rejected")
+        val LAST_FAILURE = longPreferencesKey("update_last_failure")
+        val REJECTED = stringPreferencesKey("update_rejected_file")
+        val CONFIRMED = stringPreferencesKey("update_confirmed_file")
     }
 }
