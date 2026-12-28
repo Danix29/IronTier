@@ -407,6 +407,31 @@ class SocialSyncTest {
     }
 
     @Test
+    fun `a photo opened again is not downloaded again`() = runTest {
+        account.join("Dani")
+        val entry = SocialJson.decodeFromString(FeedDto.serializer(), FEED_JSON).sessions.single().toDomain()
+        val path = "GET /v1/users/${entry.userId}/sessions/${entry.sessionId}/photo"
+        backend.answers[path] = {
+            if (it.headers["If-None-Match"] == "W/\"p\"") json("", 304) else json("photo", etag = "W/\"p\"")
+        }
+
+        val (first, second) = circle.photo(entry) to circle.photo(entry)
+
+        assertEquals("photo", first.decodeToString())
+        assertArrayEquals(first, second)
+        assertEquals(listOf(null, "W/\"p\""), backend.requests.filter { it.target.endsWith("/photo") }.map { it.headers["If-None-Match"] })
+        backend.answers[path] = { error(404, "not_found") }
+        assertEquals("gone is gone, although there is a copy", SocialError.NOT_FOUND, failureOf { circle.photo(entry) })
+    }
+
+    @Test
+    fun `without an account nothing is asked, not even after removing somebody`() = runTest {
+        circle.remove("a".repeat(22))
+
+        assertEquals(emptyList<String>(), backend.calls)
+    }
+
+    @Test
     fun `leaving erases the server, the keys and the copies, but not the training`() = runTest {
         account.join("Dani")
         account.save(SocialPrivacy(hideLocation = false, sharePhotos = true))

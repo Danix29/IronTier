@@ -57,7 +57,7 @@ internal data class CheckInEntity(
             onDelete = ForeignKey.SET_NULL,
         ),
     ],
-    indices = [Index("check_in_id")],
+    indices = [Index("check_in_id"), Index("ended_at", "started_at")],
 )
 internal data class WorkoutSessionEntity(
     @PrimaryKey(autoGenerate = true) val id: Long,
@@ -115,7 +115,7 @@ internal data class SessionWithExercises(
             onDelete = ForeignKey.CASCADE,
         ),
     ],
-    indices = [Index("session_id"), Index("completed_at")],
+    indices = [Index("session_id"), Index("completed_at"), Index("exercise_id", "completed_at")],
 )
 internal data class PerformedSetEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,

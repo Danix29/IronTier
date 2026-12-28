@@ -4,14 +4,17 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import io.github.danix29.irontier.data.CUSTOM_EXERCISE
+import io.github.danix29.irontier.data.FIX
 import io.github.danix29.irontier.data.GYM
 import io.github.danix29.irontier.data.NOW
+import io.github.danix29.irontier.data.PHOTO
 import io.github.danix29.irontier.data.PROFILE
 import io.github.danix29.irontier.data.WORKOUT
 import io.github.danix29.irontier.data.dataStoreIn
 import io.github.danix29.irontier.data.inMemoryDatabase
 import io.github.danix29.irontier.data.local.AppDatabase
 import io.github.danix29.irontier.data.local.PhotoStore
+import io.github.danix29.irontier.data.local.SocialCacheEntity
 import io.github.danix29.irontier.data.preferences.UserPreferencesStore
 import io.github.danix29.irontier.data.repository.RoomCheckInRepository
 import io.github.danix29.irontier.data.repository.RoomExerciseRepository
@@ -33,6 +36,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -51,13 +56,14 @@ class LocalBackupRepositoryTest {
     private inner class Device(name: String, maxFileBytes: Int = 1_000_000) {
         val database = inMemoryDatabase().also { databases += it }
         val preferences = UserPreferencesStore(dataStoreIn(File(folder.root, name).apply { mkdirs() }))
+        val photos = PhotoStore(File(folder.root, "photos-$name"))
         val backup = LocalBackupRepository(
-            database, preferences, Clock.fixed(NOW, ZoneOffset.UTC), Dispatchers.IO, maxFileBytes,
+            database, preferences, photos, Clock.fixed(NOW, ZoneOffset.UTC), Dispatchers.IO, maxFileBytes,
         )
         val exercises = RoomExerciseRepository(database.exercises())
         val routines = RoomRoutineRepository(database.routines())
         val workouts = RoomWorkoutRepository(database.workouts())
-        val checkIns = RoomCheckInRepository(database.checkIns(), PhotoStore(File(folder.root, "photos")))
+        val checkIns = RoomCheckInRepository(database.checkIns(), photos)
 
         suspend fun import(content: ByteArray) = backup.import(ByteArrayInputStream(content))
 
@@ -168,7 +174,7 @@ class LocalBackupRepositoryTest {
                 throw IOException("disk full")
         }
         val failing = LocalBackupRepository(
-            device.database, UserPreferencesStore(fullDisk), Clock.fixed(NOW, ZoneOffset.UTC), Dispatchers.IO,
+            device.database, UserPreferencesStore(fullDisk), device.photos, Clock.fixed(NOW, ZoneOffset.UTC), Dispatchers.IO,
         )
         val empty = BackupSnapshot(null, null, emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
         val content = BackupCodec.encode(empty, NOW).encodeToByteArray()
@@ -176,6 +182,34 @@ class LocalBackupRepositoryTest {
         assertTrue(runCatching { failing.import(ByteArrayInputStream(content)) }.exceptionOrNull() is IOException)
 
         assertEquals(SNAPSHOT, BackupCodec.decode(device.export().decodeToString()))
+    }
+
+    @Test
+    fun `the photos nobody refers to go with the data they belonged to`() = runTest {
+        val device = Device("a").also { it.import(golden) }
+        val kept = device.checkIns.checkIns.first().single()
+        device.checkIns.photoOf(kept).apply { parentFile!!.mkdirs() }.writeBytes(PHOTO)
+        val content = device.export()
+        device.checkIns.add(FIX, PHOTO)
+        val later = device.checkIns.checkIns.first().single { it.photoFileName != kept.photoFileName }
+        assertTrue(device.checkIns.photoOf(later).exists())
+
+        assertTrue(device.import("no es json".encodeToByteArray()) is ImportResult.InvalidFile)
+        assertTrue("an invalid file changes nothing", device.checkIns.photoOf(later).exists())
+        device.import(content)
+
+        assertFalse(device.checkIns.photoOf(later).exists())
+        assertTrue(device.checkIns.photoOf(kept).exists())
+    }
+
+    @Test
+    fun `friends get the summary of the restored data although it was already sent`() = runTest {
+        val device = Device("a")
+        device.database.social().put(SocialCacheEntity("sent_summary", null, "{}"))
+
+        device.import(golden)
+
+        assertNull(device.database.social().get("sent_summary"))
     }
 
     @Test
