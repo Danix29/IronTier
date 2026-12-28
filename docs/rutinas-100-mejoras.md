@@ -58,7 +58,7 @@ Una rutina **escrita por ti** no cambia de ejercicios, series ni repeticiones: s
 | R016 | Si una serie sale 2 RIR más dura de lo previsto, la siguiente baja un 5 % | Corrige dentro de la sesión, no la semana que viene | `Autoregulator` | `AutoregulatorTest` · R016 a set two repetitions harder than planned lowers the next one |
 | R017 | Si sale 2 RIR más fácil, la siguiente sube al peso siguiente disponible | Evita series que no estimulan | `Autoregulator` | `AutoregulatorTest` · R017 a set two repetitions easier than planned raises the next one |
 | R018 | Si las repeticiones caen más del 25 %, el descanso crece 30 s | Recupera el rendimiento sin bajar el peso | `Autoregulator` | `AutoregulatorTest` · R018 losing a quarter of the repetitions adds thirty seconds of rest |
-| R019 | Ningún músculo pasa de 20 series semanales contando lo ya hecho | Más allá, el rendimiento extra es dudoso y la fatiga no | `Autoregulator` | `AutoregulatorTest` · R019 no muscle goes over twenty sets in a week counting what is already done |
+| R019 | Ningún músculo pasa de 20 series semanales contando lo ya hecho; ayudar cuenta media serie | Más allá, el rendimiento extra es dudoso y la fatiga no | `Autoregulator` | `AutoregulatorTest` · R019 no muscle goes over twenty sets in a week counting what is already done |
 | R020 | Tres sesiones seguidas al fallo en un básico devuelven 1 al RIR | Frena el hábito de llegar siempre al límite | `Autoregulator` | `AutoregulatorTest` · R020 three sessions to failure in a compound give one back to the reserve |
 
 ### Biomecánica y proporciones
@@ -81,7 +81,7 @@ Una rutina **escrita por ti** no cambia de ejercicios, series ni repeticiones: s
 | ID | Mejora | Por qué | Motor/Clase | Test unitario |
 |---|---|---|---|---|
 | R031 | Una molestia articular sustituye los ejercicios que más cargan esa articulación | Cambia el estímulo mecánico sin abandonar el músculo | `JointGuard` | `JointGuardTest` · R031 a sore joint replaces what loads it most |
-| R032 | Sin sustituto, baja el peso un 20 % y sube 4 repeticiones el rango | Mantiene el estímulo con menos carga absoluta | `JointGuard` | `JointGuardTest` · R032 without a substitute it gets lighter and longer |
+| R032 | Sin sustituto, baja el peso un 20 % y sube 4 repeticiones el rango; lo que va por tiempo dura un 20 % menos | Mantiene el estímulo con menos carga absoluta | `JointGuard` | `JointGuardTest` · R032 without a substitute it gets lighter and longer |
 | R033 | Con molestia de hombro, el empuje vertical pasa a una máquina o a un empuje horizontal | Evita el rango más comprometido | `JointGuard` | `JointGuardTest` · R033 with a sore shoulder the overhead press changes to a friendlier push |
 | R034 | La extensión de rodilla nunca baja de 12 repeticiones | Limita la fuerza de cizalla con cargas altas | `JointGuard` | `JointGuardTest` · R034 the knee extension never goes under twelve repetitions |
 | R035 | Con más de 50 años o molestia lumbar, un solo ejercicio con carga axial alta por sesión | Reduce compresión acumulada | `JointGuard` | `JointGuardTest` · R035 over fifty or with a sore back only one heavy spinal exercise stays |
@@ -97,7 +97,7 @@ Una rutina **escrita por ti** no cambia de ejercicios, series ni repeticiones: s
 |---|---|---|---|---|
 | R041 | La sesión se ajusta a los minutos disponibles quitando antes los accesorios | Lo último que se pierde es lo que más rinde | `GymLogistics` | `GymLogisticsTest` · R041 a short session drops accessories before compounds |
 | R042 | Los básicos conservan siempre al menos dos series | Dosis mínima que mantiene la fuerza | `GymLogistics` | `GymLogisticsTest` · R042 compounds always keep two sets |
-| R043 | Con poco tiempo, los accesorios antagonistas se hacen en superserie | Ahorra descanso sin perder rendimiento apreciable | `GymLogistics` | `GymLogisticsTest` · R043 opposed accessories become a superset |
+| R043 | Con poco tiempo, los accesorios antagonistas se hacen en superserie, y la sesión alterna entre los dos | Ahorra descanso sin perder rendimiento apreciable | `GymLogistics` | `GymLogisticsTest` · R043 opposed accessories become a superset |
 | R044 | Nunca hay superseries entre dos puestos distintos con cola | En hora punta se pierde el puesto | `GymLogistics` | `GymLogisticsTest` · R044 with queues there is no superset across two stations |
 | R045 | A igual exigencia, van juntos los ejercicios de la misma zona | Menos paseos | `BalanceEngine` | `GymLogisticsTest` · R045 exercises of the same zone go together when they demand the same |
 | R046 | En hora punta se empieza por el puesto con menos cola | Los puestos disputados se cogen cuando se liberan | `BalanceEngine` | `GymLogisticsTest` · R046 at rush hour the day starts where there is no queue |
@@ -110,12 +110,12 @@ Una rutina **escrita por ti** no cambia de ejercicios, series ni repeticiones: s
 
 | ID | Mejora | Por qué | Motor/Clase | Test unitario |
 |---|---|---|---|---|
-| R051 | Cada peso se redondea al material real: barra, mancuernas o placas | Solo se propone lo que se puede cargar | `LoadMath` | `LoadMathTest` · R051 every weight can be loaded with the real equipment |
+| R051 | Cada peso se redondea al material real, y los botones de la sesión saltan de un peso disponible al siguiente | Solo se propone lo que se puede cargar | `LoadMath` | `LoadMathTest` · R051 every weight can be loaded with the real equipment |
 | R052 | Se indica qué discos van por lado | Sin cuentas entre series | `LoadMath` | `LoadMathTest` · R052 the plates of each side add up to the bar |
 | R053 | Con barra nunca se propone menos que la barra vacía | 20 kg es el suelo de la barra olímpica | `LoadMath` | `LoadMathTest` · R053 a barbell exercise never asks for less than the bar |
 | R054 | Todo redondeo es hacia abajo | Ante la duda, una repetición más y no un fallo | `LoadMath` | `LoadMathTest` · R054 rounding never adds weight unless it is the lightest option |
 | R055 | Si el siguiente salto supera el 10 %, primero se añaden repeticiones | Doble progresión ampliada para mancuernas y poleas | `LoadMath` | `LoadMathTest` · R055 a jump over ten percent waits for three more repetitions |
-| R056 | El tren inferior sube dos escalones y el superior uno | Más masa muscular, más margen | `ProgressionEngine` | `LoadMathTest` · R056 lower body compounds climb two steps and the rest one |
+| R056 | El tren inferior sube dos escalones si no pasan del 10 %, y el superior uno | Más masa muscular, más margen | `ProgressionEngine` | `LoadMathTest` · R056 lower body compounds climb two steps and the rest one |
 | R057 | El peso de trabajo sale del 1RM estimado, las repeticiones y el RIR | Fórmula de Epley invertida | `LoadMath` | `LoadMathTest` · R057 the working weight comes from the maximum, the repetitions and the reserve |
 | R058 | Con objetivo de fuerza, la primera serie es la pesada y el resto baja un 10 % | Intensidad y volumen sin acumular fallos | `LoadMath` | `LoadMathTest` · R058 with a strength goal only the first set is the heavy one |
 | R059 | La primera carga sale de tus marcas, con un 10 % de margen | Útil desde el primer día, sin tanteo largo | `LoadMath` | `LoadMathTest` · R059 the first weight comes from the marks with a margin |
@@ -140,7 +140,7 @@ Una rutina **escrita por ti** no cambia de ejercicios, series ni repeticiones: s
 
 | ID | Mejora | Por qué | Motor/Clase | Test unitario |
 |---|---|---|---|---|
-| R071 | Propone una sesión mínima de tres básicos si llevas 5 días parado o es un mal día | Lo que cuenta es volver | `AdherenceCoach` | `AdherenceCoachTest` · R071 five days away or a bad day offer a minimum session |
+| R071 | Propone una sesión mínima, de tres básicos como mucho, si llevas 5 días parado o es un mal día; también se pide a mano | Lo que cuenta es volver | `AdherenceCoach` | `AdherenceCoachTest` · R071 five days away or a bad day offer a minimum session |
 | R072 | Los ejercicios que ya haces se mantienen durante el bloque | Progresar exige repetir | `AdherenceCoach` | `AdherenceCoachTest` · R072 what the user already does stays during the block |
 | R073 | Al terminar un bloque rotan los accesorios, no los básicos | Novedad sin perder la referencia | `AdherenceCoach` | `AdherenceCoachTest` · R073 a new block changes the accessories and keeps the compounds |
 | R074 | Cuatro sesiones sin mejorar un ejercicio proponen una variante | Rompe el estancamiento | `AdherenceCoach` | `AdherenceCoachTest` · R074 four sessions without progress propose a variation |
@@ -159,7 +159,7 @@ Una rutina **escrita por ti** no cambia de ejercicios, series ni repeticiones: s
 | R082 | Sin dominadas completas, se proponen asistidas o jalón | Progresión de fuerza real | `CalisthenicsLadder` | `CalisthenicsLadderTest` · R082 without a strict pull-up the assisted one takes its place |
 | R083 | Los fondos siguen la misma escalera: asistidos, estrictos y lastrados | Protege el hombro | `CalisthenicsLadder` | `CalisthenicsLadderTest` · R083 dips follow the same ladder |
 | R084 | La pierna avanza de zancada a búlgara y a pistol | Más carga por pierna sin material | `CalisthenicsLadder` | `CalisthenicsLadderTest` · R084 the leg ladder goes from the split squat to the pistol |
-| R085 | Con tres repeticiones por encima del rango se añade lastre | La progresión pasa de repeticiones a peso | `CalisthenicsLadder` | `CalisthenicsLadderTest` · R085 three repetitions over the range turn into added weight |
+| R085 | Con tres repeticiones por encima del rango se añade lastre, como mucho un 10 % | La progresión pasa de repeticiones a peso | `CalisthenicsLadder` | `CalisthenicsLadderTest` · R085 three repetitions over the range turn into added weight |
 | R086 | Con menos de 8 repeticiones de máximo, las series son al 70 % | Volumen de calidad lejos del fallo | `CalisthenicsLadder` | `CalisthenicsLadderTest` · R086 a low maximum works at seventy percent |
 | R087 | El peso corporal cuenta como carga según la variante | Flexión 64 %, con rodillas 49 % | `CalisthenicsLadder` | `CalisthenicsLadderTest` · R087 body weight counts as load according to the variant |
 | R088 | La asistencia baja 5 kg cada vez que se completa el rango | Camino claro hasta la primera estricta | `CalisthenicsLadder` | `CalisthenicsLadderTest` · R088 filling the range takes five kilos of assistance away |

@@ -8,20 +8,20 @@ Para la auditoría externa de eficiencia, batería, memoria y errores. Cifras de
 
 | Medida | Valor |
 |---|---|
-| APK release, R8, sin firmar | 3,82 MB (la v0.1.0: 3,49 MB) |
-| APK debug | 24,7 MB |
-| App web | 1,2 MB de JavaScript, 329 KB comprimido |
+| APK release, R8, sin firmar | 3,84 MB (la v0.1.0: 3,49 MB) |
+| APK debug | 25,5 MB |
+| App web | 1,2 MB de JavaScript, 333 KB comprimido |
 | `verifyNetworkHygiene` | Correcto |
 | `lintDebug` | 0 errores, 2 avisos: hay versiones más nuevas de Gradle y JUnit |
 
 | Suite | Pruebas | Fallos |
 |---|---|---|
-| `:domain` | 587 | 0 |
-| `:app` (JVM y Robolectric) | 370 | 0 |
+| `:domain` | 622 | 0 |
+| `:app` (JVM y Robolectric) | 388 | 0 |
 | `:web` en la JVM | 16 | 0 |
-| `/web` en WebKit | 13 | 0 |
-| `/backend` en el runtime de Workers | 133 | 0 |
-| **Total** | **1119** | **0** |
+| `/web` en WebKit | 16 | 0 |
+| `/backend` en el runtime de Workers | 145 | 0 |
+| **Total** | **1187** | **0** |
 
 ```bash
 ./gradlew testDebugUnitTest :web:jvmTest verifyNetworkHygiene lintDebug assembleDebug assembleRelease
@@ -51,9 +51,38 @@ Tres decisiones distintas de las propuestas:
 - **CSV:** los datos se leen dentro de la transacción y se escriben fuera. Un archivo en una nube lenta bloquearía la base de datos.
 - **Entrar en una sala** admite 60 intentos por minuto e IP, no 10: un gimnasio entero comparte WiFi.
 
+## Segunda pasada
+
+Auditoría externa sobre la v0.2.0 (`7b9e115`), corregida sobre la v0.3.0. Cada corrección de comportamiento tiene una prueba que fallaba antes.
+
+| ID | Estado |
+|---|---|
+| V2-01, V2-12 | Solo se acepta la escritura canónica de cada firma; un cron borra las caducadas y el límite se mira antes de escribir |
+| V2-02 | Ya corregido en la v0.3.0: buscar sustitutos no bloquea el registro de series |
+| V2-03, V2-04, V2-05, V2-15 | Actualización: espera tras un fallo, redirecciones y firma comprobadas, resultado recibido aunque la app se hubiera cerrado |
+| V2-06, V2-07, V2-13, V2-14 | Afluencia con un aviso al día por persona, fotos ocultas en el acto, salas cerradas al modo invisible y respuesta de GitHub en caché |
+| V2-08, V2-17 | Tocar un músculo repintaba todas las gemas (44 piezas en tres toques, ahora ninguna); un solo sombreador y brillo en cada pieza |
+| V2-09, V2-20 | La app web reabre el almacén que iOS cierra y guarda por turnos; girar el móvil no cuenta como caída de la sala |
+| V2-10, V2-11, V2-18 | Discos exactos, tope de peso, recetas ajustadas ya redondeadas y horas cerradas |
+| V2-16 | Instantánea, firma, sonido y lectura del círculo fuera del hilo principal; la limpieza al importar siempre termina |
+| V2-19 | Rutinas con un ejercicio repetido, cintura menor que el cuello, pistol e hidratación |
+| V2-21 | Cabeceras del Worker, sala, botón de instalar, gema suelta, temporizador, sonido web, semana generada una sola vez y nombre propio de la build de debug |
+| R001-R100 | Corregidas las reglas que no hacían lo que decían; las cuatro que quedan como estaban se explican debajo |
+
+Decisiones distintas de las propuestas:
+
+- **Actualización automática activada** (V2-03): es una petición expresa. Se apaga en Ajustes y el README ya dice qué pide la app a la red.
+- **Datos móviles** (V2-03): en vez de no descargar, el APK tiene un tope de 10 MB. Una versión ocupa unos 4.
+- **Instalador de origen** (V2-15): Android 12 permite actualizar sin preguntar a la app que se actualiza a sí misma, aunque la instalara otra.
+- **Fórmula de Epley:** con una repetición se mantiene `1 + reps/30`, para que el salto de una a dos repeticiones sea continuo.
+- **R019:** los seis días anteriores más el de hoy ya suman siete.
+- **R082, R083:** sin fuerza para la primera dominada o el primer fondo, el jalón y la máquina valen; la regla lo dice así.
+- **R084:** la búlgara sigue siendo un ejercicio de mancuernas; en la escalera cuenta el peso corporal.
+- **R057:** la primera carga calculada desde una marca de muchas repeticiones se queda corta a propósito.
+
 ## Novedades de la v0.3.0
 
-La segunda pasada debería mirar sobre todo esto:
+Posteriores a la segunda pasada, así que ninguna auditoría externa las ha visto:
 
 - **Reposo.** La luz, la tiza y la inclinación tienen que pararse solas. Medido en el emulador: 0 fotogramas en 3 s en Cuerpo y en la sesión.
 - **Sensor.** Solo encendido con Cuerpo o un duelo a la vista.
@@ -65,7 +94,7 @@ La segunda pasada debería mirar sobre todo esto:
 Room pasa de la versión 3 a la 4 con una `AutoMigration` que **solo añade**: 8 tablas y 3 columnas nulas en `routine_exercises` y `session_exercises`. Ninguna tabla se borra ni se reescribe. La 5 añade dos índices. Detalle en [datos.md](datos.md#migración-3--4-v020). `MigrationTest` cubre los saltos.
 
 - La copia de seguridad pasa a la versión 2 y sigue leyendo la 1.
-- D1: `0002_gym_occupancy.sql` y `0003_used_signatures.sql` solo crean una tabla cada una.
+- D1: `0002` y `0003` crean una tabla cada una. `0004_nightly.sql` crea dos y rehace `used_signatures`, que solo guarda firmas de los últimos minutos.
 - **Falta probar** la actualización de la v0.1.0 firmada a la v0.3.0 en un móvil: exige la clave de firma. Conviene exportar antes una copia.
 
 ## Rendimiento
@@ -136,7 +165,7 @@ El motivo de cada regla y el nombre exacto de su prueba están en [rutinas-100-m
 | R016 | Si una serie sale 2 RIR más dura de lo previsto, la siguiente baja un 5 % | `Autoregulator` | `AutoregulatorTest` |
 | R017 | Si sale 2 RIR más fácil, la siguiente sube al peso siguiente disponible | `Autoregulator` | `AutoregulatorTest` |
 | R018 | Si las repeticiones caen más del 25 %, el descanso crece 30 s | `Autoregulator` | `AutoregulatorTest` |
-| R019 | Ningún músculo pasa de 20 series semanales contando lo ya hecho | `Autoregulator` | `AutoregulatorTest` |
+| R019 | Ningún músculo pasa de 20 series semanales contando lo ya hecho; ayudar cuenta media serie | `Autoregulator` | `AutoregulatorTest` |
 | R020 | Tres sesiones seguidas al fallo en un básico devuelven 1 al RIR | `Autoregulator` | `AutoregulatorTest` |
 | R021 | Las series de tirón igualan al menos a las de empuje en la semana | `BalanceEngine` | `BalanceEngineTest` |
 | R022 | Los cuádriceps no superan 1,5 veces a los isquiosurales | `BalanceEngine` | `BalanceEngineTest` |
@@ -149,7 +178,7 @@ El motivo de cada regla y el nombre exacto de su prueba están en [rutinas-100-m
 | R029 | El trabajo directo de antebrazo va después de todo tirón o bisagra | `BalanceEngine` | `BalanceEngineTest` |
 | R030 | El trabajo directo de abdomen va después de los básicos con carga axial | `BalanceEngine` | `BalanceEngineTest` |
 | R031 | Una molestia articular sustituye los ejercicios que más cargan esa articulación | `JointGuard` | `JointGuardTest` |
-| R032 | Sin sustituto, baja el peso un 20 % y sube 4 repeticiones el rango | `JointGuard` | `JointGuardTest` |
+| R032 | Sin sustituto, baja el peso un 20 % y sube 4 repeticiones el rango; lo que va por tiempo dura un 20 % menos | `JointGuard` | `JointGuardTest` |
 | R033 | Con molestia de hombro, el empuje vertical pasa a una máquina o a un empuje horizontal | `JointGuard` | `JointGuardTest` |
 | R034 | La extensión de rodilla nunca baja de 12 repeticiones | `JointGuard` | `JointGuardTest` |
 | R035 | Con más de 50 años o molestia lumbar, un solo ejercicio con carga axial alta por sesión | `JointGuard` | `JointGuardTest` |
@@ -160,7 +189,7 @@ El motivo de cada regla y el nombre exacto de su prueba están en [rutinas-100-m
 | R040 | Si el volumen de 7 días supera 1,5 veces la media de 28, se quita una serie por ejercicio | `JointGuard` | `JointGuardTest` |
 | R041 | La sesión se ajusta a los minutos disponibles quitando antes los accesorios | `GymLogistics` | `GymLogisticsTest` |
 | R042 | Los básicos conservan siempre al menos dos series | `GymLogistics` | `GymLogisticsTest` |
-| R043 | Con poco tiempo, los accesorios antagonistas se hacen en superserie | `GymLogistics` | `GymLogisticsTest` |
+| R043 | Con poco tiempo, los accesorios antagonistas se hacen en superserie, y la sesión alterna entre los dos | `GymLogistics` | `GymLogisticsTest` |
 | R044 | Nunca hay superseries entre dos puestos distintos con cola | `GymLogistics` | `GymLogisticsTest` |
 | R045 | A igual exigencia, van juntos los ejercicios de la misma zona | `BalanceEngine` | `GymLogisticsTest` |
 | R046 | En hora punta se empieza por el puesto con menos cola | `BalanceEngine` | `GymLogisticsTest` |
@@ -168,12 +197,12 @@ El motivo de cada regla y el nombre exacto de su prueba están en [rutinas-100-m
 | R048 | Lo que el gimnasio no tiene se sustituye antes de mostrar la rutina | `GymLogistics` | `GymLogisticsTest` |
 | R049 | El montaje de cada puesto cuenta en el tiempo | `GymLogistics` | `GymLogisticsTest` |
 | R050 | La duración desglosa calentamiento, trabajo efectivo y descanso | `GymLogistics` | `GymLogisticsTest` |
-| R051 | Cada peso se redondea al material real: barra, mancuernas o placas | `LoadMath` | `LoadMathTest` |
+| R051 | Cada peso se redondea al material real, y los botones de la sesión saltan de un peso disponible al siguiente | `LoadMath` | `LoadMathTest` |
 | R052 | Se indica qué discos van por lado | `LoadMath` | `LoadMathTest` |
 | R053 | Con barra nunca se propone menos que la barra vacía | `LoadMath` | `LoadMathTest` |
 | R054 | Todo redondeo es hacia abajo | `LoadMath` | `LoadMathTest` |
 | R055 | Si el siguiente salto supera el 10 %, primero se añaden repeticiones | `LoadMath` | `LoadMathTest` |
-| R056 | El tren inferior sube dos escalones y el superior uno | `ProgressionEngine` | `LoadMathTest` |
+| R056 | El tren inferior sube dos escalones si no pasan del 10 %, y el superior uno | `ProgressionEngine` | `LoadMathTest` |
 | R057 | El peso de trabajo sale del 1RM estimado, las repeticiones y el RIR | `LoadMath` | `LoadMathTest` |
 | R058 | Con objetivo de fuerza, la primera serie es la pesada y el resto baja un 10 % | `LoadMath` | `LoadMathTest` |
 | R059 | La primera carga sale de tus marcas, con un 10 % de margen | `LoadMath` | `LoadMathTest` |
@@ -188,7 +217,7 @@ El motivo de cada regla y el nombre exacto de su prueba están en [rutinas-100-m
 | R068 | Desde los 40 años, dos minutos más | `WarmUpDesigner` | `WarmUpDesignerTest` |
 | R069 | El descanso entre aproximaciones cuenta en la duración | `WarmUpDesigner` | `WarmUpDesignerTest` |
 | R070 | Los estiramientos estáticos van al final, nunca antes | `WarmUpDesigner` | `WarmUpDesignerTest` |
-| R071 | Propone una sesión mínima de tres básicos si llevas 5 días parado o es un mal día | `AdherenceCoach` | `AdherenceCoachTest` |
+| R071 | Propone una sesión mínima, de tres básicos como mucho, si llevas 5 días parado o es un mal día; también se pide a mano | `AdherenceCoach` | `AdherenceCoachTest` |
 | R072 | Los ejercicios que ya haces se mantienen durante el bloque | `AdherenceCoach` | `AdherenceCoachTest` |
 | R073 | Al terminar un bloque rotan los accesorios, no los básicos | `AdherenceCoach` | `AdherenceCoachTest` |
 | R074 | Cuatro sesiones sin mejorar un ejercicio proponen una variante | `AdherenceCoach` | `AdherenceCoachTest` |
@@ -202,7 +231,7 @@ El motivo de cada regla y el nombre exacto de su prueba están en [rutinas-100-m
 | R082 | Sin dominadas completas, se proponen asistidas o jalón | `CalisthenicsLadder` | `CalisthenicsLadderTest` |
 | R083 | Los fondos siguen la misma escalera: asistidos, estrictos y lastrados | `CalisthenicsLadder` | `CalisthenicsLadderTest` |
 | R084 | La pierna avanza de zancada a búlgara y a pistol | `CalisthenicsLadder` | `CalisthenicsLadderTest` |
-| R085 | Con tres repeticiones por encima del rango se añade lastre | `CalisthenicsLadder` | `CalisthenicsLadderTest` |
+| R085 | Con tres repeticiones por encima del rango se añade lastre, como mucho un 10 % | `CalisthenicsLadder` | `CalisthenicsLadderTest` |
 | R086 | Con menos de 8 repeticiones de máximo, las series son al 70 % | `CalisthenicsLadder` | `CalisthenicsLadderTest` |
 | R087 | El peso corporal cuenta como carga según la variante | `CalisthenicsLadder` | `CalisthenicsLadderTest` |
 | R088 | La asistencia baja 5 kg cada vez que se completa el rango | `CalisthenicsLadder` | `CalisthenicsLadderTest` |
