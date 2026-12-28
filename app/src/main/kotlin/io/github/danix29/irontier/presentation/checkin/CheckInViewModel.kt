@@ -22,6 +22,7 @@ import java.io.IOException
 import java.time.Clock
 import java.time.ZoneId
 import javax.inject.Inject
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -31,6 +32,9 @@ import kotlinx.coroutines.launch
 
 sealed interface CheckInState {
     data object Framing : CheckInState
+
+    /** The camera must stay open until the photo arrives. */
+    data object Capturing : CheckInState
 
     data object Working : CheckInState
 
@@ -67,13 +71,14 @@ class CheckInViewModel @Inject constructor(
     private val workout = CheckInDestination.from(savedState).let { Workout(it.title, PlanCodec.decode(it.plan)) }
     private val mutableState = MutableStateFlow<CheckInState>(CheckInState.Framing)
     val state: StateFlow<CheckInState> = mutableState.asStateFlow()
+    private var checking: Job? = null
 
     fun retry() {
         mutableState.value = CheckInState.Framing
     }
 
     fun onCaptureStarted() {
-        mutableState.value = CheckInState.Working
+        mutableState.value = CheckInState.Capturing
     }
 
     fun onCaptureFailed() {
@@ -82,7 +87,8 @@ class CheckInViewModel @Inject constructor(
 
     fun onPhoto(jpeg: ByteArray, rotationDegrees: Int) {
         mutableState.value = CheckInState.Working
-        viewModelScope.launch {
+        checking?.cancel()
+        checking = viewModelScope.launch {
             // Both at once: the fix can take several seconds.
             val photo = async { runCatching { compressor.compress(jpeg, rotationDegrees) }.getOrNull() }
             val outcome = location.currentFix()

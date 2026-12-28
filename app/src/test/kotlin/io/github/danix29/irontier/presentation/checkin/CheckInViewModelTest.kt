@@ -18,6 +18,7 @@ import io.github.danix29.irontier.domain.session.StartWorkout
 import io.github.danix29.irontier.presentation.nav.PlanCodec
 import java.time.Clock
 import java.time.ZoneOffset
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -25,6 +26,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -41,6 +43,8 @@ class CheckInViewModelTest {
     private val store = InMemoryStore(PROFILE, ExerciseCatalog.exercises)
     private var outcome: LocationOutcome = LocationOutcome.Found(FIX)
     private var photoFails = false
+    private var locating = CompletableDeferred(Unit)
+    private var fixes = 0
 
     @Before
     fun setMain() = Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -51,7 +55,11 @@ class CheckInViewModelTest {
     private fun viewModel(vararg arguments: Pair<String, Any?>) = CheckInViewModel(
         savedState = SavedStateHandle(mapOf("title" to "Torso", *arguments)),
         location = object : LocationProvider {
-            override suspend fun currentFix() = outcome
+            override suspend fun currentFix(): LocationOutcome {
+                locating.await()
+                fixes++
+                return outcome
+            }
         },
         compressor = object : PhotoCompressor {
             override suspend fun compress(jpeg: ByteArray, rotationDegrees: Int): ByteArray {
@@ -87,6 +95,22 @@ class CheckInViewModelTest {
         assertEquals(1, store.checkIns.value.size)
         assertEquals("Torso", store.activeSession.value?.title)
         assertNull(store.usualGym.value)
+    }
+
+    @Test
+    fun `the camera is needed until the photo arrives and only the last photo counts`() = runTest {
+        val viewModel = viewModel()
+        viewModel.onCaptureStarted()
+        assertEquals(CheckInState.Capturing, viewModel.state.value)
+        locating = CompletableDeferred()
+        viewModel.onPhoto(byteArrayOf(1), 0)
+        assertEquals(CheckInState.Working, viewModel.state.value)
+
+        viewModel.onPhoto(byteArrayOf(2), 0)
+        locating.complete(Unit)
+
+        assertEquals(1, fixes)
+        assertArrayEquals(byteArrayOf(2), (viewModel.state.value as CheckInState.Verified).photo)
     }
 
     @Test

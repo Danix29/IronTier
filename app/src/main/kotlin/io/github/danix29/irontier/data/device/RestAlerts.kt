@@ -8,9 +8,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.AudioAttributes
-import android.media.RingtoneManager
 import android.os.Build
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -20,7 +19,7 @@ import io.github.danix29.irontier.R
 import io.github.danix29.irontier.domain.repository.SettingsRepository
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 
 /** Tells the user that the rest is over. The channel is silent: sound and vibration follow the app's own settings. */
@@ -30,6 +29,7 @@ internal class RestAlerts @Inject constructor(
     private val settings: SettingsRepository,
     private val visibility: AppVisibility,
     private val vibrations: Vibrations,
+    private val sound: RestSound,
 ) {
     private var lastAlerted = 0L
 
@@ -80,23 +80,20 @@ internal class RestAlerts @Inject constructor(
         )
     }
 
-    /** Notification usage, so silent mode is respected. */
+    /** Some phones refuse to play a sound file that was deleted or is on a card that is no longer there. */
     private suspend fun playSound() {
-        val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION) ?: return
-        val ringtone = RingtoneManager.getRingtone(context, uri) ?: return
-        ringtone.audioAttributes = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
-        ringtone.play()
-        delay(SOUND_MILLIS) // Keeps the process awake until it has been heard.
-        ringtone.stop()
+        try {
+            sound.play()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: RuntimeException) {
+            Log.w("RestAlerts", "the sound could not be played", error)
+        }
     }
 
     private companion object {
         const val CHANNEL_ID = "rest"
         const val NOTIFICATION_ID = 1
         const val NOTIFICATION_TIMEOUT_MILLIS = 5 * 60 * 1000L
-        const val SOUND_MILLIS = 2_000L
     }
 }

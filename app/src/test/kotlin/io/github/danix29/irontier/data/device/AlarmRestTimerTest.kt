@@ -47,7 +47,7 @@ class AlarmRestTimerTest {
     }
     private val preferences by lazy { dataStoreIn(folder.root) }
     private val settings by lazy { UserPreferencesStore(preferences) }
-    private val alerts by lazy { RestAlerts(context, settings, visibility, Vibrations(context, settings)) }
+    private val alerts by lazy { RestAlerts(context, settings, visibility, Vibrations(context, settings)) {} }
     private val timer by lazy { AlarmRestTimer(context, preferences, alerts, clock) }
 
     private fun allowExactAlarms(allowed: Boolean) = ShadowAlarmManager.setCanScheduleExactAlarms(allowed)
@@ -136,5 +136,33 @@ class AlarmRestTimerTest {
         assertFalse(location.toFix()!!.isMock)
         location.isMock = true
         assertTrue(location.toFix()!!.isMock)
+    }
+
+    @Test
+    fun `a location with impossible numbers is no location`() {
+        fun fix(latitude: Double = 40.0, longitude: Double = -3.0, accuracy: Float = 12f) = Location("gps").also {
+            it.latitude = latitude
+            it.longitude = longitude
+            it.accuracy = accuracy
+        }.toFix()
+
+        assertEquals(12.0, fix()!!.accuracyMeters, 0.0)
+        assertNull(fix(accuracy = Float.NaN))
+        assertNull(fix(accuracy = Float.POSITIVE_INFINITY))
+        assertNull(fix(accuracy = -1f))
+        assertNull(fix(latitude = Double.NaN))
+        assertNull(fix(latitude = 91.0))
+        assertNull(fix(longitude = 181.0))
+    }
+
+    @Test
+    fun `a sound that cannot be played does not lose the rest`() = runTest {
+        shadowOf(context).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        settings.save(TrainingSettings(restSound = true))
+        val broken = RestAlerts(context, settings, visibility, Vibrations(context, settings)) { error("no media player") }
+
+        broken.restFinished(endsAt = 1)
+
+        assertEquals(1, notifications.size())
     }
 }

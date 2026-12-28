@@ -40,4 +40,12 @@ class QrTest {
     fun `an image without a code gives nothing`() {
         assertNull(readQr(ByteArray(100 * 100) { (it % 251).toByte() }, 100, 100, 100))
     }
+
+    @Test
+    fun `a frame that makes no sense is skipped instead of closing the app`() {
+        assertNull(readQr(ByteArray(10), 100, 100, 100))
+        assertNull(readQr(ByteArray(0), 0, 0, 0))
+        assertNull(readQr(ByteArray(100), 10, 20, 10))
+        assertNull(readQr(ByteArray(100), 10, -1, 10))
+    }
 }
