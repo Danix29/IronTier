@@ -1,6 +1,6 @@
 # Capa de datos
 
-Todo vive en el almacenamiento privado de la app. No hay red ni copia en la nube.
+Todo vive en el almacenamiento privado de la app, sin copia en la nube. El modo online, si se activa, solo publica lo que describe [social.md](social.md).
 
 ## Dónde se guarda cada cosa
 
@@ -9,6 +9,8 @@ Todo vive en el almacenamiento privado de la app. No hay red ni copia en la nube
 | Ejercicios, movilidad, rutinas, sesiones, series y check-ins | Room, `irontier.db` |
 | Perfil biométrico, gimnasio habitual, ajustes y descanso en curso | DataStore Preferences, `user.preferences_pb` |
 | Fotos de check-in | WebP en `files/checkins/`. Room solo guarda el nombre |
+| Copia de amigos, feed, reto y fantasma; sesiones por enviar | Room, `social_cache` y `social_outbox` |
+| Identidad online (cifrada con el Keystore) y privacidad | DataStore Preferences |
 
 ## Reglas
 
@@ -31,7 +33,7 @@ Si solo cambia el catálogo, también hace falta una versión nueva, con una mig
 
 ## Copia de seguridad
 
-Un único archivo JSON con `format`, `version` y todos los datos del usuario, sin el catálogo, las fotos ni los ajustes. Los ajustes son del móvil y sobreviven a una importación.
+Un único archivo JSON con `format`, `version` y todos los datos del usuario, sin el catálogo, las fotos, los ajustes ni la identidad online, que tiene su propia clave de recuperación. Los ajustes son del móvil y sobreviven a una importación.
 
 - **Importar reemplaza** todos los datos. Antes se valida el archivo entero, incluidas las referencias entre registros. Si algo falla, no se modifica nada.
 - **Versiones:** un archivo de una versión futura se rechaza con `UnsupportedVersion`. `backup-v1.json` (tests) fija el formato 1 y debe poder leerse siempre.
