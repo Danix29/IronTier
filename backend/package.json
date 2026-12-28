@@ -1,0 +1,26 @@
+{
+  "name": "irontier-api",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "wrangler d1 migrations apply irontier-db --local && wrangler dev",
+    "types": "wrangler types",
+    "typecheck": "wrangler types && tsc --noEmit",
+    "test": "npm run typecheck && vitest run",
+    "smoke": "node scripts/smoke.mjs",
+    "deploy": "wrangler d1 migrations apply irontier-db --remote && wrangler deploy"
+  },
+  "dependencies": {
+    "hono": "^5.0.6",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.13.2",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
+  }
+}
