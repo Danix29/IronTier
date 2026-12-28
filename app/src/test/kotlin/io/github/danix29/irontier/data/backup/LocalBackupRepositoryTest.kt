@@ -7,9 +7,11 @@ import io.github.danix29.irontier.data.CUSTOM_EXERCISE
 import io.github.danix29.irontier.data.GYM
 import io.github.danix29.irontier.data.NOW
 import io.github.danix29.irontier.data.PROFILE
+import io.github.danix29.irontier.data.WORKOUT
 import io.github.danix29.irontier.data.dataStoreIn
 import io.github.danix29.irontier.data.inMemoryDatabase
 import io.github.danix29.irontier.data.local.AppDatabase
+import io.github.danix29.irontier.data.local.PhotoStore
 import io.github.danix29.irontier.data.preferences.UserPreferencesStore
 import io.github.danix29.irontier.data.repository.RoomCheckInRepository
 import io.github.danix29.irontier.data.repository.RoomExerciseRepository
@@ -55,7 +57,7 @@ class LocalBackupRepositoryTest {
         val exercises = RoomExerciseRepository(database.exercises())
         val routines = RoomRoutineRepository(database.routines())
         val workouts = RoomWorkoutRepository(database.workouts())
-        val checkIns = RoomCheckInRepository(database.checkIns())
+        val checkIns = RoomCheckInRepository(database.checkIns(), PhotoStore(File(folder.root, "photos")))
 
         suspend fun import(content: ByteArray) = backup.import(ByteArrayInputStream(content))
 
@@ -156,9 +158,34 @@ class LocalBackupRepositoryTest {
     }
 
     @Test
+    fun `the session in progress travels with its plan`() = runTest {
+        val source = Device("source")
+        source.workouts.startSession(NOW, null, WORKOUT)
+        val target = Device("target")
+
+        target.import(source.export())
+
+        assertEquals(source.workouts.activeSession.first(), target.workouts.activeSession.first())
+        assertEquals(WORKOUT.exercises, target.workouts.activeSession.first()!!.exercises)
+    }
+
+    @Test
+    fun `the CSV has one row per set`() = runTest {
+        val device = Device("a").also { it.import(golden) }
+        val output = ByteArrayOutputStream()
+
+        assertEquals(1, device.backup.exportCsv(output))
+        assertEquals(
+            "completed_at,session_id,exercise_id,exercise,weight_kg,reps,duration_s,rir,body_weight_kg\r\n" +
+                "2026-12-28T12:00:00Z,7,bench_press,Press de banca,42.5,8,0,2,61.5\r\n",
+            output.toByteArray().decodeToString(),
+        )
+    }
+
+    @Test
     fun `new records after an import do not reuse identifiers`() = runTest {
         val device = Device("a").also { it.import(golden) }
 
-        assertTrue(device.workouts.startSession(NOW.plusSeconds(9_000), null) > 7)
+        assertTrue(device.workouts.startSession(NOW.plusSeconds(9_000), null, WORKOUT) > 7)
     }
 }

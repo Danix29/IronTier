@@ -3,9 +3,11 @@ package io.github.danix29.irontier.di
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
-import io.github.danix29.irontier.data.CHECK_IN
+import io.github.danix29.irontier.data.FIX
 import io.github.danix29.irontier.data.GYM
+import io.github.danix29.irontier.data.PHOTO
 import io.github.danix29.irontier.data.PROFILE
+import io.github.danix29.irontier.data.WORKOUT
 import io.github.danix29.irontier.data.performedSet
 import io.github.danix29.irontier.domain.model.MuscleGroup
 import io.github.danix29.irontier.domain.repository.BackupRepository
@@ -59,7 +61,7 @@ class AppGraphTest {
         gym.saveUsualGym(GYM)
 
         val now = Instant.now()
-        val session = workouts.startSession(now, checkIns.add(CHECK_IN))
+        val session = workouts.startSession(now, checkIns.add(FIX, PHOTO), WORKOUT)
         workouts.add(List(3) { performedSet(session, at = now) })
         workouts.finishSession(session, now)
 

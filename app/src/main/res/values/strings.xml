@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">IronTier</string>
+    <string name="rest_channel">Fin del descanso</string>
+    <string name="rest_finished">Descanso terminado</string>
+    <string name="rest_finished_detail">Toca para la siguiente serie</string>
 </resources>

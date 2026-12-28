@@ -64,6 +64,41 @@ internal data class WorkoutSessionEntity(
     @ColumnInfo(name = "started_at") val startedAt: Instant,
     @ColumnInfo(name = "ended_at") val endedAt: Instant?,
     @ColumnInfo(name = "check_in_id") val checkInId: Long?,
+    @ColumnInfo(defaultValue = "") val title: String,
+)
+
+/** Plan of a session. exercise_id has no foreign key, for the same reason as in performed_sets. */
+@Entity(
+    tableName = "session_exercises",
+    primaryKeys = ["session_id", "position"],
+    foreignKeys = [
+        ForeignKey(
+            entity = WorkoutSessionEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["session_id"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+internal data class SessionExerciseEntity(
+    @ColumnInfo(name = "session_id") val sessionId: Long,
+    val position: Int,
+    @Embedded val planned: PlannedExerciseColumns,
+)
+
+/** Columns shared by the plan of a routine and the plan of a session. */
+internal data class PlannedExerciseColumns(
+    @ColumnInfo(name = "exercise_id") val exerciseId: String,
+    val sets: Int,
+    @ColumnInfo(name = "target_min") val targetMin: Int,
+    @ColumnInfo(name = "target_max") val targetMax: Int,
+    @ColumnInfo(name = "target_rir") val targetRir: Int,
+    @ColumnInfo(name = "rest_seconds") val restSeconds: Int,
+)
+
+internal data class SessionWithExercises(
+    @Embedded val session: WorkoutSessionEntity,
+    @Relation(parentColumn = "id", entityColumn = "session_id") val exercises: List<SessionExerciseEntity>,
 )
 
 /** exercise_id has no foreign key on purpose: deleting a custom exercise must not erase training history. */
@@ -116,12 +151,7 @@ internal data class RoutineEntity(@PrimaryKey(autoGenerate = true) val id: Long,
 internal data class RoutineExerciseEntity(
     @ColumnInfo(name = "routine_id") val routineId: Long,
     val position: Int,
-    @ColumnInfo(name = "exercise_id") val exerciseId: String,
-    val sets: Int,
-    @ColumnInfo(name = "target_min") val targetMin: Int,
-    @ColumnInfo(name = "target_max") val targetMax: Int,
-    @ColumnInfo(name = "target_rir") val targetRir: Int,
-    @ColumnInfo(name = "rest_seconds") val restSeconds: Int,
+    @Embedded val planned: PlannedExerciseColumns,
 )
 
 internal data class RoutineWithExercises(
