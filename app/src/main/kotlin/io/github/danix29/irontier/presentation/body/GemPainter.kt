@@ -4,21 +4,17 @@ import android.graphics.RuntimeShader
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PointMode
 import androidx.compose.ui.graphics.ShaderBrush
-import androidx.compose.ui.graphics.VertexMode
-import androidx.compose.ui.graphics.Vertices
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.toArgb
 import io.github.danix29.irontier.domain.tier.Tier
+import io.github.danix29.irontier.presentation.motion.drawTriangles
 import org.intellij.lang.annotations.Language
 
 /**
@@ -44,26 +40,12 @@ internal fun DrawScope.drawGem(path: Path, cut: GemCut, material: GemMaterial) {
 }
 
 private fun DrawScope.drawFacets(cut: GemCut, material: GemMaterial) {
-    val colors = List(cut.size) { opaque(material.shade(cut, it)) }
-    val corners = List(cut.size * 3) { Offset(cut.corners[it * 2], cut.corners[it * 2 + 1]) }
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        val vertices = Vertices(VertexMode.Triangles, corners, corners, corners.indices.map { colors[it / 3] }, corners.indices.toList())
-        drawIntoCanvas { it.drawVertices(vertices, BlendMode.Dst, Paint()) }
-    } else {
-        // Older phones cannot draw colored triangles with the GPU.
-        colors.forEachIndexed { facet, color -> drawPath(trianglePath(corners.subList(facet * 3, facet * 3 + 3)), color) }
-    }
+    drawTriangles(cut.corners, IntArray(cut.size * 3) { opaque(material.shade(cut, it / 3)).toArgb() })
     if (material.edges > 0) {
+        val corners = List(cut.size * 3) { Offset(cut.corners[it * 2], cut.corners[it * 2 + 1]) }
         val lines = List(cut.size) { corners.subList(it * 3, it * 3 + 3) }.flatMap { (a, b, c) -> listOf(a, b, b, c, c, a) }
         drawPoints(lines, PointMode.Lines, Color.White.copy(alpha = material.edges * EDGE_ALPHA), strokeWidth = 0.45f)
     }
-}
-
-private fun trianglePath(corners: List<Offset>) = Path().apply {
-    moveTo(corners[0].x, corners[0].y)
-    lineTo(corners[1].x, corners[1].y)
-    lineTo(corners[2].x, corners[2].y)
-    close()
 }
 
 /** Without shaders: a light from the core and a diagonal sheen. */

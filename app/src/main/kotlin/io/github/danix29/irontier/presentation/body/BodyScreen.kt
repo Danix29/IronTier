@@ -40,10 +40,13 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.danix29.irontier.R
 import io.github.danix29.irontier.domain.model.MuscleGroup
 import io.github.danix29.irontier.domain.recovery.MuscleRecovery
+import io.github.danix29.irontier.domain.repository.WorkoutRepository
 import io.github.danix29.irontier.domain.tier.MuscleTier
+import io.github.danix29.irontier.domain.tier.RankUp
 import io.github.danix29.irontier.domain.tier.Tier
 import io.github.danix29.irontier.domain.tier.TierRank
 import io.github.danix29.irontier.domain.usecase.AnatomyMap
+import io.github.danix29.irontier.domain.usecase.CelebrateRanks
 import io.github.danix29.irontier.domain.usecase.ObserveAnatomyMap
 import io.github.danix29.irontier.presentation.components.Hint
 import io.github.danix29.irontier.presentation.components.Loading
@@ -52,6 +55,7 @@ import io.github.danix29.irontier.presentation.components.ScreenPadding
 import io.github.danix29.irontier.presentation.components.Segmented
 import io.github.danix29.irontier.presentation.components.formatDecimal
 import io.github.danix29.irontier.presentation.components.label
+import io.github.danix29.irontier.presentation.motion.TiltedLight
 import io.github.danix29.irontier.presentation.theme.IronColors
 import io.github.danix29.irontier.presentation.theme.color
 import io.github.danix29.irontier.presentation.theme.fatigueColor
@@ -59,8 +63,12 @@ import javax.inject.Inject
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -69,11 +77,29 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 @HiltViewModel
-class BodyViewModel @Inject constructor(observeAnatomyMap: ObserveAnatomyMap) : ViewModel() {
+class BodyViewModel @Inject constructor(
+    observeAnatomyMap: ObserveAnatomyMap,
+    celebrateRanks: CelebrateRanks,
+    workouts: WorkoutRepository,
+) : ViewModel() {
+    private val mutableRises = MutableStateFlow<List<RankUp>>(emptyList())
+
+    /** What has gone up a tier and has not been celebrated yet. */
+    val rises: StateFlow<List<RankUp>> = mutableRises.asStateFlow()
+
     /** Restarts when the screen comes back, which also refreshes the fatigue that faded meanwhile. */
     val map: StateFlow<AnatomyMap?> = flow { emitAll(observeAnatomyMap()) }
+        .combine(workouts.activeSession.map { it != null }.distinctUntilChanged()) { map, isTraining ->
+            val risen = map?.let { celebrateRanks(it.tiers, isTraining) }.orEmpty()
+            if (risen.isNotEmpty()) mutableRises.value = risen
+            map
+        }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun celebrated() {
+        mutableRises.value = emptyList()
+    }
 }
 
 enum class BodyMode { TIERS, RECOVERY }
@@ -81,11 +107,14 @@ enum class BodyMode { TIERS, RECOVERY }
 @Composable
 fun BodyRoute(viewModel: BodyViewModel = hiltViewModel()) {
     val map by viewModel.map.collectAsStateWithLifecycle()
+    val rises by viewModel.rises.collectAsStateWithLifecycle()
     map?.let { BodyScreen(it) } ?: Loading()
+    if (rises.isNotEmpty()) RankUpMoment(rises, viewModel::celebrated)
 }
 
 @Composable
 fun BodyScreen(map: AnatomyMap, modifier: Modifier = Modifier) {
+    TiltedLight()
     var mode by rememberSaveable { mutableStateOf(BodyMode.TIERS) }
     var selected by rememberSaveable { mutableStateOf<MuscleGroup?>(null) }
     val materialOf = { muscle: MuscleGroup ->

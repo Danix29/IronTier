@@ -46,6 +46,11 @@
     <string name="mode_recovery">Recuperación</string>
     <string name="rank_missing">Registra tu primera serie para conseguir un rango.</string>
     <string name="rank_highest">Has llegado al rango más alto.</string>
+    <string name="rank_up">%1$s sube de %2$s a %3$s</string>
+    <string name="rank_up_first">%1$s llega a %2$s</string>
+    <string name="rank_up_other">%1$s a %2$s</string>
+    <string name="rank_up_close">Continuar</string>
+    <string name="record">Récord</string>
     <string name="rank_progress">%1$d %% del camino a %2$s</string>
     <string name="muscle_unranked">Registra un ejercicio que lo trabaje como músculo principal.</string>
     <string name="muscle_volume">%1$s series efectivas por semana. Entrenado %2$d de las últimas 8 semanas.</string>

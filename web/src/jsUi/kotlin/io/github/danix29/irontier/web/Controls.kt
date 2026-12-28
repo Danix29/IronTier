@@ -4,6 +4,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import io.github.danix29.irontier.R
 import io.github.danix29.irontier.presentation.components.toDecimalOrNull
+import kotlin.math.max
+import kotlinx.browser.window
 import org.w3c.dom.Element
 
 // The controls of the app (Controls.kt and Screens.kt) for the browser. Sizes and colors are in app.css.
@@ -50,14 +52,33 @@ internal fun Ui.iconButton(icon: Icon, label: String, isEnabled: Boolean = true,
     el("button", "plain", "type" to "button", "aria-label" to label, "disabled" to !isEnabled, "onClick" to onClick) { icon(icon) }
 
 internal fun <T> Ui.segmented(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) =
-    el("div", "segmented", "role" to "radiogroup") {
-        options.forEach { option ->
-            el(
-                "button", null, "type" to "button", "role" to "radio", "aria-checked" to (option == selected).toString(),
-                "onClick" to { onSelect(option) },
-            ) { +label(option) }
+    scope("segmented ${options.joinToString { label(it) }}") {
+        val group = elementRef<Element>()
+        val index = options.indexOf(selected)
+        val marked = useRef(index)
+        useLayoutEffect({
+            slideMark(group.current.children, marked.current.unsafeCast<Int>(), index)
+            marked.current = index
+            undefined
+        }, arrayOf(index))
+        el("div", "segmented", "role" to "radiogroup", "ref" to group) {
+            options.forEach { option ->
+                el(
+                    "button", null, "type" to "button", "role" to "radio", "aria-checked" to (option == selected).toString(),
+                    "onClick" to { onSelect(option) },
+                ) { +label(option) }
+            }
         }
     }
+
+/** The mark belongs to the chosen button, so it starts where the previous one was and goes home. */
+private fun slideMark(buttons: dynamic, from: Int, to: Int) {
+    if (from == to || from < 0 || to < 0) return
+    val old = buttons[from].getBoundingClientRect()
+    val new = buttons[to].getBoundingClientRect()
+    val start = "translateX(${old.left - new.left}px) scaleX(${old.width / new.width})"
+    buttons[to].unsafeCast<Element>().play(240, mapOf("transform" to start), mapOf("transform" to "none"), pseudo = "::before")
+}
 
 internal fun Ui.choice(text: String, isSelected: Boolean, onClick: () -> Unit) =
     el("button", "choice", "type" to "button", "aria-pressed" to isSelected.toString(), "onClick" to onClick) { +text }
@@ -95,18 +116,74 @@ internal fun Ui.linkPanel(title: String, detail: String, onClick: () -> Unit) = 
 
 /** A value between two large buttons. Tapping the value opens [onEdit] to type it. */
 internal fun Ui.stepper(label: String, value: String, onMinus: () -> Unit, onPlus: () -> Unit, onEdit: (() -> Unit)? = null, isLarge: Boolean = false) =
-    el("div", if (isLarge) "stepper large" else "stepper") {
-        text(label, "label")
-        row {
-            el("button", "round", "type" to "button", "aria-label" to t(R.string.decrease, label), "onClick" to onMinus) { icon(Icon.REMOVE) }
-            if (onEdit == null) {
-                text(value, "value")
-            } else {
-                el("button", "value", "type" to "button", "aria-label" to "$label: $value", "onClick" to onEdit) { +value }
+    scope("stepper $label") {
+        val shown = elementRef<Element>()
+        val before = useRef(value)
+        useLayoutEffect({
+            val grows = (value.toDecimalOrNull() ?: 0.0) >= (before.current.unsafeCast<String>().toDecimalOrNull() ?: 0.0)
+            if (value != before.current) shown.current.unsafeCast<Element>().play(190, mapOf("translate" to if (grows) "0 45%" else "0 -45%", "opacity" to 0))
+            before.current = value
+            undefined
+        }, arrayOf(value))
+        val number: Ui.() -> Unit = { el("span", null, "ref" to shown) { +value } }
+        el("div", if (isLarge) "stepper large" else "stepper") {
+            text(label, "label")
+            row {
+                roundButton(Icon.REMOVE, t(R.string.decrease, label), onMinus)
+                if (onEdit == null) {
+                    el("p", "value", content = number)
+                } else {
+                    el("button", "value", "type" to "button", "aria-label" to "$label: $value", "onClick" to onEdit, content = number)
+                }
+                roundButton(Icon.ADD, t(R.string.increase, label), onPlus)
             }
-            el("button", "round", "type" to "button", "aria-label" to t(R.string.increase, label), "onClick" to onPlus) { icon(Icon.ADD) }
         }
     }
+
+/** Held down, it does the same again and again, faster and faster. */
+private class Hold {
+    var action = {}
+    private var timer = 0
+    private var hasRepeated = false
+
+    fun press() {
+        release()
+        hasRepeated = false
+        timer = window.setTimeout({ repeatAfter(SLOWEST_MILLIS) }, HOLD_MILLIS)
+    }
+
+    private fun repeatAfter(pause: Double) {
+        hasRepeated = true
+        action()
+        timer = window.setTimeout({ repeatAfter(max(FASTEST_MILLIS, pause * ACCELERATION)) }, pause.toInt())
+    }
+
+    fun release() = window.clearTimeout(timer)
+
+    /** The release of a long press also counts as a click, unlike the keys, whose clicks have no count. */
+    fun click(count: Int) {
+        if (!hasRepeated || count == 0) action()
+        hasRepeated = false
+    }
+
+    private companion object {
+        const val HOLD_MILLIS = 400
+        const val SLOWEST_MILLIS = 150.0
+        const val FASTEST_MILLIS = 45.0
+        const val ACCELERATION = 0.86
+    }
+}
+
+private fun Ui.roundButton(icon: Icon, label: String, action: () -> Unit) = scope(label) {
+    val hold = remember { Hold() }
+    hold.action = action
+    effect { { hold.release() } }
+    val release = { hold.release() }
+    el(
+        "button", "round", "type" to "button", "aria-label" to label, "onPointerDown" to { hold.press() }, "onPointerUp" to release,
+        "onPointerCancel" to release, "onPointerLeave" to release, "onClick" to { event: dynamic -> hold.click(event.detail as Int) },
+    ) { icon(icon) }
+}
 
 internal fun Ui.meter(fraction: Double, color: Color? = null) = el("div", "meter") {
     val percent = fraction.coerceIn(0.0, 1.0) * 100

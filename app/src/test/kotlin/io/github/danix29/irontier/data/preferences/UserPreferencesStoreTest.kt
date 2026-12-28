@@ -3,6 +3,7 @@ package io.github.danix29.irontier.data.preferences
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import io.github.danix29.irontier.data.GYM
 import io.github.danix29.irontier.data.PROFILE
 import io.github.danix29.irontier.data.dataStoreIn
@@ -11,7 +12,10 @@ import io.github.danix29.irontier.domain.catalog.Joint
 import io.github.danix29.irontier.domain.checkin.GeoPoint
 import io.github.danix29.irontier.domain.coach.CoachSettings
 import io.github.danix29.irontier.domain.model.Equipment
+import io.github.danix29.irontier.domain.model.MuscleGroup
 import io.github.danix29.irontier.domain.settings.TrainingSettings
+import io.github.danix29.irontier.domain.tier.BestRanks
+import io.github.danix29.irontier.domain.tier.Tier
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -54,6 +58,20 @@ class UserPreferencesStoreTest {
         store.clearUsualGym()
         assertNull(store.usualGym.first())
         assertEquals(PROFILE, store.profile.first())
+    }
+
+    @Test
+    fun `the celebrated tiers survive, and start again with other data`() = runTest {
+        assertNull(store.ranks.first())
+        val ranks = BestRanks(MuscleGroup.entries.associateWith { Tier.UNRANKED } + (MuscleGroup.CHEST to Tier.GOLD), Tier.SILVER)
+        store.save(ranks)
+        assertEquals(ranks, store.ranks.first())
+
+        dataStore.edit { it[stringSetPreferencesKey("best_tiers")] = setOf("CHEST=GOLD", "TAIL=GOLD", "BICEPS=WOOD", "?") }
+        assertEquals(BestRanks(mapOf(MuscleGroup.CHEST to Tier.GOLD), Tier.SILVER), store.ranks.first())
+
+        store.replaceAll(PROFILE, usualGym = null)
+        assertNull(store.ranks.first())
     }
 
     @Test

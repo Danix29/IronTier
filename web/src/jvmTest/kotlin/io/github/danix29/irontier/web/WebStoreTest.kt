@@ -3,6 +3,7 @@ package io.github.danix29.irontier.web
 import io.github.danix29.irontier.data.backup.BackupCodec
 import io.github.danix29.irontier.domain.gym.GymCatalog
 import io.github.danix29.irontier.domain.gym.GymProfile
+import io.github.danix29.irontier.domain.model.MuscleGroup
 import io.github.danix29.irontier.domain.model.PerformedSet
 import io.github.danix29.irontier.domain.nutrition.Food
 import io.github.danix29.irontier.domain.nutrition.FoodEntry
@@ -13,6 +14,8 @@ import io.github.danix29.irontier.domain.nutrition.SavedMeal
 import io.github.danix29.irontier.domain.nutrition.WaterEntry
 import io.github.danix29.irontier.domain.routine.Routine
 import io.github.danix29.irontier.domain.session.Workout
+import io.github.danix29.irontier.domain.tier.BestRanks
+import io.github.danix29.irontier.domain.tier.Tier
 import java.time.Instant
 import java.time.LocalDate
 import kotlinx.coroutines.flow.first
@@ -103,6 +106,15 @@ class WebStoreTest {
         assertEquals("Mi gimnasio", store.activeGym.first().name)
         store.deleteGym(original.id)
         assertEquals(original, store.activeGym.first())
+    }
+
+    @Test
+    fun `other data starts celebrating again`() = runTest {
+        val ranks = BestRanks(mapOf(MuscleGroup.CHEST to Tier.GOLD), Tier.GOLD)
+        store.save(ranks)
+        assertEquals(ranks, store.ranks.first())
+        store.replace(WebStore.EMPTY)
+        assertNull(store.ranks.first())
     }
 
     @Test

@@ -2,6 +2,7 @@ package io.github.danix29.irontier.presentation.body
 
 import android.graphics.Region
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asAndroidPath
@@ -29,11 +30,18 @@ internal object BodyFigure {
 
     private val cuts: Map<BodyView, Map<MuscleGroup, GemCut>> by lazy {
         BodyView.entries.associateWith { view ->
-            (if (view == BodyView.FRONT) BodyPaths.front else BodyPaths.back)
-                .groupBy({ it.first }, { it.second })
-                .mapValues { (_, paths) -> GemCut.of(paths, WIDTH) }
+            paths(view).mapValues { (_, paths) -> GemCut.of(paths, WIDTH) }
         }
     }
+
+    private val pivots: Map<BodyView, Map<MuscleGroup, Offset>> by lazy {
+        BodyView.entries.associateWith { view ->
+            paths(view).mapValues { (_, paths) -> GemLift.pivot(paths, WIDTH).let { Offset(it.x, it.y) } }
+        }
+    }
+
+    /** The point the left half of each muscle grows from when it is lifted. */
+    fun pivots(view: BodyView): Map<MuscleGroup, Offset> = pivots.getValue(view)
 
     /** How the gem of each muscle is cut. */
     fun cuts(view: BodyView): Map<MuscleGroup, GemCut> = cuts.getValue(view)
@@ -60,6 +68,9 @@ internal object BodyFigure {
         }
         return null
     }
+
+    private fun paths(view: BodyView): Map<MuscleGroup, List<String>> =
+        (if (view == BodyView.FRONT) BodyPaths.front else BodyPaths.back).groupBy({ it.first }, { it.second })
 
     private fun merge(paths: List<Pair<MuscleGroup, String>>): Map<MuscleGroup, Path> =
         paths.groupBy({ it.first }, { it.second }).mapValues { (_, parts) ->

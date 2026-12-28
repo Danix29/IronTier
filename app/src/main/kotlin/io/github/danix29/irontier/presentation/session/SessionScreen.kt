@@ -1,11 +1,14 @@
 package io.github.danix29.irontier.presentation.session
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -14,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -27,10 +31,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -60,16 +70,15 @@ import io.github.danix29.irontier.presentation.components.IronScreen
 import io.github.danix29.irontier.presentation.components.IronSheet
 import io.github.danix29.irontier.presentation.components.Loading
 import io.github.danix29.irontier.presentation.components.MainButton
-import io.github.danix29.irontier.presentation.components.Meter
 import io.github.danix29.irontier.presentation.components.NumberDialog
 import io.github.danix29.irontier.presentation.components.Panel
 import io.github.danix29.irontier.presentation.components.QuietButton
 import io.github.danix29.irontier.presentation.components.Stepper
 import io.github.danix29.irontier.presentation.components.amountText
-import io.github.danix29.irontier.presentation.components.formatCountdown
 import io.github.danix29.irontier.presentation.components.formatDecimal
 import io.github.danix29.irontier.presentation.components.setText
 import io.github.danix29.irontier.presentation.exercises.ExercisePicker
+import io.github.danix29.irontier.presentation.motion.LocalChalk
 import io.github.danix29.irontier.presentation.theme.IronColors
 import io.github.danix29.irontier.presentation.theme.color
 import io.github.danix29.irontier.presentation.workout.SubstituteSheet
@@ -78,6 +87,7 @@ import io.github.danix29.irontier.presentation.workout.paceText
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 @Composable
@@ -93,7 +103,9 @@ fun SessionRoute(
     val room by viewModel.room.collectAsStateWithLifecycle()
     val substitutes by viewModel.substitutes.collectAsStateWithLifecycle()
     var isPicking by rememberSaveable { mutableStateOf(false) }
+    var record by remember { mutableStateOf<PerformedSet?>(null) }
     LaunchedEffect(state) { if (state == SessionState.Ended) onEnded() }
+    LaunchedEffect(viewModel) { viewModel.records.collect { record = it } }
 
     val active = state as? SessionState.Active ?: return Loading()
     NotificationPermissionRequest()
@@ -128,7 +140,7 @@ fun SessionRoute(
             closeSubstitutes = viewModel::closeSubstitutes,
         )
     }
-    SessionScreen(active, rest, viewModel::now, actions, onBack, room = room, substitutes = substitutes)
+    SessionScreen(active, rest, viewModel::now, actions, onBack, room = room, substitutes = substitutes, record = record, onRecordShown = { record = null })
 }
 
 class SessionActions(
@@ -159,6 +171,8 @@ fun SessionScreen(
     modifier: Modifier = Modifier,
     room: RoomState = RoomState.Closed(),
     substitutes: List<CoachItem>? = null,
+    record: PerformedSet? = null,
+    onRecordShown: () -> Unit = {},
 ) {
     val remaining = rememberRemaining(rest, now)
     // Only the start and the end of the rest concern the whole screen, not each second.
@@ -168,9 +182,27 @@ fun SessionScreen(
     var isDiscarding by rememberSaveable { mutableStateOf(false) }
     var showsTechnique by rememberSaveable { mutableStateOf(false) }
     val current = state.current
+    val chalk = LocalChalk.current
+    val ring = remember { arrayOf(Offset.Zero) }
+    LaunchedEffect(rest) {
+        if (remaining.value == Duration.ZERO) return@LaunchedEffect
+        snapshotFlow { remaining.value }.first { it == Duration.ZERO }
+        chalk.puff(ring[0], REST_CHALK, isRing = true)
+    }
+    val list = rememberLazyListState()
+    val done = current?.done?.size ?: 0
+    val arrivals = remember(current?.position) { Arrivals(done) }.apply { limit(done) }
+    val seen = remember(current?.position) { arrayOf(done) }
+    LaunchedEffect(done) {
+        // The sets are under the plan of the exercise, so with a small screen the new one could be out of sight.
+        if (done > seen[0]) list.animateScrollToItem(list.layoutInfo.totalItemsCount - 1)
+        seen[0] = done
+    }
+    val shake = remember { Animatable(0f) }
 
     IronScreen(
-        modifier,
+        modifier.graphicsLayer { translationY = shake.value.dp.toPx() },
+        listState = list,
         title = state.workout.session.title.ifEmpty { stringResource(R.string.free_workout) },
         onBack = onBack,
         headerAction = {
@@ -180,7 +212,7 @@ fun SessionScreen(
         },
         actions = {
             when {
-                rest != null && isResting -> RestPanel(rest, { remaining.value }, actions)
+                rest != null && isResting -> RestPanel(rest, { remaining.value }, actions, { ring[0] = it })
                 state.isComplete && current?.isComplete == true ->
                     MainButton(stringResource(R.string.finish_session), { isFinishing = true })
                 current != null && state.draft != null -> SetInput(current, state.draft, state.workout.bodyWeightKg, actions)
@@ -193,11 +225,14 @@ fun SessionScreen(
         if (current == null) {
             item { Hint(stringResource(R.string.session_empty)) }
         } else {
-            exerciseDetail(current, state, actions, { showsTechnique = true })
+            exerciseDetail(current, state, actions, arrivals, { showsTechnique = true })
             item { ExactAlarmNotice() }
         }
     }
 
+    if (record != null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = BiasAlignment(0f, -0.2f)) { RecordStamp(record, shake, onRecordShown) }
+    }
     if (showsList) ExerciseList(state, actions, { isDiscarding = true }, { showsList = false })
     if (current != null && showsTechnique) TechniqueSheet(current.exercise, { showsTechnique = false })
     if (current != null && substitutes != null) {
@@ -233,6 +268,7 @@ private fun LazyListScope.exerciseDetail(
     current: SessionExercise,
     state: SessionState.Active,
     actions: SessionActions,
+    arrivals: Arrivals,
     onTechnique: () -> Unit,
 ) {
     val exercise = current.exercise
@@ -275,7 +311,10 @@ private fun LazyListScope.exerciseDetail(
         }
     }
     itemsIndexed(current.done) { index, set ->
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.arriving(arrivals, index).fillMaxWidth().heightIn(min = 48.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
                 "${index + 1}",
                 Modifier.width(32.dp),
@@ -306,6 +345,8 @@ private fun ColumnScope.SetInput(current: SessionExercise, draft: SetDraft, body
     var editsWeight by remember { mutableStateOf(false) }
     var editsAmount by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
+    val chalk = LocalChalk.current
+    val button = remember { arrayOf(Offset.Zero) }
 
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Stepper(
@@ -343,8 +384,10 @@ private fun ColumnScope.SetInput(current: SessionExercise, draft: SetDraft, body
         stringResource(R.string.log_set),
         onClick = {
             haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+            chalk.puff(button[0], SET_CHALK)
             actions.logSet()
         },
+        modifier = Modifier.onGloballyPositioned { button[0] = it.boundsInRoot().topCenter },
     )
     if (editsWeight) {
         NumberDialog(
@@ -366,17 +409,19 @@ private fun ColumnScope.SetInput(current: SessionExercise, draft: SetDraft, body
     }
 }
 
+/** @param onRing where the center of the ring is, in pixels of the window. */
 @Composable
-private fun RestPanel(rest: RestPeriod, remainingNow: () -> Duration, actions: SessionActions) {
-    val remaining = remainingNow()
-    val fraction = remaining.toMillis().toFloat() / rest.total.toMillis().coerceAtLeast(1)
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Hint(stringResource(R.string.resting))
-        Text(formatCountdown(remaining), style = MaterialTheme.typography.displayLarge)
-        Meter(fraction)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            QuietButton(stringResource(R.string.rest_less), { actions.extendRest(-REST_STEP) }, Modifier.weight(1f))
-            QuietButton(stringResource(R.string.rest_more), { actions.extendRest(REST_STEP) }, Modifier.weight(1f))
+private fun RestPanel(rest: RestPeriod, remainingNow: () -> Duration, actions: SessionActions, onRing: (Offset) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            RestRing(remainingNow(), rest.total, Modifier.onGloballyPositioned { onRing(it.boundsInRoot().center) })
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(stringResource(R.string.resting), style = MaterialTheme.typography.headlineSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    QuietButton(stringResource(R.string.rest_less), { actions.extendRest(-REST_STEP) }, Modifier.weight(1f))
+                    QuietButton(stringResource(R.string.rest_more), { actions.extendRest(REST_STEP) }, Modifier.weight(1f))
+                }
+            }
         }
         MainButton(stringResource(R.string.rest_skip), actions.skipRest)
     }
@@ -497,3 +542,5 @@ private fun rememberRemaining(rest: RestPeriod?, now: () -> Instant): State<Dura
 private const val MAX_RIR_SHOWN = 5
 private const val MAX_AMOUNT = 3600.0
 private const val REST_STEP = 15L
+private const val SET_CHALK = 46
+private const val REST_CHALK = 44

@@ -170,7 +170,10 @@ class AppFlowTest {
         waitFor("¿Terminar la sesión?")
         compose.onAllNodesWithText("Terminar")[1].performClick()
 
-        waitFor("Cuerpo")
+        compose.waitUntil(TIMEOUT) { compose.onAllNodesWithText(" llega a ", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText(" llega a ", substring = true).performClick()
+        waitFor("Toca un músculo para ver su detalle.")
+        compose.onNodeWithText(" llega a ", substring = true).assertDoesNotExist()
         compose.eventually { compose.inBackground { workouts.activeSession.first() } == null }
         assertEquals(1, setCount())
     }
