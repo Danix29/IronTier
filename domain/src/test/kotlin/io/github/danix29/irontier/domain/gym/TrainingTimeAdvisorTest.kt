@@ -2,18 +2,17 @@ package io.github.danix29.irontier.domain.gym
 
 import io.github.danix29.irontier.domain.NOW
 import io.github.danix29.irontier.domain.catalog.ExerciseCatalog
-import io.github.danix29.irontier.domain.catalog.ExerciseTraits
 import io.github.danix29.irontier.domain.daysAgo
 import io.github.danix29.irontier.domain.model.Exercise
+import java.time.DayOfWeek
+import java.time.DayOfWeek.MONDAY
+import java.time.DayOfWeek.SUNDAY
+import java.time.DayOfWeek.TUESDAY
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
-import java.time.DayOfWeek
-import java.time.DayOfWeek.MONDAY
-import java.time.DayOfWeek.SUNDAY
-import java.time.DayOfWeek.TUESDAY
 
 class TrainingTimeAdvisorTest {
     private val gym = GymCatalog.BASIC_FIT_HILADOS
@@ -101,6 +100,23 @@ class TrainingTimeAdvisorTest {
     }
 
     @Test
+    fun `nothing is known about hours that do not exist or are closed`() {
+        for (hour in listOf(-1, 24, 99)) assertNull(crowd().occupancy(MONDAY, hour))
+        for (hour in listOf(5, 21, 23)) assertNull(crowd().occupancy(SUNDAY, hour), "$hour")
+        assertTrue(crowd().occupancy(SUNDAY, 20) != null)
+        assertNull(CrowdModel(gym.copy(hours = gym.hours - MONDAY), emptyList(), NOW).occupancy(MONDAY, 19))
+        for (day in DayOfWeek.entries) for (hour in 0..23) {
+            if (hour !in gym.hours.getValue(day)) assertEquals(0, gym.crowd.getValue(day)[hour], "$day $hour")
+        }
+    }
+
+    @Test
+    fun `the wait stays between nothing and always, whatever the occupancy`() {
+        assertEquals(0.0, TrainingTimeAdvisor.wait(gym, Station.BENCH, -20))
+        assertEquals(TrainingTimeAdvisor.wait(gym, Station.BENCH, 100), TrainingTimeAdvisor.wait(gym, Station.BENCH, 300))
+    }
+
+    @Test
     fun `reports alone are enough in a gym without a curve`() {
         val home = GymProfile.complete("mine", "Mi gimnasio")
         val model = CrowdModel(home, listOf(OccupancyReport("mine", MONDAY, 10, OccupancyLevel.FULL, NOW)), NOW)
@@ -111,7 +127,7 @@ class TrainingTimeAdvisorTest {
     @Test
     fun `more units mean less contention and a missing station the most`() {
         assertTrue(gym.copy(stations = gym.stations + (Station.BENCH to 6)).contentionOf(Station.BENCH) < gym.contentionOf(Station.BENCH))
-        assertEquals(1.0, gym.contentionOf(Station.OTHER_MACHINE))
+        assertEquals(1.0, gym.copy(stations = gym.stations - Station.MATS).contentionOf(Station.MATS))
     }
 
     @Test
@@ -120,7 +136,7 @@ class TrainingTimeAdvisorTest {
         assertEquals(OpeningHours(6, 21), gym.hours[SUNDAY])
         assertEquals(100, gym.crowd.getValue(MONDAY)[19])
         assertEquals(0, gym.crowd.getValue(MONDAY)[3])
-        assertTrue(ExerciseCatalog.exercises.all { gym.has(ExerciseTraits.of(it).station) })
+        assertTrue(Station.entries.all(gym::has), "machines added by the user count too")
         assertTrue(19 in gym.hours.getValue(MONDAY) && 21 !in gym.hours.getValue(SUNDAY))
     }
 

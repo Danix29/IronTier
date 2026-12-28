@@ -24,6 +24,8 @@ class GymViewModelTest {
         val without = hilados.withUnits(Station.RACK, 0)
         assertFalse(without.has(Station.RACK))
         assertEquals(1, without.withUnits(Station.RACK, 1).stations[Station.RACK])
+        val last = hilados.copy(stations = mapOf(Station.MATS to 1))
+        assertEquals(last, last.withUnits(Station.MATS, 0), "nobody can train in a gym without anything")
         val full = hilados.withUnits(Station.RACK, GymProfile.UNITS_RANGE.last)
         assertEquals(full, full.withUnits(Station.RACK, GymProfile.UNITS_RANGE.last + 1))
     }

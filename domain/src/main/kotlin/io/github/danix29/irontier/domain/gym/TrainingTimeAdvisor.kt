@@ -36,8 +36,9 @@ class CrowdModel(
     private val now: Instant,
     private val shared: List<SharedOccupancy> = emptyList(),
 ) {
-    /** 0-100, or null when nothing is known about that hour. */
+    /** 0-100, or null when the gym is closed or nothing is known about that hour. */
     fun occupancy(day: DayOfWeek, hour: Int): Int? {
+        if (hour !in 0 until GymProfile.HOURS || gym.hours.isNotEmpty() && gym.hours[day]?.contains(hour) != true) return null
         val prior = gym.crowd[day]?.get(hour)
         var weight = if (prior == null) 0.0 else PRIOR_WEIGHT
         var total = weight * (prior ?: 0)
@@ -125,7 +126,7 @@ class TrainingTimeAdvisor {
 
         /** Queues grow faster than people: with half the occupancy there is almost always a free station. */
         fun wait(gym: GymProfile, station: Station, occupancy: Int): Double =
-            (occupancy / 100.0).pow(QUEUE_EXPONENT) * gym.contentionOf(station)
+            (occupancy.coerceIn(0, 100) / 100.0).pow(QUEUE_EXPONENT) * gym.contentionOf(station)
 
         /** @param worst wait of the most disputed station: a routine with one long queue is not optimal however short the rest are. */
         fun verdictOf(wait: Double, worst: Double = wait): TimeVerdict = when {

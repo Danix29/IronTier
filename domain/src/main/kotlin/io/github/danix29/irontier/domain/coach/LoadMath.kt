@@ -21,6 +21,7 @@ import kotlin.math.floor
 object LoadMath {
     private const val EPLEY_REPS = 30.0
     private const val TOLERANCE = 1e-6
+    private const val SMALLEST_KG = 0.01
     private const val BIG_JUMP = 0.10
     private const val EXTRA_REPS = 3
     private const val LIGHT_DAY = 0.93
@@ -32,19 +33,18 @@ object LoadMath {
     private val ONE_DUMBBELL = setOf("dumbbell_row", "goblet_squat", "overhead_triceps_extension")
     private val progression = ProgressionEngine()
 
-    /** @property max heaviest load of the gym, if there is a limit. */
-    private data class Scale(val min: Double, val step: Double, val max: Double?)
+    /** @property max heaviest load of the gym or, without a limit, the heaviest one that can be saved. */
+    private data class Scale(val min: Double, val step: Double, val max: Double = PerformedSet.MAX_WEIGHT_KG)
 
     private fun scaleOf(exercise: Exercise, loads: GymLoads): Scale = when {
-        exercise.loadType != LoadType.EXTERNAL -> Scale(0.0, loads.platesKg.min() * 2, null)
-        exercise.equipment == Equipment.BARBELL -> Scale(loads.barKg, loads.platesKg.min() * 2, null) // R053
+        exercise.loadType != LoadType.EXTERNAL -> Scale(0.0, loads.platesKg.min() * 2)
         exercise.equipment == Equipment.DUMBBELL -> {
             val hands = dumbbells(exercise)
             val step = loads.dumbbellStepKg * hands
             Scale(step, step, loads.dumbbellMaxKg * hands) // R060
         }
-        ExerciseTraits.of(exercise).station == Station.LEG_PRESS -> Scale(PLATE_LOADED_STEP_KG, PLATE_LOADED_STEP_KG, null)
-        else -> Scale(loads.stackStepKg, loads.stackStepKg, null)
+        ExerciseTraits.of(exercise).station == Station.LEG_PRESS -> Scale(PLATE_LOADED_STEP_KG, PLATE_LOADED_STEP_KG)
+        else -> Scale(loads.stackStepKg, loads.stackStepKg)
     }
 
     /** Dumbbells used at once; the load is always their total. 0 for other equipment. */
@@ -54,40 +54,36 @@ object LoadMath {
         else -> 2
     }
 
-    /** R051 and R054: the heaviest load that exists without going over [kg]. */
+    private fun usesBar(exercise: Exercise) = exercise.loadType == LoadType.EXTERNAL && exercise.equipment == Equipment.BARBELL
+
+    /** R051, R053 and R054: the heaviest load that exists without going over [kg], or the lightest one. */
     fun roundDown(kg: Double, exercise: Exercise, loads: GymLoads): Double {
+        require(kg.isFinite()) { "kg must be a number, was $kg" }
+        if (usesBar(exercise)) return loads.barKg + 2 * loads.side.atMost((kg - loads.barKg) / 2)
         val scale = scaleOf(exercise, loads)
-        val steps = floor((kg - scale.min) / scale.step + TOLERANCE).coerceAtLeast(0.0)
-        val rounded = scale.min + steps * scale.step
-        return if (scale.max == null) rounded else rounded.coerceAtMost(scale.max)
+        val steps = floor((kg.coerceAtMost(scale.max) - scale.min) / scale.step + TOLERANCE).coerceAtLeast(0.0)
+        return scale.min + steps * scale.step
     }
 
     /** The next load above [kg], or null when it is already the heaviest one. */
     fun nextUp(kg: Double, exercise: Exercise, loads: GymLoads): Double? {
+        if (usesBar(exercise)) {
+            return if (kg < loads.barKg) loads.barKg else loads.side.over((kg - loads.barKg) / 2)?.let { loads.barKg + 2 * it }
+        }
         val scale = scaleOf(exercise, loads)
         if (kg < scale.min) return scale.min
         val next = scale.min + (floor((kg - scale.min) / scale.step + TOLERANCE) + 1) * scale.step
-        return next.takeIf { scale.max == null || it <= scale.max + TOLERANCE }
+        return next.takeIf { it <= scale.max + TOLERANCE }
     }
 
     /** The load below [kg], for the minus button. */
-    fun nextDown(kg: Double, exercise: Exercise, loads: GymLoads): Double {
-        val below = kg - scaleOf(exercise, loads).step / 100
-        return roundDown(below, exercise, loads).takeIf { it < kg } ?: kg
-    }
+    fun nextDown(kg: Double, exercise: Exercise, loads: GymLoads): Double =
+        roundDown(kg - SMALLEST_KG, exercise, loads).takeIf { it < kg } ?: kg
 
     /** R052: plates for each side of the bar, heaviest first. Null when the exercise does not use one. */
     fun platesPerSide(kg: Double, exercise: Exercise, loads: GymLoads): List<Double>? {
         if (exercise.equipment != Equipment.BARBELL || kg < loads.barKg) return null
-        var side = (kg - loads.barKg) / 2
-        return buildList {
-            for (plate in loads.platesKg.sortedDescending()) {
-                while (side + TOLERANCE >= plate) {
-                    add(plate)
-                    side -= plate
-                }
-            }
-        }
+        return loads.side.platesFor((kg - loads.barKg) / 2)
     }
 
     /** R057: Epley solved for the load. */
