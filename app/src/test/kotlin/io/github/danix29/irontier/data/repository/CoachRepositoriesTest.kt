@@ -11,6 +11,7 @@ import io.github.danix29.irontier.data.dataStoreIn
 import io.github.danix29.irontier.data.inMemoryDatabase
 import io.github.danix29.irontier.data.local.CatalogSeeder
 import io.github.danix29.irontier.data.local.GymProfileEntity
+import io.github.danix29.irontier.data.local.toEntity
 import io.github.danix29.irontier.data.preferences.UserPreferencesStore
 import io.github.danix29.irontier.data.social.CommunityCrowd
 import io.github.danix29.irontier.domain.gym.GymCatalog
@@ -95,6 +96,16 @@ class CoachRepositoriesTest {
         database.gyms().save(listOf(GymProfileEntity("broken", "{}"), GymProfileEntity("worse", "no")))
 
         assertEquals(listOf(GymCatalog.BASIC_FIT_HILADOS), gyms.gyms.first())
+    }
+
+    @Test
+    fun `only the latest thousand reports are read, because older ones weigh nothing`() = runTest {
+        database.gyms().insertReports(List(1_010) { REPORT.copy(reportedAt = NOW.plusSeconds(it.toLong())).toEntity() })
+
+        val read = gyms.occupancyReports.first()
+
+        assertEquals(1_000, read.size)
+        assertEquals(NOW.plusSeconds(10) to NOW.plusSeconds(1_009), read.first().reportedAt to read.last().reportedAt)
     }
 
     @Test

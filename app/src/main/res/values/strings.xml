@@ -545,6 +545,7 @@
     <string name="body_fat_why">Es opcional. Con ella, las calorías y tus rangos se calculan sobre tu masa sin grasa.</string>
     <string name="body_fat_percent">Grasa corporal (%)</string>
     <string name="tape_how_male">Mide el cuello bajo la nuez y la cintura a la altura del ombligo, sin meter tripa.</string>
+    <string name="waist_too_small">La cintura tiene que medir más que el cuello. Repite las dos medidas.</string>
     <string name="tape_how_female">Mide el cuello, la cintura por su parte más estrecha y la cadera por la más ancha, sin apretar.</string>
     <string name="neck">Cuello (cm)</string>
     <string name="waist">Cintura (cm)</string>

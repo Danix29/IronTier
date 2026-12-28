@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Installed next to the signed one, so it needs a name of its own. -->
+    <string name="app_name" translatable="false">IronTier Dev</string>
+</resources>

@@ -281,14 +281,15 @@ private const val TOUCH_TOLERANCE = 14.0
 private const val LOOSE_GEM = "M20,2 L34,9 L38,22 L28,37 L12,37 L2,22 L6,9 Z"
 private const val LOOSE_SIZE = 40.0
 
+private val looseCut = GemCut.of(listOf(LOOSE_GEM), mirrorWidth = null)
+
 /** A small loose gem, for legends. */
 internal fun Ui.tierGem(tier: Tier) = scope("gem $tier") {
     val canvas = elementRef<Element>()
     useLayoutEffect({
         val context = canvas.current.getContext("2d")
         context.setTransform(LOOSE_PIXELS / LOOSE_SIZE, 0, 0, LOOSE_PIXELS / LOOSE_SIZE, 0, 0)
-        val cut = GemCut.of(listOf(LOOSE_GEM), LOOSE_SIZE.toFloat())
-        drawGem(context, Path2D(LOOSE_GEM), cut, tierMaterials.getValue(tier), LOOSE_SIZE, LOOSE_SIZE)
+        drawGem(context, Path2D(LOOSE_GEM), looseCut, tierMaterials.getValue(tier), LOOSE_SIZE, LOOSE_SIZE)
         undefined
     }, arrayOf())
     el("canvas", "gem", "ref" to canvas, "width" to LOOSE_PIXELS, "height" to LOOSE_PIXELS, "aria-hidden" to "true")

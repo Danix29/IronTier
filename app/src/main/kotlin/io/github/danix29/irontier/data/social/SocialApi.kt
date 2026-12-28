@@ -63,13 +63,19 @@ internal class SocialApi @Inject constructor(
         send(identity, method, path, webp.toRequestBody(WEBP), etag = null)
 
     /** The opening of a WebSocket is a signed GET like any other. */
-    fun signed(identity: Identity, method: String, path: String, body: RequestBody? = null, etag: String? = null): Request {
+    suspend fun signed(
+        identity: Identity,
+        method: String,
+        path: String,
+        body: RequestBody? = null,
+        etag: String? = null,
+    ): Request = withContext(Dispatchers.Default) {
         val url = checkNotNull(baseUrl.resolve(path)) { "invalid path" }
         val target = url.encodedPath + url.encodedQuery?.let { "?$it" }.orEmpty()
         val time = clock.millis() + clockOffsetMillis
         val digest = sha256(body?.let { okio.Buffer().also(it::writeTo).readByteArray() } ?: ByteArray(0)).toHexString()
         val signature = identity.sign("irontier-v1\n$method\n$target\n$time\n$digest".encodeToByteArray())
-        return Request.Builder()
+        Request.Builder()
             .url(url)
             .method(method, body)
             .header("Authorization", "IronTier ${identity.id}.$time.${signature.toBase64Url()}")

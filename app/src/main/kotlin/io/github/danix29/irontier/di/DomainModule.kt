@@ -36,6 +36,7 @@ import io.github.danix29.irontier.domain.usecase.ObserveNutritionDay
 import io.github.danix29.irontier.domain.usecase.PrepareWorkout
 import java.time.Clock
 import java.time.ZoneId
+import javax.inject.Singleton
 
 /** The domain knows nothing about Hilt, so its classes are built here. */
 @Module
@@ -75,6 +76,7 @@ internal object DomainModule {
     fun celebrateRanks(memory: RankMemory) = CelebrateRanks(memory)
 
     @Provides
+    @Singleton
     fun generateWeeklyPlan(
         profiles: ProfileRepository,
         exercises: ExerciseRepository,

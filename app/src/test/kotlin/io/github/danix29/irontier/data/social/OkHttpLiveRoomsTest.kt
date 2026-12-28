@@ -17,6 +17,8 @@ import io.github.danix29.irontier.domain.social.SocialError
 import java.io.File
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -32,6 +34,7 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -42,7 +45,8 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class OkHttpLiveRoomsTest {
     private val folder = File(ApplicationProvider.getApplicationContext<Context>().cacheDir, "rooms-${System.nanoTime()}")
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val steps = StepDispatcher()
+    private val scope = CoroutineScope(SupervisorJob() + steps)
     private val backend = FakeBackend()
     private val preferences = SocialPreferences(dataStoreIn(folder))
     private val vault = IdentityVault(preferences, FakeSeedCipher())
@@ -226,5 +230,51 @@ class OkHttpLiveRoomsTest {
         rooms.create()
 
         assertEquals(code, open { it.isConnected }.code)
+    }
+
+    @Test
+    fun `every connection may be signed again once, not only the first`() = runTest {
+        var answers = 0
+        backend.answers[path] = { if (answers++ % 2 == 0) error(401, "replayed") else upgrade }
+        rooms.join(code)
+
+        socket().close(1001, null)
+        open { !it.isConnected }
+
+        assertTrue(rooms.state.await { it is RoomState.Closed || (it as RoomState.Open).isConnected } is RoomState.Open)
+    }
+
+    /** The screen goes away and comes back before the connection has had time to notice. */
+    @Test
+    fun `turning the phone is not a lost connection`() = runTest {
+        rooms.join(code)
+        socket()
+
+        steps.isHeld = true
+        rooms.pause()
+        steps.next()
+        rooms.resume()
+        steps.release()
+
+        assertNotNull("without the wait of a lost connection", sockets.poll(700, TimeUnit.MILLISECONDS))
+    }
+
+    /** Lets a test decide when the work in the background goes on. */
+    private class StepDispatcher : CoroutineDispatcher() {
+        private val waiting = LinkedBlockingQueue<Runnable>()
+
+        @Volatile
+        var isHeld = false
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            if (isHeld) waiting += block else Dispatchers.Default.dispatch(context, block)
+        }
+
+        fun next() = waiting.poll(5, TimeUnit.SECONDS)!!.run()
+
+        fun release() {
+            isHeld = false
+            while (true) (waiting.poll() ?: return).run()
+        }
     }
 }

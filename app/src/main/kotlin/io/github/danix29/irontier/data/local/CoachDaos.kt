@@ -43,7 +43,11 @@ internal interface GymDao {
     @Query("DELETE FROM gym_profiles")
     suspend fun deleteAll()
 
-    @Query("SELECT * FROM occupancy_reports ORDER BY reported_at, id")
+    /** Only the latest: at three visits a week they are years, and the old ones no longer count for anything. */
+    @Query(
+        "SELECT * FROM (SELECT * FROM occupancy_reports ORDER BY reported_at DESC, id DESC LIMIT 1000) " +
+            "ORDER BY reported_at, id",
+    )
     fun observeReports(): Flow<List<OccupancyReportEntity>>
 
     @Query("SELECT * FROM occupancy_reports ORDER BY reported_at, id")

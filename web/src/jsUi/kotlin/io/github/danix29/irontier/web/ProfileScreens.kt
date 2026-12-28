@@ -77,10 +77,11 @@ private fun Ui.bodyFat(form: ProfileForm, today: LocalDate, change: (ProfileForm
             val isFemale = form.sex == BiologicalSex.FEMALE
             hint(t(if (isFemale) R.string.tape_how_female else R.string.tape_how_male))
             row("thirds") {
-                numberField(form.neck, R.string.neck, { change(form.copy(neck = it)) }, isDecimal = true)
-                numberField(form.waist, R.string.waist, { change(form.copy(waist = it)) }, isDecimal = true)
-                if (isFemale) numberField(form.hip, R.string.hip, { change(form.copy(hip = it)) }, isDecimal = true)
+                numberField(form.neck, R.string.neck, { change(form.copy(neck = it)) }, 5, form.neck.length > 1 && !form.isNeckValid, isDecimal = true)
+                numberField(form.waist, R.string.waist, { change(form.copy(waist = it)) }, 5, form.waist.length > 1 && !form.isWaistValid || form.isWaistTooSmall, isDecimal = true)
+                if (isFemale) numberField(form.hip, R.string.hip, { change(form.copy(hip = it)) }, 5, form.hip.length > 1 && !form.isHipValid, isDecimal = true)
             }
+            if (form.isWaistTooSmall) hint(t(R.string.waist_too_small))
         }
     }
     form.composition(today)?.let { composition(it) }

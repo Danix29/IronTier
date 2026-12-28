@@ -17,15 +17,20 @@ import io.github.danix29.irontier.domain.set
 import io.github.danix29.irontier.domain.tier.Tier
 import io.github.danix29.irontier.domain.tier.TierCalculator
 import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
 import java.time.ZoneOffset
-import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNotNull
-import org.junit.jupiter.api.Assertions.assertNull
-import org.junit.jupiter.api.Assertions.assertTrue
-import org.junit.jupiter.api.Test
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNotSame
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
 
 class UseCasesTest {
     private val clock = Clock.fixed(NOW, ZoneOffset.UTC)
@@ -84,5 +89,35 @@ class UseCasesTest {
         assertNotNull(plan)
         assertEquals(3, plan!!.days.size)
         assertTrue(plan.days.flatMap { it.exercises }.all { it.exercise.equipment == Equipment.DUMBBELL })
+    }
+
+    @Test
+    fun `the week is made once while nothing changes, and again as soon as something does`() = runTest {
+        val store = InMemoryStore(profile(), EXERCISES.values)
+        val clock = MovingClock(NOW)
+        val generate = GenerateWeeklyPlan(store, store, store, store, store, TierCalculator(), RoutineGenerator(), clock)
+        val first = generate()!!
+
+        clock.now += Duration.ofMinutes(4)
+        assertSame(first, generate())
+
+        val changes = listOf<suspend () -> Unit>(
+            { store.add(listOf(set(BENCH, weightKg = 100.0, reps = 5, at = NOW))) },
+            { store.save(profile(weightKg = 90.0)) },
+            { store.saveMark(BaselineMark(BENCH.id, NOW, weightKg = 100.0, reps = 1)) },
+            { clock.now += Duration.ofHours(1) },
+        )
+        changes.forEachIndexed { index, change ->
+            val before = generate()
+            change()
+            assertNotSame(before, generate(), "change $index")
+        }
+        assertNotSame(generate(), generate(setOf(Equipment.BODYWEIGHT)))
+    }
+
+    private class MovingClock(var now: Instant) : Clock() {
+        override fun instant() = now
+        override fun getZone() = ZoneOffset.UTC
+        override fun withZone(zone: ZoneId?) = this
     }
 }

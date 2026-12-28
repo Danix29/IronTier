@@ -55,13 +55,23 @@ data class ProfileForm(
 
     val isBodyFatValid: Boolean get() = bodyFat.toDecimalOrNull()?.let { it in UserProfile.BODY_FAT_RANGE } ?: false
 
+    val isNeckValid: Boolean get() = neck.toDecimalOrNull()?.let { it in BodyMeasurements.NECK_RANGE_CM } ?: false
+
+    val isWaistValid: Boolean get() = waist.toDecimalOrNull()?.let { it in BodyMeasurements.WAIST_RANGE_CM } ?: false
+
+    val isHipValid: Boolean get() = hip.toDecimalOrNull()?.let { it in BodyMeasurements.HIP_RANGE_CM } ?: false
+
+    /** The formula for men lives on the difference between both, so one of them is badly measured. */
+    val isWaistTooSmall: Boolean
+        get() = sex != BiologicalSex.FEMALE && isNeckValid && isWaistValid && waist.toDecimalOrNull()!! <= neck.toDecimalOrNull()!!
+
     /** Null while a measurement is missing or wrong. */
     private val measurements: BodyMeasurements?
         get() {
-            val neckCm = neck.toDecimalOrNull()?.takeIf { it in BodyMeasurements.NECK_RANGE_CM } ?: return null
-            val waistCm = waist.toDecimalOrNull()?.takeIf { it in BodyMeasurements.WAIST_RANGE_CM } ?: return null
-            if (sex != BiologicalSex.FEMALE) return BodyMeasurements(neckCm, waistCm)
-            return hip.toDecimalOrNull()?.takeIf { it in BodyMeasurements.HIP_RANGE_CM }?.let { BodyMeasurements(neckCm, waistCm, it) }
+            if (!isNeckValid || !isWaistValid || isWaistTooSmall) return null
+            val tape = BodyMeasurements(neck.toDecimalOrNull()!!, waist.toDecimalOrNull()!!)
+            if (sex != BiologicalSex.FEMALE) return tape
+            return if (isHipValid) tape.copy(hipCm = hip.toDecimalOrNull()) else null
         }
 
     /** What the data written so far says about the body. */
