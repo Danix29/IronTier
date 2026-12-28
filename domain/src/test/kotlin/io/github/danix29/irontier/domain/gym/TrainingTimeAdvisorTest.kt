@@ -64,6 +64,14 @@ class TrainingTimeAdvisorTest {
     }
 
     @Test
+    fun `one saturated station is enough to rule out an optimal hour`() {
+        val legs = listOf(catalog.getValue("back_squat") to 3, catalog.getValue("machine_calf_raise") to 4, catalog.getValue("plank") to 4, catalog.getValue("hanging_leg_raise") to 4)
+        val now = advise(legs, MONDAY, 19).now!!
+        assertTrue(now.wait < 0.5, "the average hides the rack: ${now.wait}")
+        assertEquals(TimeVerdict.MODERATE, now.verdict)
+    }
+
+    @Test
     fun `before opening there is no verdict for now but there are suggestions`() {
         val advice = advise(benchAndCables, MONDAY, 4)
         assertNull(advice.now)

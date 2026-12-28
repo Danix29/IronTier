@@ -113,7 +113,8 @@ class TrainingTimeAdvisor {
     private fun outlook(hour: Int, occupancy: Int, stations: List<Pair<Station, Int>>, gym: GymProfile): HourOutlook {
         val total = stations.sumOf { it.second }
         val wait = if (total == 0) 0.0 else stations.sumOf { (station, sets) -> wait(gym, station, occupancy) * sets } / total
-        return HourOutlook(hour, occupancy, wait, verdictOf(wait))
+        val worst = stations.maxOfOrNull { (station, _) -> wait(gym, station, occupancy) } ?: 0.0
+        return HourOutlook(hour, occupancy, wait, verdictOf(wait, worst))
     }
 
     companion object {
@@ -126,8 +127,9 @@ class TrainingTimeAdvisor {
         fun wait(gym: GymProfile, station: Station, occupancy: Int): Double =
             (occupancy / 100.0).pow(QUEUE_EXPONENT) * gym.contentionOf(station)
 
-        fun verdictOf(wait: Double): TimeVerdict = when {
-            wait < MODERATE_WAIT -> TimeVerdict.OPTIMAL
+        /** @param worst wait of the most disputed station: a routine with one long queue is not optimal however short the rest are. */
+        fun verdictOf(wait: Double, worst: Double = wait): TimeVerdict = when {
+            wait < MODERATE_WAIT && worst < SATURATED_WAIT -> TimeVerdict.OPTIMAL
             wait < SATURATED_WAIT -> TimeVerdict.MODERATE
             else -> TimeVerdict.SATURATED
         }
