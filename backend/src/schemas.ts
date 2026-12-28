@@ -9,7 +9,8 @@ const MUSCLES = [
 const CROWN_EXERCISES = ["bench_press", "back_squat", "deadlift", "overhead_press", "barbell_row", "pull_up"] as const;
 
 /** No control or invisible formatting characters, which could disguise a name. */
-const visibleText = (max: number) => z.string().trim().min(1).max(max).regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]*$/u);
+const anyText = (max: number) => z.string().trim().max(max).regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]*$/u);
+const visibleText = (max: number) => anyText(max).min(1);
 const score = z.number().min(0).max(5);
 const timestamp = z.int().positive();
 const exerciseId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
@@ -30,7 +31,7 @@ export const registration = z.strictObject({
 
 export const friendRequest = z.strictObject({ code: friendCode });
 
-export const summary = z.strictObject({
+export const settings = z.strictObject({
   name: visibleText(24),
   privacy: z.strictObject({
     hideBodyWeight: z.boolean(),
@@ -38,6 +39,9 @@ export const summary = z.strictObject({
     sharePhotos: z.boolean(),
     invisible: z.boolean(),
   }),
+});
+
+export const summary = z.strictObject({
   globalScore: score.nullable(),
   muscleScores: z.partialRecord(z.enum(MUSCLES), score),
   weeklySets: z.partialRecord(z.enum(MUSCLES), z.number().min(0).max(500)),
@@ -55,7 +59,7 @@ export const summary = z.strictObject({
 
 export const session = z.strictObject({
   id: timestamp,
-  title: visibleText(60),
+  title: anyText(60),
   completedAt: timestamp,
   durationSeconds: z.int().min(0).max(86_400),
   sets: z.int().min(1).max(500),

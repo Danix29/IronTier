@@ -3,7 +3,7 @@ import { type AppEnv, authenticate, limit, parse, parseJson, type User, verified
 import { randomCode } from "./codes";
 import { ApiError, notFound } from "./errors";
 import { deletePhotos } from "./photos";
-import { friendRequest, summary, userId } from "./schemas";
+import { friendRequest, settings, summary, userId } from "./schemas";
 
 const MAX_FRIENDS = 50;
 const CODE_ATTEMPTS = 5;
@@ -84,13 +84,31 @@ export const accounts = new Hono<AppEnv>()
 
   .put("/me", async (c) => {
     const user = c.get("user");
-    const data = parseJson(summary, c.get("body"));
-    const { privacy, streak } = data;
+    const { name, privacy } = parseJson(settings, c.get("body"));
     const db = c.env.DB;
     await db.batch([
       db
         .prepare("UPDATE users SET name = ?, hide_body_weight = ?, hide_location = ?, share_photos = ?, invisible = ? WHERE id = ?")
-        .bind(data.name, +privacy.hideBodyWeight, +privacy.hideLocation, +privacy.sharePhotos, +privacy.invisible, user.id),
+        .bind(name, +privacy.hideBodyWeight, +privacy.hideLocation, +privacy.sharePhotos, +privacy.invisible, user.id),
+      // Hiding something also erases what was already there.
+      ...(privacy.hideBodyWeight
+        ? [db.prepare("UPDATE tier_summaries SET body_weight_kg = NULL WHERE user_id = ? AND body_weight_kg IS NOT NULL").bind(user.id)]
+        : []),
+      ...(privacy.hideLocation
+        ? [db.prepare("UPDATE sessions SET latitude = NULL, longitude = NULL WHERE user_id = ? AND latitude IS NOT NULL").bind(user.id)]
+        : []),
+    ]);
+    if (user.share_photos && !privacy.sharePhotos) await deletePhotos(c.env, user.id);
+    return c.body(null, 204);
+  })
+
+  .put("/me/summary", async (c) => {
+    const user = c.get("user");
+    if (user.invisible) throw new ApiError(403, "invisible");
+    const data = parseJson(summary, c.get("body"));
+    const { streak } = data;
+    const db = c.env.DB;
+    await db.batch([
       db
         .prepare("INSERT OR REPLACE INTO tier_summaries VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .bind(
@@ -102,18 +120,14 @@ export const accounts = new Hono<AppEnv>()
           streak.weeks,
           streak.days,
           streak.target,
-          privacy.hideBodyWeight ? null : data.bodyWeightKg,
+          user.hide_body_weight ? null : data.bodyWeightKg,
           Date.now(),
         ),
       db.prepare("DELETE FROM strength_records WHERE user_id = ?").bind(user.id),
       ...data.records.map((record) =>
         db.prepare("INSERT INTO strength_records VALUES (?, ?, ?, ?)").bind(user.id, record.exerciseId, record.score, record.achievedAt),
       ),
-      ...(privacy.hideLocation
-        ? [db.prepare("UPDATE sessions SET latitude = NULL, longitude = NULL WHERE user_id = ? AND latitude IS NOT NULL").bind(user.id)]
-        : []),
     ]);
-    if (user.share_photos && !privacy.sharePhotos) await deletePhotos(c.env, user.id);
     return c.body(null, 204);
   })
 

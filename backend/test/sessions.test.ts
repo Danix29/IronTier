@@ -1,6 +1,6 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { befriend, Client, errorOf, session, sharing, summary, webp } from "./client";
+import { befriend, Client, errorOf, session, settings, webp } from "./client";
 
 interface Feed {
   sessions: { userId: string; id: number; name: string; title: string; hasPhoto: boolean; location: unknown; gymVerified: boolean }[];
@@ -9,7 +9,7 @@ interface Feed {
 async function friends(privacy: object = {}): Promise<[Client, Client]> {
   const [ana, luis] = await Promise.all([Client.registered("Ana"), Client.registered("Luis")]);
   await befriend(ana, luis);
-  await ana.send("PUT", "/v1/me", sharing(privacy));
+  await ana.send("PUT", "/v1/me", settings(privacy));
   return [ana, luis];
 }
 
@@ -57,6 +57,11 @@ describe("feed", () => {
     await ana.send("POST", "/v1/sessions", session());
 
     expect((await eva.get<Feed>("/v1/feed")).sessions).toEqual([]);
+  });
+
+  it("accepts sessions without a title", async () => {
+    const [ana] = await friends();
+    expect((await ana.send("POST", "/v1/sessions", session({ title: "" }))).status).toBe(204);
   });
 
   it("replaces a session uploaded twice", async () => {
@@ -116,7 +121,7 @@ describe("session privacy", () => {
     await ana.send("POST", "/v1/sessions", session({ location: { latitude: 40.5, longitude: -3.4 } }));
     expect((await luis.get<Feed>("/v1/feed")).sessions[0]!.location).toEqual({ latitude: 40.5, longitude: -3.4 });
 
-    await ana.send("PUT", "/v1/me", summary());
+    await ana.send("PUT", "/v1/me", settings());
 
     expect((await luis.get<Feed>("/v1/feed")).sessions[0]!.location).toBeNull();
   });
@@ -124,7 +129,7 @@ describe("session privacy", () => {
   it("accepts nothing while invisible and hides what was there", async () => {
     const [ana, luis] = await friends();
     await ana.send("POST", "/v1/sessions", session());
-    await ana.send("PUT", "/v1/me", sharing({ invisible: true }));
+    await ana.send("PUT", "/v1/me", settings({ invisible: true }));
 
     const response = await ana.send("POST", "/v1/sessions", session({ id: 9 }));
 
@@ -235,7 +240,7 @@ describe("photos", () => {
   });
 
   it.each([
-    ["stops sharing them", (ana: Client) => ana.send("PUT", "/v1/me", summary())],
+    ["stops sharing them", (ana: Client) => ana.send("PUT", "/v1/me", settings())],
     ["deletes the session", (ana: Client) => ana.send("DELETE", `/v1/sessions/${session().id}`)],
     ["deletes the account", (ana: Client) => ana.send("DELETE", "/v1/me")],
   ])("are erased when the user %s", async (_, action) => {
