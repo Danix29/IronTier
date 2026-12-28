@@ -38,6 +38,7 @@ class MomentsTest {
     @get:Rule
     val compose = createComposeRule()
 
+    private val shake = Animatable(0f)
     private var isShown by mutableStateOf(true)
     private val rises = listOf(
         RankUp(MuscleGroup.CHEST, Tier.PLATINUM, Tier.DIAMOND),
@@ -79,7 +80,7 @@ class MomentsTest {
                 ChalkLayer(Modifier.fillMaxSize()) {
                     Box(Modifier.align(Alignment.Center)) { MainButton("Debajo", { touches++ }) }
                     if (isShown) {
-                        RecordStamp(performedSet(1), Animatable(0f), { isShown = false }, Modifier.align(Alignment.Center))
+                        RecordStamp(performedSet(1), shake, { isShown = false }, Modifier.align(Alignment.Center))
                     }
                 }
             }
