@@ -102,13 +102,15 @@ val npmInstall = tasks.register<Exec>("npmInstall") {
     outputs.file("node_modules/.package-lock.json")
 }
 
-/** The script that the backend serves in /app. */
+/** The folder that the backend serves in /app. */
 val bundle = tasks.register<Exec>("bundle") {
     dependsOn(npmInstall, "compileProductionExecutableKotlinJs")
-    val output = rootProject.layout.projectDirectory.file("backend/public/app/irontier.js")
+    val public = rootProject.layout.projectDirectory.dir("backend/public")
     inputs.files("bundle.mjs", "package-lock.json")
+    inputs.dir("static")
+    inputs.files(public.asFileTree.matching { include("*.woff2", "*.png") })
     inputs.dir(layout.buildDirectory.dir("compileSync/js/main/productionExecutable/kotlin"))
-    outputs.file(output)
+    outputs.dir(public.dir("app"))
     commandLine("node", "bundle.mjs")
 }
 

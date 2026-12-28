@@ -1,8 +1,9 @@
+import io.github.danix29.irontier.web.App
 import io.github.danix29.irontier.web.EngineReport
 
 suspend fun main() {
     // Outside a browser there is nothing to show: it writes the report that the tests compare with the JVM.
-    if (jsTypeOf(js("globalThis.document")) == "undefined") return writeReport()
+    if (jsTypeOf(js("globalThis.document")) == "undefined") writeReport() else App.start()
 }
 
 private suspend fun writeReport() {

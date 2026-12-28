@@ -3,10 +3,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "bundle": "node bundle.mjs"
+    "bundle": "node bundle.mjs",
+    "test": "node --test test/*.test.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",
+    "playwright": "^1.66.1",
     "preact": "^11.3.0"
   }
 }
