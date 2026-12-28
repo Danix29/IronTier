@@ -7,6 +7,9 @@ local.properties
 .DS_Store
 captures/
 
+# Signed APKs, away from the folders that Gradle cleans
+dist/
+
 # Signing material must never be committed
 *.jks
 *.keystore
