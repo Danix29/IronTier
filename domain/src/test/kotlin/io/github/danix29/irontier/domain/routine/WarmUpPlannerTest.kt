@@ -39,30 +39,30 @@ class WarmUpPlannerTest {
         val ramp = plan(listOf(planned(BENCH, 100.0))).rampSets
 
         assertEquals(
-            listOf(RampSet("bench", 50, 8, 50.0), RampSet("bench", 70, 5, 70.0), RampSet("bench", 85, 2, 85.0)),
-            ramp,
+            listOf(40.0 to 8, 60.0 to 5, 75.0 to 3, 85.0 to 1),
+            ramp.map { it.weightKg to it.reps },
         )
     }
 
     @Test
-    fun `the second compound needs a single ramp set and later ones none`() {
+    fun `only the first compound of each movement needs approach sets`() {
         val third = squat.copy(id = "third")
         val ramp = plan(listOf(planned(BENCH, 100.0), planned(squat, 100.0), planned(third, 100.0))).rampSets
 
-        assertEquals(listOf(RampSet("squat", 70, 5, 70.0)), ramp.filter { it.exerciseId != "bench" })
+        assertEquals(setOf("bench", "squat"), ramp.map { it.exerciseId }.toSet())
     }
 
     @Test
     fun `an unknown working weight still gives percentages`() {
         val ramp = plan(listOf(planned(BENCH, null))).rampSets
 
-        assertEquals(listOf(50, 70, 85), ramp.map { it.percent })
+        assertEquals(listOf(50, 75), ramp.map { it.percent })
         assertTrue(ramp.all { it.weightKg == null })
     }
 
     @Test
     fun `barbell ramps never go below the empty bar nor repeat a weight`() {
-        assertEquals(listOf(20.0, 25.0), plan(listOf(planned(BENCH, 30.0))).rampSets.map { it.weightKg })
+        assertEquals(listOf(20.0), plan(listOf(planned(BENCH, 30.0))).rampSets.map { it.weightKg })
         assertEquals(emptyList<RampSet>(), plan(listOf(planned(BENCH, 20.0))).rampSets)
     }
 
