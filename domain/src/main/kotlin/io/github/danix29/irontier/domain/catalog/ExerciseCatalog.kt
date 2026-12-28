@@ -115,7 +115,7 @@ object ExerciseCatalog {
         loaded("leg_press", "Prensa de piernas", COMPOUND, MACHINE, listOf(QUADS), listOf(GLUTES)),
         loaded("leg_extension", "Extensión de cuádriceps", ISOLATION, MACHINE, listOf(QUADS)),
         bodyweight("split_squat", "Zancada estática", COMPOUND, 0.8, listOf(QUADS), listOf(GLUTES), Repetitions(50, 45)),
-        bodyweight("pistol_squat", "Sentadilla a una pierna (pistol)", COMPOUND, 1.0, listOf(QUADS, GLUTES), standard = Repetitions(14, 11), level = ADVANCED),
+        bodyweight("pistol_squat", "Sentadilla a una pierna (pistol)", COMPOUND, 1.45, listOf(QUADS, GLUTES), standard = Repetitions(14, 11), level = ADVANCED),
         loaded("dumbbell_lunge", "Zancadas con mancuernas", COMPOUND, DUMBBELL, listOf(QUADS, GLUTES), listOf(HAMSTRINGS)),
         loaded("romanian_deadlift", "Peso muerto rumano", COMPOUND, BARBELL, listOf(HAMSTRINGS), listOf(GLUTES, LOWER_BACK), deadlift(0.75)),
         loaded("dumbbell_romanian_deadlift", "Peso muerto rumano con mancuernas", COMPOUND, DUMBBELL, listOf(HAMSTRINGS), listOf(GLUTES, LOWER_BACK), deadlift(0.6)),

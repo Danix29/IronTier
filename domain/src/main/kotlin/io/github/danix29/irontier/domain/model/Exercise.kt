@@ -9,7 +9,8 @@ enum class LoadType { EXTERNAL, BODYWEIGHT, DURATION }
 /**
  * @property stimulus share of a hard set each muscle receives: 1.0 for primary muscles, less for secondary ones.
  * @property minExperience lowest level the generator proposes it to. Users can still add it by hand at any level.
- * @property bodyweightFraction share of body weight lifted on top of the external load (1.0 in a pull-up).
+ * @property bodyweightFraction share of body weight lifted on top of the external load (1.0 in a pull-up, more when a single
+ *   limb does the work of two).
  */
 data class Exercise(
     val id: String,
@@ -28,7 +29,7 @@ data class Exercise(
         require(name.isNotBlank()) { "name must not be blank" }
         require(stimulus.values.all { it > 0.0 && it <= PRIMARY_STIMULUS }) { "stimulus must be in (0, 1]: $stimulus" }
         require(stimulus.containsValue(PRIMARY_STIMULUS)) { "at least one muscle must be primary: $stimulus" }
-        require(bodyweightFraction in 0.0..1.0) { "bodyweightFraction must be in 0..1, was $bodyweightFraction" }
+        require(bodyweightFraction in 0.0..2.0) { "bodyweightFraction must be in 0..2, was $bodyweightFraction" }
     }
 
     val primaryMuscles: Set<MuscleGroup>

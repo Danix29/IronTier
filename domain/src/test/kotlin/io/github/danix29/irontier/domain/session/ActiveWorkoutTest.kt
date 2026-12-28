@@ -7,7 +7,11 @@ import io.github.danix29.irontier.domain.InMemoryStore
 import io.github.danix29.irontier.domain.NOW
 import io.github.danix29.irontier.domain.PLANK
 import io.github.danix29.irontier.domain.PULL_UP
+import io.github.danix29.irontier.domain.coach.Breathing
+import io.github.danix29.irontier.domain.coach.CATALOG
 import io.github.danix29.irontier.domain.daysAgo
+import io.github.danix29.irontier.domain.gym.GymLoads
+import io.github.danix29.irontier.domain.gym.GymProfile
 import io.github.danix29.irontier.domain.model.PerformedSet
 import io.github.danix29.irontier.domain.model.TrainingGoal
 import io.github.danix29.irontier.domain.model.WorkoutSession
@@ -174,5 +178,45 @@ class ActiveWorkoutTest {
         assertEquals(75, SetPrescription.defaultFor(CUSTOM_CURL, user).restSeconds)
         assertEquals(30..60, SetPrescription.defaultFor(PLANK, user).target.range)
         assertEquals(120, SetPrescription.defaultFor(PULL_UP, user).restSeconds)
+    }
+
+    @Test
+    fun `R043 the two exercises of a superset take turns`() = runTest {
+        val pair = listOf(planned("bench", sets = 2), planned("pull_up", sets = 2)).map { it.copy(superset = 1) }
+        open(*pair.toTypedArray(), planned("bench", sets = 1))
+        val order = mutableListOf<Int>()
+        var position: Int? = 0
+        while (position != null) {
+            order += position
+            val workout = observe().first()!!
+            val current = workout.exercises[position]
+            position = workout.afterSetOf(current)
+            store.add(listOf(set(current.exercise, 60.0, 8, rir = 2, sessionId = SESSION)))
+        }
+        assertEquals(listOf(0, 1, 0, 1), order)
+    }
+
+    @Test
+    fun `R051 the buttons go through the weights of the gym`() = runTest {
+        open(planned("bench"))
+        store.saveGym(GymProfile.complete("home", "Casa").copy(loads = GymLoads(barKg = 15.0, platesKg = listOf(20.0, 10.0))))
+        store.selectGym("home")
+        val bench = observe().first()!!.exercises.single()
+        assertEquals(listOf(75.0, 55.0, 15.0), listOf(bench.heavierThan(55.0), bench.lighterThan(75.0), bench.lighterThan(15.0)))
+    }
+
+    @Test
+    fun `R099 the session says how to breathe with this load`() = runTest {
+        val heavy = planned("back_squat").copy(target = SetTarget(3..5, 2))
+        store.exercises.value = CATALOG.values.toList()
+        open(heavy, planned("back_squat"), planned("plank"))
+        assertEquals(listOf(Breathing.VALSALVA, Breathing.EXHALE_ON_EFFORT, Breathing.STEADY), observe().first()!!.exercises.map { it.breathing })
+    }
+
+    @Test
+    fun `R070 the stretches are for what was really trained`() = runTest {
+        open(planned("bench"), planned("pull_up"))
+        store.add(listOf(done(60.0, 8)))
+        assertTrue(observe().first()!!.coolDown.single().startsWith("Pectoral"))
     }
 }

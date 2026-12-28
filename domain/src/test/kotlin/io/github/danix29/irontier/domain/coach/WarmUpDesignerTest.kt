@@ -84,4 +84,9 @@ class WarmUpDesignerTest {
         assertEquals(2, ramp.size)
         assertTrue(ramp.all { it.weightKg == null })
     }
+
+    @Test
+    fun `R070 every muscle has its stretch`() {
+        for (exercise in CATALOG.values) assertTrue(WarmUpDesigner.design(items(exercise.id), context()).coolDown.isNotEmpty(), exercise.id)
+    }
 }

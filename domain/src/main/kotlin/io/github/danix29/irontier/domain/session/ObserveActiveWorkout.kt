@@ -1,6 +1,8 @@
 package io.github.danix29.irontier.domain.session
 
 import io.github.danix29.irontier.domain.coach.Autoregulator
+import io.github.danix29.irontier.domain.coach.BiometricAdapter
+import io.github.danix29.irontier.domain.coach.Breathing
 import io.github.danix29.irontier.domain.coach.LoadMath
 import io.github.danix29.irontier.domain.coach.NextSet
 import io.github.danix29.irontier.domain.coach.WarmUpDesigner
@@ -8,7 +10,7 @@ import io.github.danix29.irontier.domain.gym.GymLoads
 import io.github.danix29.irontier.domain.model.Exercise
 import io.github.danix29.irontier.domain.model.LoadType
 import io.github.danix29.irontier.domain.model.PerformedSet
-import io.github.danix29.irontier.domain.model.TrainingGoal
+import io.github.danix29.irontier.domain.model.UserProfile
 import io.github.danix29.irontier.domain.model.WorkoutSession
 import io.github.danix29.irontier.domain.repository.ExerciseRepository
 import io.github.danix29.irontier.domain.repository.GymProfileRepository
@@ -21,6 +23,7 @@ import io.github.danix29.irontier.domain.routine.RampSet
 import io.github.danix29.irontier.domain.routine.RoutineExercise
 import io.github.danix29.irontier.domain.tier.TierCalculator
 import java.time.Clock
+import java.time.ZoneOffset
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -32,6 +35,7 @@ data class SetDraft(val weightKg: Double, val amount: Int, val rir: Int)
 /**
  * @property position index inside [WorkoutSession.exercises].
  * @property backOffKg load after the first set, when it is lower.
+ * @property breathing how to breathe with this load, R099.
  * @property previous sets of the last session that included the exercise.
  */
 data class SessionExercise(
@@ -44,6 +48,7 @@ data class SessionExercise(
     val rampSets: List<RampSet>,
     val loads: GymLoads = GymLoads(),
     val backOffKg: Double? = null,
+    val breathing: Breathing = Breathing.EXHALE_ON_EFFORT,
 ) {
     val isComplete: Boolean
         get() = done.size >= plan.sets
@@ -68,11 +73,31 @@ data class SessionExercise(
     /** Starting values for the next set, so the usual case is a single tap. */
     fun nextSet(): SetDraft = upNext.draft
 
+    /** The next and the previous load of this gym, for the buttons of the weight. R051. */
+    fun heavierThan(kg: Double): Double = LoadMath.nextUp(kg, exercise, loads) ?: kg
+
+    fun lighterThan(kg: Double): Double = LoadMath.nextDown(kg, exercise, loads)
+
     private fun lightestLoadKg(): Double =
         if (exercise.loadType == LoadType.EXTERNAL) LoadMath.roundDown(0.0, exercise, loads) else 0.0
 }
 
-data class ActiveWorkout(val session: WorkoutSession, val bodyWeightKg: Double, val exercises: List<SessionExercise>)
+data class ActiveWorkout(val session: WorkoutSession, val bodyWeightKg: Double, val exercises: List<SessionExercise>) {
+    /** R070: static stretches, once everything is done. */
+    val coolDown: List<String> get() = WarmUpDesigner.coolDown(exercises.filter { it.done.isNotEmpty() }.map { it.exercise })
+
+    /** Position of the exercise after one more set of [current]: R043, the two of a superset take turns. Null follows the plan. */
+    fun afterSetOf(current: SessionExercise): Int? {
+        val partner = current.plan.superset?.let { group ->
+            exercises.firstOrNull { it.position != current.position && it.plan.superset == group }
+        }
+        return when {
+            partner != null && !partner.isComplete -> partner.position
+            current.done.size + 1 < current.plan.sets -> current.position
+            else -> null
+        }
+    }
+}
 
 /** Emits null without a session in progress. */
 class ObserveActiveWorkout(
@@ -94,7 +119,7 @@ class ObserveActiveWorkout(
     ) { session, profile, catalog, sets, gym ->
         if (session == null || profile == null) return@combine null
         val (today, history) = sets.partition { it.sessionId == session.id }
-        ActiveWorkout(session, profile.weightKg, exercisesOf(session, catalog.associateBy { it.id }, today, history, gym.loads, profile.goal))
+        ActiveWorkout(session, profile.weightKg, exercisesOf(session, catalog.associateBy { it.id }, today, history, gym.loads, profile))
     }.flowOn(dispatcher)
 
     private fun exercisesOf(
@@ -103,8 +128,9 @@ class ObserveActiveWorkout(
         today: List<PerformedSet>,
         history: List<PerformedSet>,
         loads: GymLoads,
-        goal: TrainingGoal,
+        profile: UserProfile,
     ): List<SessionExercise> {
+        val age = profile.ageOn(clock.instant().atZone(ZoneOffset.UTC).toLocalDate())
         val done = distribute(session.exercises, today)
         // Exercises deleted from the catalog are skipped but keep their position.
         val planned = session.exercises.mapIndexedNotNull { position, plan ->
@@ -124,7 +150,8 @@ class ObserveActiveWorkout(
                 suggestion = exercise.suggestion,
                 rampSets = if (position in firstPositions) ramps[id].orEmpty() else emptyList(),
                 loads = loads,
-                backOffKg = exercise.suggestion.weightKg?.let { LoadMath.backOffKg(it, exercise.exercise, exercise.sets, goal, loads) },
+                backOffKg = exercise.suggestion.weightKg?.let { LoadMath.backOffKg(it, exercise.exercise, exercise.sets, profile.goal, loads) },
+                breathing = BiometricAdapter.breathing(exercise.exercise, exercise.target, age),
             )
         }
     }

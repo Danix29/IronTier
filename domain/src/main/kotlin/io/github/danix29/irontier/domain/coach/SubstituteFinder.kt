@@ -11,12 +11,14 @@ object SubstituteFinder {
      * Equivalents that can be done in this gym, best first.
      *
      * @param taken exercises already in the routine.
+     * @param pattern accepts any exercise of this movement instead, even if other muscles lead it.
      * @param isAllowed extra conditions of whoever asks.
      */
     fun find(
         exercise: Exercise,
         context: CoachContext,
         taken: Set<String> = emptySet(),
+        pattern: MovementPattern? = null,
         isAllowed: (Exercise, ExerciseTraits) -> Boolean = { _, _ -> true },
     ): List<Exercise> {
         val traits = ExerciseTraits.of(exercise)
@@ -26,7 +28,10 @@ object SubstituteFinder {
             .filter { it.minExperience <= context.profile.experience && it.equipment in context.equipment }
             .map { it to ExerciseTraits.of(it) }
             .filter { (_, other) -> context.gym.has(other.station) }
-            .filter { (candidate, other) -> isEquivalent(exercise, traits, candidate, other) && isAllowed(candidate, other) }
+            .filter { (candidate, other) ->
+                if (pattern == null) isEquivalent(exercise, traits, candidate, other) else exercise.mechanic == candidate.mechanic && other.pattern == pattern
+            }
+            .filter { (candidate, other) -> isAllowed(candidate, other) }
             .sortedWith(
                 compareByDescending<Pair<Exercise, ExerciseTraits>> { (candidate, other) ->
                     similarity(exercise, traits, candidate, other) - queue(context, other)

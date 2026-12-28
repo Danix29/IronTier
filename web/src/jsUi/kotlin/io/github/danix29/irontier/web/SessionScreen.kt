@@ -5,7 +5,6 @@ import io.github.danix29.irontier.R
 import io.github.danix29.irontier.domain.coach.LoadText
 import io.github.danix29.irontier.domain.model.LoadType
 import io.github.danix29.irontier.domain.model.PerformedSet
-import io.github.danix29.irontier.domain.routine.WeightStepper
 import io.github.danix29.irontier.domain.session.RestPeriod
 import io.github.danix29.irontier.domain.session.SessionExercise
 import io.github.danix29.irontier.domain.session.SetDraft
@@ -73,11 +72,12 @@ internal fun Ui.sessionScreen(graph: Graph) = scope("session") {
         },
     ) {
         if (current == null) hint(t(R.string.session_empty)) else exerciseDetail(current, session) { showsTechnique = true }
+        if (state.isComplete) coolDownPanel(state.workout.coolDown)
     }
     record?.let { recordStamp(it) { record = null } }
 
     if (showsList) exerciseList(state, session, { isDiscarding = true }, { isPicking = true }) { showsList = false }
-    if (current != null && showsTechnique) techniqueSheet(current.exercise) { showsTechnique = false }
+    if (current != null && showsTechnique) techniqueSheet(current.exercise, current.breathing) { showsTechnique = false }
     if (current != null && substitutes != null) {
         substituteSheet(current.exercise, substitutes, state.workout.bodyWeightKg, session::closeSubstitutes, session::substitute)
     }
@@ -155,8 +155,8 @@ private fun Ui.setInput(current: SessionExercise, draft: SetDraft, bodyWeightKg:
     val weightLabel = t(if (exercise.loadType == LoadType.EXTERNAL) R.string.weight_kg else R.string.extra_kg)
     row("halves") {
         stepper(
-            weightLabel, formatDecimal(draft.weightKg), { session.edit(draft.copy(weightKg = WeightStepper.down(draft.weightKg))) },
-            { session.edit(draft.copy(weightKg = WeightStepper.up(draft.weightKg))) }, { editsWeight = true },
+            weightLabel, formatDecimal(draft.weightKg), { session.edit(draft.copy(weightKg = current.lighterThan(draft.weightKg))) },
+            { session.edit(draft.copy(weightKg = current.heavierThan(draft.weightKg))) }, { editsWeight = true },
         )
         stepper(
             amountLabel, draft.amount.toString(), { session.edit(draft.copy(amount = (draft.amount - step).coerceAtLeast(1))) },

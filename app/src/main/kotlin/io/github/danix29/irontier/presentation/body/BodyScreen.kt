@@ -38,6 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.danix29.irontier.R
+import io.github.danix29.irontier.domain.coach.AdherenceCoach
 import io.github.danix29.irontier.domain.model.MuscleGroup
 import io.github.danix29.irontier.domain.recovery.MuscleRecovery
 import io.github.danix29.irontier.domain.repository.WorkoutRepository
@@ -45,6 +46,7 @@ import io.github.danix29.irontier.domain.tier.MuscleTier
 import io.github.danix29.irontier.domain.tier.RankUp
 import io.github.danix29.irontier.domain.tier.Tier
 import io.github.danix29.irontier.domain.tier.TierRank
+import io.github.danix29.irontier.domain.tier.TierReport
 import io.github.danix29.irontier.domain.usecase.AnatomyMap
 import io.github.danix29.irontier.domain.usecase.CelebrateRanks
 import io.github.danix29.irontier.domain.usecase.ObserveAnatomyMap
@@ -129,7 +131,7 @@ fun BodyScreen(map: AnatomyMap, modifier: Modifier = Modifier) {
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)),
     ) {
-        GlobalRank(map.tiers.global, Modifier.padding(horizontal = ScreenPadding).padding(top = 8.dp))
+        GlobalRank(map.tiers, Modifier.padding(horizontal = ScreenPadding).padding(top = 8.dp))
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             val figureWidth = minOf(maxWidth / 2, maxHeight * (BodyFigure.WIDTH / BodyFigure.HEIGHT))
             Row {
@@ -160,7 +162,8 @@ fun BodyScreen(map: AnatomyMap, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun GlobalRank(rank: TierRank, modifier: Modifier = Modifier) {
+private fun GlobalRank(tiers: TierReport, modifier: Modifier = Modifier) {
+    val rank = tiers.global
     Column(modifier.fillMaxWidth()) {
         Text(
             stringResource(rank.tier.label),
@@ -168,6 +171,9 @@ private fun GlobalRank(rank: TierRank, modifier: Modifier = Modifier) {
             color = if (rank.tier == Tier.UNRANKED) IronColors.Chalk else rank.tier.color,
         )
         Hint(rankProgress(rank))
+        AdherenceCoach.closestPromotion(tiers)?.let { muscle ->
+            Hint(stringResource(R.string.closest_promotion, stringResource(muscle.label), rankProgress(tiers.muscles.getValue(muscle).rank)))
+        }
     }
 }
 
