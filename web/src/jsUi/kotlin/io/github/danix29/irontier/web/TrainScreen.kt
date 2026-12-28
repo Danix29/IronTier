@@ -225,7 +225,8 @@ private fun Ui.warmUpPanel(warmUp: CoachedWarmUp, names: Map<String, String>) = 
     var isExpanded by state(false)
     panel({ isExpanded = !isExpanded }, isExpanded) {
         text(t(R.string.warm_up), "title", "h2")
-        hint(t(R.string.warm_up_summary, (warmUp.seconds + 59) / 60, warmUp.cardioMinutes, warmUp.drills.size))
+        val drills = warmUp.drills.size
+        hint(pluralStringResource(R.plurals.warm_up_summary, drills, (warmUp.seconds + 59) / 60, warmUp.cardioMinutes, drills))
         if (!isExpanded) return@panel
         warmUp.drills.forEach { twoColumns(it.name, it.prescription) }
         warmUp.ramps.groupBy { it.exerciseId }.forEach { (id, steps) ->

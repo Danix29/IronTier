@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
     <string name="app_name">IronTier</string>
 
     <!-- General -->
@@ -150,7 +150,11 @@
     <string name="readiness_low">Flojo</string>
     <string name="readiness_normal">Normal</string>
     <string name="readiness_high">Fuerte</string>
-    <string name="warm_up_summary">%1$d min: %2$d de cardio suave y %3$d ejercicios de movilidad</string>
+    <plurals name="warm_up_summary">
+        <item quantity="one">%1$d min: %2$d de cardio suave y %3$d ejercicio de movilidad</item>
+        <item quantity="many">%1$d min: %2$d de cardio suave y %3$d ejercicios de movilidad</item>
+        <item quantity="other">%1$d min: %2$d de cardio suave y %3$d ejercicios de movilidad</item>
+    </plurals>
     <string name="ramp_of">Aproximación, %1$s</string>
     <string name="cool_down">Al terminar</string>
     <string name="tempo_and_rest">Tempo %1$s, descanso %2$s</string>
@@ -353,11 +357,19 @@
     <string name="ghost_armed">%1$s, %2$s</string>
     <string name="ghost_armed_detail">Compites contra esta sesión en tu próximo entrenamiento, también sin conexión.</string>
     <string name="challenge_title">Reto de la semana: %1$s</string>
-    <string name="challenge_detail">Es el punto débil del grupo. Cada uno, a por %1$d series efectivas.</string>
+    <plurals name="challenge_detail">
+        <item quantity="one">Es el punto débil del grupo. Cada uno, a por %1$d serie efectiva.</item>
+        <item quantity="many">Es el punto débil del grupo. Cada uno, a por %1$d series efectivas.</item>
+        <item quantity="other">Es el punto débil del grupo. Cada uno, a por %1$d series efectivas.</item>
+    </plurals>
     <string name="challenge_sets">%1$s de %2$d</string>
     <string name="crowns_empty">Registra press banca, sentadilla, peso muerto, press militar, remo o dominadas para competir por su corona.</string>
     <string name="crowns_note">Puntos de fuerza relativa a tu peso y sexo. 100 es el nivel Maestro.</string>
-    <string name="crown_points">%1$d puntos</string>
+    <plurals name="crown_points">
+        <item quantity="one">%1$d punto</item>
+        <item quantity="many">%1$d puntos</item>
+        <item quantity="other">%1$d puntos</item>
+    </plurals>
     <string name="crown_position">%1$d.º</string>
     <string name="friends_empty">Añade a alguien con su código o su QR.</string>
     <string name="friends_incoming">Quieren añadirte</string>
@@ -368,7 +380,11 @@
         <item quantity="many">Racha de %1$d semanas</item>
         <item quantity="other">Racha de %1$d semanas</item>
     </plurals>
-    <string name="streak_progress">%1$d de %2$d días esta semana</string>
+    <plurals name="streak_progress">
+        <item quantity="one">%1$d de %2$d día esta semana</item>
+        <item quantity="many">%1$d de %2$d días esta semana</item>
+        <item quantity="other">%1$d de %2$d días esta semana</item>
+    </plurals>
     <string name="friend_line">%1$s, %2$s</string>
     <string name="accept_friend">Aceptar</string>
     <string name="reject_friend">Rechazar</string>
@@ -381,7 +397,11 @@
     <string name="versus_compare">Comparar</string>
     <string name="versus_score">Ganas en %1$d, pierdes en %2$d</string>
     <string name="versus_closest">Lo más cerca de conquistar: %1$s</string>
-    <string name="versus_closest_item">%1$s (%2$d puntos)</string>
+    <plurals name="versus_closest_item">
+        <item quantity="one">%1$s (%2$d punto)</item>
+        <item quantity="many">%1$s (%2$d puntos)</item>
+        <item quantity="other">%1$s (%2$d puntos)</item>
+    </plurals>
     <string name="versus_all_yours">Ningún músculo por conquistar.</string>
     <string name="versus_muscle">Tú %1$s, %2$s %3$s</string>
     <string name="versus_ahead">Ganas</string>

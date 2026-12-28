@@ -125,8 +125,8 @@ dependencies {
 }
 
 /**
- * The only network permissions allowed are the ones the online mode needs. Anything that could track the user, run in
- * the background or poll the server breaks the build, whether the app declares it or a library brings it.
+ * Everything the APK may ask for or run without being on screen is listed here. Anything else breaks the build, whether
+ * the app declares it or a library brings it.
  */
 abstract class VerifyNetworkHygieneTask : DefaultTask() {
     @get:InputFile
@@ -138,18 +138,27 @@ abstract class VerifyNetworkHygieneTask : DefaultTask() {
     abstract val modules: SetProperty<String>
 
     @get:Input
-    abstract val forbiddenPermissions: SetProperty<String>
+    abstract val allowedPermissions: SetProperty<String>
+
+    /** Services, receivers and providers: what Android can start by itself. */
+    @get:Input
+    abstract val allowedComponents: SetProperty<String>
 
     @get:Input
     abstract val forbiddenModules: ListProperty<String>
 
     @TaskAction
     fun verify() {
-        val manifest = mergedManifest.get().asFile.readText()
-        // Also matches uses-permission-sdk-23.
-        val permissions = Regex("""<uses-permission[^>]*android:name="([^"]+)"""").findAll(manifest).map { it.groupValues[1] }.toSet()
+        val manifest = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(mergedManifest.get().asFile)
+        fun names(vararg tags: String) = tags.flatMap { tag ->
+            val elements = manifest.getElementsByTagName(tag)
+            (0 until elements.length).map { (elements.item(it) as org.w3c.dom.Element).getAttribute("android:name") }
+        }.toSet()
+
+        val permissions = names("uses-permission", "uses-permission-sdk-23")
         val patterns = forbiddenModules.get().map(::Regex)
-        val violations = permissions.intersect(forbiddenPermissions.get()).map { "permission $it" } +
+        val violations = (permissions - allowedPermissions.get()).map { "permission $it" } +
+            (names("service", "receiver", "provider") - allowedComponents.get()).map { "component $it" } +
             modules.get().filter { module -> patterns.any { it.containsMatchIn(module) } }.map { "dependency $it" }
         if (violations.isNotEmpty()) throw GradleException("Network hygiene violated: ${violations.joinToString()}")
         logger.lifecycle("Network hygiene verified: ${modules.get().size} dependencies, permissions $permissions")
@@ -158,7 +167,7 @@ abstract class VerifyNetworkHygieneTask : DefaultTask() {
 
 val verifyNetworkHygiene = tasks.register("verifyNetworkHygiene") {
     group = "verification"
-    description = "Checks network permissions and forbidden SDKs in every variant."
+    description = "Checks permissions, components and forbidden SDKs in every variant."
 }
 
 androidComponents {
@@ -166,7 +175,7 @@ androidComponents {
         val variantName = variant.name.replaceFirstChar(Char::uppercase)
         val verifyVariant = tasks.register<VerifyNetworkHygieneTask>("verifyNetworkHygiene$variantName") {
             group = "verification"
-            description = "Checks network permissions and forbidden SDKs in the ${variant.name} variant."
+            description = "Checks permissions, components and forbidden SDKs in the ${variant.name} variant."
             mergedManifest = variant.artifacts.get(SingleArtifact.MERGED_MANIFEST)
             modules = variant.runtimeConfiguration.incoming.resolutionResult.rootComponent.map { root ->
                 val seen = mutableSetOf<ResolvedComponentResult>()
@@ -179,16 +188,19 @@ androidComponents {
                 }
                 seen.mapNotNull { it.moduleVersion }.map { "${it.group}:${it.name}" }.toSet()
             }
-            forbiddenPermissions = setOf(
-                "android.permission.ACCESS_BACKGROUND_LOCATION",
-                "android.permission.FOREGROUND_SERVICE",
-                "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
-                "android.permission.FOREGROUND_SERVICE_LOCATION",
-                "android.permission.CHANGE_NETWORK_STATE",
-                "android.permission.ACCESS_WIFI_STATE",
-                "android.permission.CHANGE_WIFI_STATE",
-                "com.google.android.c2dm.permission.RECEIVE",
-                "com.google.android.gms.permission.AD_ID",
+            allowedPermissions = listOf(
+                "INTERNET", "CAMERA", "ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION", "SCHEDULE_EXACT_ALARM", "POST_NOTIFICATIONS",
+                "VIBRATE",
+            ).map { "android.permission.$it" }
+            // Added by androidx.core to keep receivers registered at run time private.
+            allowedPermissions.add(variant.applicationId.map { "$it.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" })
+            allowedComponents = setOf(
+                "io.github.danix29.irontier.data.device.RestAlarmReceiver",
+                // Of libraries. None of them does anything by itself.
+                "androidx.startup.InitializationProvider",
+                "androidx.profileinstaller.ProfileInstallReceiver",
+                "androidx.camera.core.impl.MetadataHolderService",
+                "androidx.room.MultiInstanceInvalidationService",
             )
             forbiddenModules = listOf(
                 "firebase",
