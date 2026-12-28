@@ -20,6 +20,7 @@ import io.github.danix29.irontier.data.local.ExerciseDao
 import io.github.danix29.irontier.data.local.MobilityDao
 import io.github.danix29.irontier.data.local.PhotoStore
 import io.github.danix29.irontier.data.local.RoutineDao
+import io.github.danix29.irontier.data.local.SocialDao
 import io.github.danix29.irontier.data.local.WorkoutDao
 import io.github.danix29.irontier.data.preferences.UserPreferencesStore
 import io.github.danix29.irontier.domain.repository.BackupRepository
@@ -52,6 +53,9 @@ internal object DataModule {
 
     @Provides
     fun checkInDao(database: AppDatabase): CheckInDao = database.checkIns()
+
+    @Provides
+    fun socialDao(database: AppDatabase): SocialDao = database.social()
 
     @Provides
     fun photoStore(@ApplicationContext context: Context) = PhotoStore(File(context.filesDir, "checkins"))

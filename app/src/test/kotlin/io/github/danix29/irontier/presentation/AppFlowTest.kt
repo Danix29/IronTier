@@ -33,7 +33,6 @@ import io.github.danix29.irontier.domain.repository.WorkoutRepository
 import java.time.Instant
 import javax.inject.Inject
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
@@ -77,7 +76,7 @@ class AppFlowTest {
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(text))
     }
 
-    private fun startSession() = runBlocking {
+    private fun startSession() = compose.inBackground {
         workouts.startSession(Instant.now(), checkIns.add(FIX, PHOTO), WORKOUT)
     }
 
@@ -94,24 +93,24 @@ class AppFlowTest {
         compose.onNodeWithText("Guardar").assertIsEnabled().performClick()
 
         waitFor("Sin rango")
-        assertEquals(78.5, runBlocking { profiles.profile.first() }!!.weightKg, 0.0)
+        assertEquals(78.5, compose.inBackground { profiles.profile.first() }!!.weightKg, 0.0)
     }
 
     @Test
     fun `starting the day of the plan leads to the check-in`() {
-        runBlocking { profiles.save(PROFILE) }
+        compose.inBackground { profiles.save(PROFILE) }
         waitFor("Entrenar")
         tap("Entrenar")
         compose.waitUntil(TIMEOUT) { compose.onAllNodesWithText("Empezar ", substring = true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Empezar ", substring = true).performClick()
 
         waitFor("Dar permisos")
-        assertNull(runBlocking { workouts.activeSession.first() })
+        assertNull(compose.inBackground { workouts.activeSession.first() })
     }
 
     @Test
     fun `a set is logged, undone and the session finished`() {
-        runBlocking { profiles.save(PROFILE) }
+        compose.inBackground { profiles.save(PROFILE) }
         startSession()
         tap("Sesión en curso: Torso")
         tap("Registrar serie")
@@ -121,7 +120,7 @@ class AppFlowTest {
         waitFor("Registrar serie")
 
         compose.onNodeWithContentDescription("Deshacer la última serie").performClick()
-        compose.waitUntil(TIMEOUT) { setCount() == 0 }
+        compose.eventually { setCount() == 0 }
 
         tap("Registrar serie")
         waitFor("Saltar descanso")
@@ -130,7 +129,7 @@ class AppFlowTest {
         compose.onAllNodesWithText("Terminar")[1].performClick()
 
         waitFor("Cuerpo")
-        compose.waitUntil(TIMEOUT) { runBlocking { workouts.activeSession.first() } == null }
+        compose.eventually { compose.inBackground { workouts.activeSession.first() } == null }
         assertEquals(1, setCount())
     }
 
@@ -148,18 +147,18 @@ class AppFlowTest {
         assertEquals(0, notifications.activeNotifications.size)
     }
 
-    private fun setCount() = runBlocking { workouts.setsSince(Instant.EPOCH).first().size }
+    private fun setCount() = compose.inBackground { workouts.setsSince(Instant.EPOCH).first().size }
 
     @Test
     fun `a day of the plan is copied, edited and deleted as a routine`() {
-        runBlocking { profiles.save(PROFILE) }
+        compose.inBackground { profiles.save(PROFILE) }
         waitFor("Entrenar")
         tap("Entrenar")
         waitFor("Mis rutinas")
         scrollTo("Copiar a mis rutinas")
         tap("Copiar a mis rutinas")
-        compose.waitUntil(TIMEOUT) { runBlocking { routines.routines.first() }.size == 1 }
-        val name = runBlocking { routines.routines.first() }.single().name
+        compose.eventually { compose.inBackground { routines.routines.first() }.size == 1 }
+        val name = compose.inBackground { routines.routines.first() }.single().name
 
         tap("Mis rutinas")
         tap(name)
@@ -169,17 +168,17 @@ class AppFlowTest {
         waitFor("Editar rutina")
         compose.onNodeWithText("Guardar").assertIsDisplayed().performClick()
         waitFor("Copia de $name")
-        assertEquals(2, runBlocking { routines.routines.first() }.size)
+        assertEquals(2, compose.inBackground { routines.routines.first() }.size)
 
         tap("Borrar")
         waitFor("¿Borrar $name?")
         compose.onAllNodesWithText("Borrar")[1].performClick()
-        compose.waitUntil(TIMEOUT) { runBlocking { routines.routines.first() }.map { it.name } == listOf("Copia de $name") }
+        compose.eventually { compose.inBackground { routines.routines.first() }.map { it.name } == listOf("Copia de $name") }
     }
 
     @Test
     fun `nutrition and settings show their content`() {
-        runBlocking { profiles.save(PROFILE) }
+        compose.inBackground { profiles.save(PROFILE) }
         waitFor("Nutrición")
         tap("Nutrición")
         waitFor("Proteína")
@@ -187,9 +186,5 @@ class AppFlowTest {
         waitFor("Perfil")
         scrollTo("Exportar series a CSV")
         compose.onNodeWithText("Exportar series a CSV").assertIsDisplayed()
-    }
-
-    private companion object {
-        const val TIMEOUT = 10_000L
     }
 }

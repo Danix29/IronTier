@@ -2,6 +2,7 @@ package io.github.danix29.irontier.data.local
 
 import androidx.room.Dao
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
@@ -143,6 +144,18 @@ internal abstract class WorkoutDao {
     @Query("SELECT * FROM performed_sets WHERE completed_at >= :since ORDER BY completed_at, id")
     abstract fun observeSetsSince(since: Instant): Flow<List<PerformedSetEntity>>
 
+    @Query(
+        "SELECT started_at FROM workout_sessions WHERE check_in_id IS NOT NULL AND ended_at IS NOT NULL ORDER BY started_at",
+    )
+    abstract fun observeVerifiedStarts(): Flow<List<Instant>>
+
+    @Query("SELECT * FROM performed_sets WHERE exercise_id = :exerciseId ORDER BY completed_at, id")
+    abstract suspend fun getSetsOf(exerciseId: String): List<PerformedSetEntity>
+
+    @Transaction
+    @Query("SELECT * FROM workout_sessions WHERE id = :id AND ended_at IS NOT NULL")
+    abstract suspend fun getFinishedSession(id: Long): FinishedSessionRow?
+
     @Query("SELECT * FROM performed_sets ORDER BY id")
     abstract suspend fun getSets(): List<PerformedSetEntity>
 
@@ -175,4 +188,34 @@ internal interface CheckInDao {
 
     @Query("DELETE FROM check_ins")
     suspend fun deleteAll()
+}
+
+@Dao
+internal interface SocialDao {
+    @Query("SELECT * FROM social_cache WHERE `key` = :key")
+    fun observe(key: String): Flow<SocialCacheEntity?>
+
+    @Query("SELECT * FROM social_cache WHERE `key` = :key")
+    suspend fun get(key: String): SocialCacheEntity?
+
+    @Upsert
+    suspend fun put(entry: SocialCacheEntity)
+
+    @Query("DELETE FROM social_cache WHERE `key` = :key")
+    suspend fun remove(key: String)
+
+    @Query("DELETE FROM social_cache")
+    suspend fun clearCache()
+
+    @Query("SELECT session_id FROM social_outbox ORDER BY session_id")
+    suspend fun pending(): List<Long>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun enqueue(entry: SocialOutboxEntity)
+
+    @Query("DELETE FROM social_outbox WHERE session_id = :sessionId")
+    suspend fun dequeue(sessionId: Long)
+
+    @Query("DELETE FROM social_outbox")
+    suspend fun clearOutbox()
 }

@@ -2,6 +2,7 @@ package io.github.danix29.irontier.data.repository
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import io.github.danix29.irontier.data.GYM
 import io.github.danix29.irontier.data.CUSTOM_EXERCISE
 import io.github.danix29.irontier.data.FIX
 import io.github.danix29.irontier.data.NOW
@@ -233,5 +234,32 @@ class RoomRepositoriesTest {
 
         assertNull(workouts.activeSession.first())
         assertTrue(workouts.setsSince(NOW).first().isEmpty())
+    }
+
+    @Test
+    fun `only finished sessions with a check-in count as verified`() = runTest {
+        val checkIn = checkIns.add(FIX, PHOTO)
+        val verified = workouts.startSession(NOW, checkIn, WORKOUT)
+        assertEquals(emptyList<Any>(), workouts.verifiedStarts.first())
+        workouts.finishSession(verified, NOW.plusSeconds(60))
+        workouts.finishSession(workouts.startSession(NOW.plusSeconds(100), null, WORKOUT), NOW.plusSeconds(200))
+
+        assertEquals(listOf(NOW), workouts.verifiedStarts.first())
+    }
+
+    @Test
+    fun `a finished session comes back whole, and only when finished`() = runTest {
+        val id = workouts.startSession(NOW, checkIns.add(FIX, PHOTO), WORKOUT)
+        workouts.add(listOf(performedSet(id, at = NOW.plusSeconds(20)), performedSet(id, "back_squat", NOW.plusSeconds(10))))
+        assertEquals(null, workouts.finishedSession(id))
+        workouts.finishSession(id, NOW.plusSeconds(60))
+
+        val finished = workouts.finishedSession(id)!!
+
+        assertEquals(listOf("back_squat", "bench_press"), finished.sets.map { it.exerciseId })
+        assertEquals(GYM, finished.checkIn?.point)
+        assertEquals("Torso", finished.session.title)
+        assertEquals(listOf(performedSet(id, at = NOW.plusSeconds(20))), workouts.setsOf("bench_press"))
+        assertEquals(null, workouts.finishedSession(id + 1))
     }
 }

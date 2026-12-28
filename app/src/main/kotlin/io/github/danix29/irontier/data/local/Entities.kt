@@ -158,3 +158,27 @@ internal data class RoutineWithExercises(
     @Embedded val routine: RoutineEntity,
     @Relation(parentColumn = "id", entityColumn = "routine_id") val exercises: List<RoutineExerciseEntity>,
 )
+
+internal data class FinishedSessionRow(
+    @Embedded val session: WorkoutSessionEntity,
+    @Relation(parentColumn = "id", entityColumn = "session_id") val sets: List<PerformedSetEntity>,
+    @Relation(parentColumn = "check_in_id", entityColumn = "id") val checkIn: CheckInEntity?,
+)
+
+/** Last answer of the server for each view, so that they work offline and an unchanged one is not downloaded again. */
+@Entity(tableName = "social_cache")
+internal data class SocialCacheEntity(@PrimaryKey val key: String, val etag: String?, val body: String)
+
+/** Finished sessions that have not reached the server yet. */
+@Entity(
+    tableName = "social_outbox",
+    foreignKeys = [
+        ForeignKey(
+            entity = WorkoutSessionEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["session_id"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+internal data class SocialOutboxEntity(@PrimaryKey @ColumnInfo(name = "session_id") val sessionId: Long)

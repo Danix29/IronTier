@@ -1,0 +1,187 @@
+package io.github.danix29.irontier.data.social
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import io.github.danix29.irontier.data.dataStoreIn
+import io.github.danix29.irontier.data.social.FakeBackend.Companion.error
+import io.github.danix29.irontier.data.social.FakeBackend.Companion.json
+import io.github.danix29.irontier.domain.social.FriendCode
+import io.github.danix29.irontier.domain.social.LiveEvent
+import io.github.danix29.irontier.domain.social.LiveSet
+import io.github.danix29.irontier.domain.social.RecoveryKey
+import io.github.danix29.irontier.domain.social.RoomCode
+import io.github.danix29.irontier.domain.social.RoomEnd
+import io.github.danix29.irontier.domain.social.RoomState
+import io.github.danix29.irontier.domain.social.SocialAccount
+import io.github.danix29.irontier.domain.social.SocialError
+import java.io.File
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
+import mockwebserver3.MockResponse
+import okhttp3.OkHttpClient
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class OkHttpLiveRoomsTest {
+    private val folder = File(ApplicationProvider.getApplicationContext<Context>().cacheDir, "rooms-${System.nanoTime()}")
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val backend = FakeBackend()
+    private val preferences = SocialPreferences(dataStoreIn(folder))
+    private val vault = IdentityVault(preferences, FakeSeedCipher())
+    private val client = OkHttpClient()
+    private val rooms = OkHttpLiveRooms(client, SocialApi(client, backend.server.url("/"), CLOCK), vault, preferences, scope)
+    private val key = RecoveryKey(ByteArray(32) { 7 })
+    private val me = Identity(key.seed).id
+    private val code = RoomCode("ABC234")
+    private val path = "GET /v1/rooms/ABC234/socket"
+
+    /** The other end of each connection, in order. */
+    private val sockets = LinkedBlockingQueue<WebSocket>()
+    private val received = LinkedBlockingQueue<String>()
+
+    private val upgrade = MockResponse.Builder().webSocketUpgrade(
+        object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                webSocket.send("""{"t":"here","m":[["$me","Dani"],["ana","Ana"]]}""")
+                sockets += webSocket
+            }
+
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                received += text
+            }
+
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                received += "closed $code"
+                webSocket.close(code, null)
+            }
+        },
+    ).build()
+
+    @Before
+    fun setUp() = runBlocking {
+        vault.keep(key, SocialAccount(me, "Dani", FriendCode("IRON-7K9P")))
+        backend.answers[path] = { upgrade }
+    }
+
+    @After
+    fun close() {
+        rooms.leave()
+        scope.cancel()
+        client.dispatcher.cancelAll()
+        backend.server.close()
+    }
+
+    private fun next(): String? = received.poll(5, TimeUnit.SECONDS)
+    private fun socket(): WebSocket = sockets.poll(5, TimeUnit.SECONDS)!!
+    private suspend fun open(condition: (RoomState.Open) -> Boolean) =
+        rooms.state.await { it is RoomState.Open && condition(it) } as RoomState.Open
+
+    @Test
+    fun `entering shows who is inside, with a signed request`() = runTest {
+        rooms.join(code)
+
+        assertEquals(listOf("Dani", "Ana"), open { it.isConnected }.room.members.map { it.name })
+        assertTrue(backend.requests.single().headers["Authorization"]!!.startsWith("IronTier $me."))
+    }
+
+    @Test
+    fun `sets and rests travel in short messages`() = runTest {
+        rooms.join(code)
+
+        rooms.announce(LiveSet("bench_press", 82.5, 8, 1, isRecord = true))
+        rooms.announceRest(120)
+
+        assertEquals("""{"t":"set","ex":"bench_press","w":82.5,"r":8,"rir":1,"pr":true}""", next())
+        assertEquals("""{"t":"rest","s":120}""", next())
+        assertEquals("the own card is updated too", 1, open { true }.room.members.first { it.id == me }.sets)
+    }
+
+    @Test
+    fun `what the others do arrives as events, and unknown messages are ignored`() = runTest {
+        rooms.join(code)
+        val event = scope.async(start = CoroutineStart.UNDISPATCHED) { rooms.events.await { it is LiveEvent.SetDone } }
+        val socket = socket()
+
+        socket.send("""{"t":"dance","u":"ana"}""")
+        socket.send("nonsense")
+        socket.send("""{"t":"set","ex":"back_squat","w":100,"r":5,"rir":2,"pr":true,"u":"ana"}""")
+
+        assertEquals(LiveEvent.SetDone("ana", LiveSet("back_squat", 100.0, 5, 2, true)), event.await())
+        assertEquals(1, open { it.room.members.last().sets == 1 }.room.members.last().sets)
+    }
+
+    @Test
+    fun `a lost connection comes back by itself and keeps what was seen`() = runTest {
+        rooms.join(code)
+        val first = socket()
+        first.send("""{"t":"set","ex":"back_squat","w":100,"r":5,"rir":2,"pr":false,"u":"ana"}""")
+        open { it.room.members.last().sets == 1 }
+
+        first.close(1001, null)
+        open { !it.isConnected }
+        rooms.reconnect()
+
+        assertEquals(1, open { it.isConnected }.room.members.last().sets)
+        assertEquals(2, backend.requests.size)
+    }
+
+    @Test
+    fun `an expired room closes for good`() = runTest {
+        rooms.join(code)
+
+        socket().close(4001, "expired")
+
+        assertEquals(RoomState.Closed(RoomEnd.EXPIRED), rooms.state.await { it is RoomState.Closed })
+        assertEquals(1, backend.requests.size)
+    }
+
+    @Test
+    fun `a room that does not exist or is full is reported when entering`() = runTest {
+        backend.answers[path] = { error(404, "not_found") }
+        assertEquals(SocialError.NOT_FOUND, failureOf { rooms.join(code) })
+        backend.answers[path] = { error(409, "room_full") }
+        assertEquals(SocialError.ROOM_FULL, failureOf { rooms.join(code) })
+
+        assertEquals(RoomState.Closed(), rooms.state.value)
+    }
+
+    @Test
+    fun `leaving closes the connection and sends nothing more`() = runTest {
+        rooms.join(code)
+        socket()
+
+        rooms.leave()
+        rooms.announceRest(60)
+
+        assertEquals("closed 1000", next())
+        assertNull(received.poll(300, TimeUnit.MILLISECONDS))
+        assertEquals(RoomState.Closed(), rooms.state.value)
+    }
+
+    @Test
+    fun `creating a room enters it`() = runTest {
+        backend.answers["POST /v1/rooms"] = { json("""{"code":"ABC234"}""", 201) }
+
+        rooms.create()
+
+        assertEquals(code, open { it.isConnected }.code)
+    }
+}

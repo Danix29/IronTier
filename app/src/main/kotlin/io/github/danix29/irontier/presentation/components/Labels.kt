@@ -15,7 +15,9 @@ import io.github.danix29.irontier.domain.model.PerformedSet
 import io.github.danix29.irontier.domain.model.TrainingGoal
 import io.github.danix29.irontier.domain.recovery.RecoveryStatus
 import io.github.danix29.irontier.domain.routine.DayFocus
+import io.github.danix29.irontier.domain.social.SocialError
 import io.github.danix29.irontier.domain.tier.Tier
+import kotlin.math.roundToInt
 
 @get:StringRes
 val MuscleGroup.label: Int
@@ -136,15 +138,33 @@ fun amountText(range: IntRange, loadType: LoadType): String = stringResource(
 
 /** "80 kg x 8", "+10 kg x 5", "8 reps" or "45 s". */
 @Composable
-fun setText(set: PerformedSet): String {
-    val amount = if (set.durationSeconds > 0) {
-        stringResource(R.string.amount_seconds, set.durationSeconds.toString())
-    } else {
-        set.reps.toString()
-    }
+fun setText(set: PerformedSet): String = setText(set.weightKg, set.reps, set.durationSeconds)
+
+@Composable
+fun setText(weightKg: Double, reps: Int, seconds: Int): String {
+    val amount = if (seconds > 0) stringResource(R.string.amount_seconds, seconds.toString()) else reps.toString()
     return when {
-        set.weightKg > 0 -> stringResource(R.string.set_loaded, formatDecimal(set.weightKg), amount)
-        set.durationSeconds > 0 -> amount
+        weightKg > 0 -> stringResource(R.string.set_loaded, formatDecimal(weightKg), amount)
+        seconds > 0 -> amount
         else -> stringResource(R.string.amount_reps, amount)
     }
 }
+
+/** Relative strength as a whole number: 100 is the MASTER standard. */
+fun points(score: Double): Int = (score * 100).roundToInt()
+
+@get:StringRes
+val SocialError.label: Int
+    get() = when (this) {
+        SocialError.OFFLINE -> R.string.error_offline
+        SocialError.UNAVAILABLE -> R.string.error_unavailable
+        SocialError.TOO_MANY_REQUESTS -> R.string.error_too_many_requests
+        SocialError.OWN_CODE -> R.string.error_own_code
+        SocialError.UNKNOWN_CODE -> R.string.error_unknown_code
+        SocialError.TOO_MANY_FRIENDS -> R.string.error_too_many_friends
+        SocialError.INVISIBLE -> R.string.error_invisible
+        SocialError.NOT_FOUND -> R.string.error_not_found
+        SocialError.ROOM_FULL -> R.string.error_room_full
+        SocialError.IDENTITY_LOST -> R.string.error_identity_lost
+        SocialError.REJECTED -> R.string.error_rejected
+    }

@@ -17,6 +17,25 @@ data object NutritionDestination
 data object SettingsDestination
 
 @Serializable
+data object CircleDestination
+
+@Serializable
+data object AddFriendDestination
+
+@Serializable
+data object RoomDestination
+
+@Serializable
+data object OnlineDestination
+
+@Serializable
+data class FriendDestination(val friendId: String) {
+    companion object {
+        fun from(savedState: SavedStateHandle) = savedState.toRoute<FriendDestination>()
+    }
+}
+
+@Serializable
 data object SessionDestination
 
 @Serializable

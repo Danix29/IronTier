@@ -4,7 +4,7 @@ Compose y Material 3, sin XML. Pensada para una pantalla alta (384 x 823 dp) y u
 
 ## Reglas de diseño
 
-- **El color es un dato.** Todo es blanco tiza sobre `#000000`; solo tienen color los rangos y la recuperación (`theme/Color.kt`). El rojo de error se reserva para borrar y para los fallos.
+- **El color es un dato.** Todo es blanco tiza sobre `#000000`; solo tienen color los rangos, la recuperación y quién gana un duelo (`theme/Color.kt`). El rojo de error se reserva para borrar y para los fallos.
 - **Superficies:** `#0D0D0D` y `#161616` con borde de 1 dp. Sin sombras ni degradados decorativos.
 - **Lo que se toca, abajo.** `IronScreen` separa el contenido, que se desplaza, de las acciones, fijas junto al pulgar. Cada pantalla tiene como máximo un `MainButton`.
 - **Objetivos táctiles** de 48 dp o más.
@@ -15,12 +15,17 @@ Compose y Material 3, sin XML. Pensada para una pantalla alta (384 x 823 dp) y u
 ```mermaid
 flowchart LR
     A[Primer arranque: perfil] --> C[Cuerpo]
-    C --- E[Entrenar] --- N[Nutrición] --- S[Ajustes]
+    C --- E[Entrenar] --- O[Círculo] --- N[Nutrición] --- S[Ajustes]
     E -->|Empezar| K[Check-in] -->|verificado| T[Sesión]
     E --> R[Editor de rutina]
     S --> P[Perfil]
     S --> X[Mis ejercicios]
     S --> H[Check-ins]
+    S --> V[Modo online y privacidad]
+    O --> D[Duelo con un amigo]
+    O --> F[Añadir amigo]
+    O --> L[Sala en directo]
+    T --> L
 ```
 
 Con una sesión abierta, una franja sobre las pestañas devuelve a ella.
