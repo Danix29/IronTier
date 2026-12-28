@@ -1,4 +1,6 @@
-# Lista de auditoría de la v0.2.0
+# Lista de auditoría de la v0.3.0
+
+Incluye toda la v0.2.0, que no llegó a publicarse, y el [movimiento](movimiento.md) de la v0.3.0.
 
 Para la auditoría externa de eficiencia, batería, memoria y errores. Cifras del 28 de diciembre de 2026.
 
@@ -6,20 +8,20 @@ Para la auditoría externa de eficiencia, batería, memoria y errores. Cifras de
 
 | Medida | Valor |
 |---|---|
-| APK release, R8, sin firmar | 3,81 MB (la v0.1.0: 3,49 MB) |
-| APK debug | 24,4 MB |
-| App web | 1,1 MB de JavaScript, 315 KB comprimido |
+| APK release, R8, sin firmar | 3,82 MB (la v0.1.0: 3,49 MB) |
+| APK debug | 24,7 MB |
+| App web | 1,2 MB de JavaScript, 329 KB comprimido |
 | `verifyNetworkHygiene` | Correcto |
 | `lintDebug` | 0 errores, 2 avisos: hay versiones más nuevas de Gradle y JUnit |
 
 | Suite | Pruebas | Fallos |
 |---|---|---|
-| `:domain` | 581 | 0 |
-| `:app` (JVM y Robolectric) | 321 | 0 |
-| `:web` en la JVM | 15 | 0 |
-| `/web` en WebKit | 10 | 0 |
+| `:domain` | 587 | 0 |
+| `:app` (JVM y Robolectric) | 370 | 0 |
+| `:web` en la JVM | 16 | 0 |
+| `/web` en WebKit | 13 | 0 |
 | `/backend` en el runtime de Workers | 133 | 0 |
-| **Total** | **1060** | **0** |
+| **Total** | **1119** | **0** |
 
 ```bash
 ./gradlew testDebugUnitTest :web:jvmTest verifyNetworkHygiene lintDebug assembleDebug assembleRelease
@@ -49,17 +51,26 @@ Tres decisiones distintas de las propuestas:
 - **CSV:** los datos se leen dentro de la transacción y se escriben fuera. Un archivo en una nube lenta bloquearía la base de datos.
 - **Entrar en una sala** admite 60 intentos por minuto e IP, no 10: un gimnasio entero comparte WiFi.
 
+## Novedades de la v0.3.0
+
+La segunda pasada debería mirar sobre todo esto:
+
+- **Reposo.** La luz, la tiza y la inclinación tienen que pararse solas. Medido en el emulador: 0 fotogramas en 3 s en Cuerpo y en la sesión.
+- **Sensor.** Solo encendido con Cuerpo o un duelo a la vista.
+- **Celebración de rangos.** Una vez por músculo, al acabar la sesión y nunca al importar una copia (`CelebrateRanks`).
+- **Corregido:** una serie registrada mientras se buscaba un sustituto se perdía (`SessionViewModel.findSubstitutes`).
+
 ## Migración
 
 Room pasa de la versión 3 a la 4 con una `AutoMigration` que **solo añade**: 8 tablas y 3 columnas nulas en `routine_exercises` y `session_exercises`. Ninguna tabla se borra ni se reescribe. La 5 añade dos índices. Detalle en [datos.md](datos.md#migración-3--4-v020). `MigrationTest` cubre los saltos.
 
 - La copia de seguridad pasa a la versión 2 y sigue leyendo la 1.
 - D1: `0002_gym_occupancy.sql` y `0003_used_signatures.sql` solo crean una tabla cada una.
-- **Falta probar** la actualización de la v0.1.0 firmada a la v0.2.0 en un móvil: exige la clave de firma. Conviene exportar antes una copia.
+- **Falta probar** la actualización de la v0.1.0 firmada a la v0.3.0 en un móvil: exige la clave de firma. Conviene exportar antes una copia.
 
 ## Rendimiento
 
-Medido en un Galaxy S23 Ultra a 1440 × 3088 con la build de **debug**, que es más lenta que la de release.
+Medido en un Galaxy S23 Ultra a 1440 × 3088 con la build de **debug** de la v0.2.0, antes de añadir el movimiento. La build de debug es más lenta que la de release.
 
 | Medida | Resultado |
 |---|---|
@@ -84,6 +95,7 @@ Medido en un Galaxy S23 Ultra a 1440 × 3088 con la build de **debug**, que es m
 | Área | Archivos |
 |---|---|
 | Mapa de gemas | `presentation/body/BodyMap.kt`, `GemPainter.kt` |
+| Movimiento | `presentation/motion/`, `presentation/body/RankUpMoment.kt`, `domain/usecase/CelebrateRanks.kt` |
 | Entrenador | `domain/coach/`, `RoutineCoach` |
 | Afluencia | `domain/gym/TrainingTimeAdvisor.kt`, `CrowdModel`; `data/social/CloudCrowd.kt`; `backend/src/gyms.ts` |
 | Migración | `data/local/AppDatabase.kt`, `MigrationTest` |
@@ -92,6 +104,7 @@ Medido en un Galaxy S23 Ultra a 1440 × 3088 con la build de **debug**, que es m
 
 ## Sin verificar
 
+- Un móvil real con la v0.3.0: fluidez, memoria, inclinación y vibración.
 - iPhone real: instalación, sonido, pantalla encendida y hoja de compartir. Solo se ha probado WebKit en un ordenador.
 - En un móvil: leer con otra cámara el QR de descarga y recuperar la cuenta con la clave. Restaurar una copia, la sala en segundo plano y la actualización automática se han probado en un emulador con Android 14.
 - La actualización automática con builds firmadas y en One UI.

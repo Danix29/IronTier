@@ -12,7 +12,7 @@ Mapa anatómico de gemas por rango, entrenador determinista de 100 reglas, previ
 <p>
   <a href="https://github.com/Danix29/IronTier/actions/workflows/android-ci.yml"><img src="https://github.com/Danix29/IronTier/actions/workflows/android-ci.yml/badge.svg" alt="Android CI" /></a>
   <a href="https://github.com/Danix29/IronTier/actions/workflows/backend-ci.yml"><img src="https://github.com/Danix29/IronTier/actions/workflows/backend-ci.yml/badge.svg" alt="Backend &amp; Web CI" /></a>
-  <img src="https://img.shields.io/badge/versión-0.2.0-45C7B4?style=flat&labelColor=161616" alt="Versión 0.2.0" />
+  <img src="https://img.shields.io/badge/versión-0.3.0-45C7B4?style=flat&labelColor=161616" alt="Versión 0.3.0" />
   <img src="https://img.shields.io/badge/Android-8%2B%20(API%2026)-55C271?style=flat&labelColor=161616" alt="Android 8+" />
   <img src="https://img.shields.io/badge/iPhone-PWA%20Offline-5CA8F0?style=flat&labelColor=161616" alt="iPhone PWA" />
   <img src="https://img.shields.io/badge/telemetría-0%20trackers-F1EDE4?style=flat&labelColor=161616" alt="0 trackers" />
@@ -30,7 +30,7 @@ Mapa anatómico de gemas por rango, entrenador determinista de 100 reglas, previ
 
 </div>
 
-> **Estado actual:** **v0.3.0**, con fondo vivo y movimiento, pendiente de firma igual que la v0.2.0. La **v0.1.0** es la última versión firmada.<br />
+> **Estado actual:** **v0.3.0**, con fondo vivo y movimiento, pendiente de firma. Incluye la v0.2.0, que no se publicó. La **v0.1.0** es la última versión firmada.<br />
 > Funciona **100 % sin conexión**, sin cuenta, sin anuncios y sin suscripciones. Competir con amigos es opcional y viene **apagado por defecto**.
 
 ---
@@ -150,7 +150,7 @@ Construido sobre **Cloudflare Workers Free Tier** (D1 + KV + Durable Objects con
 
 | Plataforma | Acceso | Notas |
 |---|---|---|
-| **Android (8+ / API 26+)** | [Página de descarga oficial](https://irontier-api.dani-del-nogal.workers.dev/) | APK firmado sin tienda (`dist/irontier.apk` en la última release de GitHub). La build debug usa `.debug` para convivir con la firmada sin compartir datos. Desde la v0.2.0, la app instalada [se actualiza sola](docs/release.md#cómo-se-actualiza-la-app). |
+| **Android (8+ / API 26+)** | [Página de descarga oficial](https://irontier-api.dani-del-nogal.workers.dev/) | APK firmado sin tienda (`dist/irontier.apk` en la última release de GitHub). La build debug usa `.debug` para convivir con la firmada sin compartir datos. Desde la v0.3.0, la app instalada [se actualiza sola](docs/release.md#cómo-se-actualiza-la-app). |
 | **iPhone (Safari PWA)** | [Abrir IronTier Web](https://irontier-api.dani-del-nogal.workers.dev/app/) | En Safari: *Compartir → Añadir a pantalla de inicio*. Funciona offline tras la primera visita. |
 | **Compartir desde la app** | *Ajustes → Compartir app* | Genera un QR en local (sin red) hacia la página de descarga. |
 
@@ -351,7 +351,7 @@ Para apuntar la app de debug al servidor local, añade `irontier.apiUrl=http://1
 | [`docs/social.md`](docs/social.md) | Identidad Ed25519, sincronización, privacidad, duelos, fantasmas y salas |
 | [`docs/backend.md`](docs/backend.md) | API del Worker de Cloudflare, límites y despliegue |
 | [`docs/web.md`](docs/web.md) | Arquitectura Kotlin Multiplatform / Preact de la app web para iPhone |
-| [`docs/audit-checklist-v0.2.md`](docs/audit-checklist-v0.2.md) | Cifras clave y lista de verificación para auditar la v0.2.0 |
+| [`docs/audit-checklist-v0.3.md`](docs/audit-checklist-v0.3.md) | Cifras clave y lista de verificación para auditar la v0.3.0 |
 | [`docs/release.md`](docs/release.md) | Firma RSA 4096 (v2/v3), instalación y publicación de releases en GitHub |
 
 ---
