@@ -1,3 +1,5 @@
+<p align="center">🇪🇸 <b>Español</b> · <a href="README.en.md">🇬🇧 English</a></p>
+
 <div align="center">
 
 <img src="docs/screenshots/hero-banner.png" alt="IronTier — Cada músculo tiene su rango" width="100%" />
@@ -16,6 +18,7 @@ Mapa anatómico de gemas por rango, entrenador determinista de 100 reglas, previ
   <img src="https://img.shields.io/badge/Android-8%2B%20(API%2026)-55C271?style=flat&labelColor=161616" alt="Android 8+" />
   <img src="https://img.shields.io/badge/iPhone-PWA%20Offline-5CA8F0?style=flat&labelColor=161616" alt="iPhone PWA" />
   <img src="https://img.shields.io/badge/telemetría-0%20trackers-F1EDE4?style=flat&labelColor=161616" alt="0 trackers" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-45C7B4?style=flat&labelColor=161616" alt="License MIT" /></a>
 </p>
 
 <p>
@@ -367,6 +370,7 @@ Para apuntar la app de debug al servidor local, añade `irontier.apiUrl=http://1
 - Commits siguiendo *Conventional Commits* en español (`feat:`, `fix:`, `refactor:`, `docs:`, `test:`, `chore:`).
 - Versiones centralizadas únicamente en [`gradle/libs.versions.toml`](gradle/libs.versions.toml).
 - La lógica nueva entra en `:domain` con sus tests unitarios.
+- **Código fuente:** distribuido bajo la licencia **[MIT](LICENSE)**.
 - **Tipografías de terceros:** *Big Shoulders* e *Instrument Sans* se distribuyen bajo la **SIL Open Font License** (ver [`licenses/`](licenses/)).
 
 <br />
