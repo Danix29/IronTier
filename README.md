@@ -21,10 +21,10 @@ Cualquier cambio, humano o de un agente, debe respetarlos.
 
 | Invariante | Cómo se garantiza |
 |---|---|
-| Sin red hasta activar el modo online | `SocialSyncTest` comprueba que sin cuenta no sale ninguna petición |
-| Sin telemetría ni permisos de más | `verifyNetworkHygiene<Variant>` rompe `assemble` si aparece Firebase, analítica, publicidad o un permiso de red distinto de `INTERNET` y `ACCESS_NETWORK_STATE` |
+| Sin red hasta activar el modo online, salvo buscar versiones nuevas | `SocialSyncTest` comprueba que sin cuenta no sale ninguna petición. La búsqueda no envía ningún dato del usuario y se apaga en Ajustes |
+| Sin telemetría ni permisos de más | `verifyNetworkHygiene<Variant>` rompe `assemble` si aparece Firebase, analítica, publicidad o cualquier permiso, servicio, receptor o proveedor que no esté en su lista |
 | Ningún secreto en git | La identidad vive en el Keystore del móvil; el token de Cloudflare, en los secretos de GitHub; la clave de firma, fuera del repositorio |
-| Sin copia en la nube | `android:allowBackup="false"` |
+| Sin copia en la nube | `android:allowBackup="false"` y `data_extraction_rules.xml` |
 | Sin pérdida de datos | Migraciones de Room explícitas, nunca destructivas ([cómo](docs/datos.md#cambiar-el-esquema)) |
 | Dominio sin Android | `:domain` es un módulo Kotlin/JVM; `DomainPurityTest` lo comprueba |
 | La web calcula lo mismo que Android | `EngineReportTest` compara el motor en la JVM y en JavaScript |
@@ -57,8 +57,8 @@ En Windows, usa `.\gradlew.bat` en lugar de `./gradlew`.
 | APK debug | `./gradlew assembleDebug` |
 | APK release (R8, sin firmar) | `./gradlew assembleRelease` |
 | APK release firmado (Windows, pide la contraseña de la clave) | `.\scripts\release.ps1` |
-| Permisos y dependencias prohibidas | `./gradlew verifyNetworkHygiene` |
-| Lo mismo que la CI de Android | `./gradlew testDebugUnitTest verifyNetworkHygiene assembleDebug` |
+| Permisos, componentes y dependencias prohibidas | `./gradlew verifyNetworkHygiene` |
+| Lo mismo que la CI de Android | `./gradlew testDebugUnitTest verifyNetworkHygiene lintDebug assembleDebug` |
 | Instalar en un dispositivo conectado | `./gradlew installDebug` |
 
 App web: [comandos](docs/web.md#comandos).
@@ -189,5 +189,5 @@ Las tipografías Big Shoulders e Instrument Sans se distribuyen con la SIL Open 
 
 ## CI
 
-- `android-ci.yml`, en cada push: `testDebugUnitTest`, `verifyNetworkHygiene` y `assembleDebug`. Sube el APK como artefacto `irontier-debug-apk`.
+- `android-ci.yml`, en cada push: `testDebugUnitTest`, `verifyNetworkHygiene`, `lintDebug` y `assembleDebug`. Sube el APK como artefacto `irontier-debug-apk`.
 - `backend-ci.yml`, cuando cambia `/backend`, `/web` o el código que comparten: tests del backend, motor web contra la JVM, WebKit y, en `main`, migraciones, despliegue y smoke test contra producción. Sin el secreto `CLOUDFLARE_API_TOKEN` avisa y no despliega.

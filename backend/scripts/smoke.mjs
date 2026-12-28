@@ -118,6 +118,8 @@ try {
     }
     const link = await fetch(`${base}/android`, { redirect: "manual" });
     assert.equal(link.status, 302);
+    const version = await fetch(`${base}/android/version`, { redirect: "manual" });
+    assert.match(version.headers.get("location"), /irontier\.json$/);
     return link.headers.get("location").startsWith("https://github.com/") ? "APK published" : "APK not published yet";
   });
   await step("registers with Ed25519 (D1 write)", async () => {

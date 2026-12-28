@@ -113,6 +113,7 @@ import io.github.danix29.irontier.presentation.social.RoomRoute
 import io.github.danix29.irontier.presentation.theme.IronColors
 import io.github.danix29.irontier.presentation.train.TrainActions
 import io.github.danix29.irontier.presentation.train.TrainRoute
+import io.github.danix29.irontier.presentation.update.Updates
 import io.github.danix29.irontier.presentation.workout.RoutineRoute
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
@@ -168,6 +169,8 @@ private fun MainNavigation(session: String?) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             AppNavHost(controller, hasSession = session != null, Modifier.weight(1f))
+            // Outside the tabs there may be something half written.
+            Updates(isIdle = session == null && currentTab != null)
             if (currentTab != null) {
                 if (session != null) SessionBanner(session, { controller.navigate(SessionDestination) { launchSingleTop = true } })
                 TabBar(currentTab, { controller.openTab(it.destination) })

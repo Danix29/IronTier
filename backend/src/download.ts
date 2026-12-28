@@ -1,7 +1,8 @@
 import { Hono } from "hono";
 import { type AppEnv, limit } from "./auth";
 
-const APK = "https://github.com/Danix29/IronTier/releases/latest/download/irontier.apk";
+const LATEST = "https://github.com/Danix29/IronTier/releases/latest/download";
+const APK = `${LATEST}/irontier.apk`;
 const CHECK_TTL_SECONDS = 300;
 
 /** The first redirection only points to the latest version; the second one means that its APK exists. */
@@ -16,10 +17,13 @@ async function isPublished(): Promise<boolean> {
   return true;
 }
 
-/** A link that never changes, for the QR of the app, wherever the APK ends up being. */
-export const download = new Hono<AppEnv>().get("/android", async (c) => {
-  await limit(c.env.LIMIT_IP, c.req.header("cf-connecting-ip") ?? "unknown");
-  const target = (await isPublished().catch(() => false)) ? APK : "/?pronto";
-  c.header("cache-control", "no-store");
-  return c.redirect(target, 302);
-});
+/** Links that never change, for the QR of the app and for the app itself, wherever its versions end up being. */
+export const download = new Hono<AppEnv>()
+  .use("/android/*", async (c, next) => {
+    await limit(c.env.LIMIT_IP, c.req.header("cf-connecting-ip") ?? "unknown");
+    c.header("cache-control", "no-store");
+    await next();
+  })
+  .get("/android", async (c) => c.redirect((await isPublished().catch(() => false)) ? APK : "/?pronto", 302))
+  // Number, size and checksum of the latest version, with which the app decides whether to update itself.
+  .get("/android/version", (c) => c.redirect(`${LATEST}/irontier.json`, 302));
