@@ -5,6 +5,7 @@ import io.github.danix29.irontier.domain.checkin.CheckIn
 import io.github.danix29.irontier.domain.checkin.GeoPoint
 import io.github.danix29.irontier.domain.checkin.LocationFix
 import io.github.danix29.irontier.domain.model.Exercise
+import io.github.danix29.irontier.domain.model.FinishedSession
 import io.github.danix29.irontier.domain.model.PerformedSet
 import io.github.danix29.irontier.domain.model.UserProfile
 import io.github.danix29.irontier.domain.model.WorkoutSession
@@ -62,6 +63,17 @@ class InMemoryStore(
     override fun setsSince(since: Instant): Flow<List<PerformedSet>> =
         sets.map { all -> all.filter { it.completedAt >= since } }
 
+    val finished = MutableStateFlow(emptyList<WorkoutSession>())
+
+    override val verifiedStarts: Flow<List<Instant>> =
+        finished.map { sessions -> sessions.filter { it.checkInId != null }.map { it.startedAt } }
+
+    override suspend fun setsOf(exerciseId: String): List<PerformedSet> = sets.value.filter { it.exerciseId == exerciseId }
+
+    override suspend fun finishedSession(id: Long): FinishedSession? = finished.value.firstOrNull { it.id == id }?.let { session ->
+        FinishedSession(session, sets.value.filter { it.sessionId == id }, checkIns.value.firstOrNull { it.id == session.checkInId })
+    }
+
     override suspend fun add(sets: List<PerformedSet>) {
         this.sets.value += sets
     }
@@ -81,6 +93,7 @@ class InMemoryStore(
     }
 
     override suspend fun finishSession(id: Long, endedAt: Instant) {
+        activeSession.value?.let { finished.value += it.copy(endedAt = endedAt) }
         activeSession.value = null
     }
 

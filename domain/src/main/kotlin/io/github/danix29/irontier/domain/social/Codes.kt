@@ -19,7 +19,7 @@ value class FriendCode(val value: String) {
         private const val PREFIX = "IRON"
         private const val LINK_PREFIX = "${SCHEME}friend/"
         private val FORMAT = Regex("$PREFIX-$SYMBOL{4}")
-        private val LOOSE = Regex("(?:$PREFIX-?)?($SYMBOL{4})")
+        private val LOOSE = Regex("(?:$PREFIX[- ]?)?($SYMBOL{4})")
 
         /** Reads what a person types or a QR contains; null when it is not a friend code. */
         fun parse(text: String): FriendCode? =

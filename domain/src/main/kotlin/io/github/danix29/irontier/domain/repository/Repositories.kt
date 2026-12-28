@@ -7,6 +7,7 @@ import io.github.danix29.irontier.domain.checkin.CheckIn
 import io.github.danix29.irontier.domain.checkin.GeoPoint
 import io.github.danix29.irontier.domain.checkin.LocationFix
 import io.github.danix29.irontier.domain.model.Exercise
+import io.github.danix29.irontier.domain.model.FinishedSession
 import io.github.danix29.irontier.domain.model.PerformedSet
 import io.github.danix29.irontier.domain.model.UserProfile
 import io.github.danix29.irontier.domain.model.WorkoutSession
@@ -70,6 +71,15 @@ interface WorkoutRepository {
     val activeSession: Flow<WorkoutSession?>
 
     fun setsSince(since: Instant): Flow<List<PerformedSet>>
+
+    /** Start of every finished session opened by a check-in that still exists. */
+    val verifiedStarts: Flow<List<Instant>>
+
+    /** The whole history of an exercise, oldest first. */
+    suspend fun setsOf(exerciseId: String): List<PerformedSet>
+
+    /** Null while it is in progress or when it no longer exists. */
+    suspend fun finishedSession(id: Long): FinishedSession?
 
     /** Returns the session already in progress, if any, so a double tap never opens two. */
     suspend fun startSession(startedAt: Instant, checkInId: Long?, workout: Workout): Long

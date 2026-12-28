@@ -9,7 +9,7 @@ import org.junit.jupiter.params.provider.ValueSource
 
 class CodesTest {
     @ParameterizedTest
-    @ValueSource(strings = ["IRON-7K9P", " iron-7k9p ", "7k9p", "IRON7K9P", "irontier://friend/IRON-7K9P"])
+    @ValueSource(strings = ["IRON-7K9P", " iron-7k9p ", "7k9p", "IRON7K9P", "iron 7k9p", "irontier://friend/IRON-7K9P"])
     fun `a friend code is read however it is typed or scanned`(text: String) {
         assertEquals("IRON-7K9P", FriendCode.parse(text)?.value)
     }
