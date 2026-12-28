@@ -39,12 +39,19 @@ object LoadMath {
         exercise.loadType != LoadType.EXTERNAL -> Scale(0.0, loads.platesKg.min() * 2, null)
         exercise.equipment == Equipment.BARBELL -> Scale(loads.barKg, loads.platesKg.min() * 2, null) // R053
         exercise.equipment == Equipment.DUMBBELL -> {
-            val hands = if (exercise.id in ONE_DUMBBELL) 1 else 2
+            val hands = dumbbells(exercise)
             val step = loads.dumbbellStepKg * hands
             Scale(step, step, loads.dumbbellMaxKg * hands) // R060
         }
         ExerciseTraits.of(exercise).station == Station.LEG_PRESS -> Scale(PLATE_LOADED_STEP_KG, PLATE_LOADED_STEP_KG, null)
         else -> Scale(loads.stackStepKg, loads.stackStepKg, null)
+    }
+
+    /** Dumbbells used at once; the load is always their total. 0 for other equipment. */
+    fun dumbbells(exercise: Exercise): Int = when {
+        exercise.equipment != Equipment.DUMBBELL -> 0
+        exercise.id in ONE_DUMBBELL -> 1
+        else -> 2
     }
 
     /** R051 and R054: the heaviest load that exists without going over [kg]. */
