@@ -47,7 +47,7 @@ class AlarmRestTimerTest {
     }
     private val preferences by lazy { dataStoreIn(folder.root) }
     private val settings by lazy { UserPreferencesStore(preferences) }
-    private val alerts by lazy { RestAlerts(context, settings, visibility) }
+    private val alerts by lazy { RestAlerts(context, settings, visibility, Vibrations(context, settings)) }
     private val timer by lazy { AlarmRestTimer(context, preferences, alerts, clock) }
 
     private fun allowExactAlarms(allowed: Boolean) = ShadowAlarmManager.setCanScheduleExactAlarms(allowed)

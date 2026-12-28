@@ -66,7 +66,7 @@ private val Permissions = arrayOf(
     Manifest.permission.ACCESS_COARSE_LOCATION,
 )
 
-private fun Context.isGranted(permission: String) =
+fun Context.isGranted(permission: String) =
     ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
 
 @Composable
