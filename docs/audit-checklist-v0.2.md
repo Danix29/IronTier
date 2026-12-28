@@ -29,7 +29,7 @@ cd backend && npm test
 
 ## Primera pasada
 
-Auditoría externa sobre la v0.1.0 (`6023557`), corregida sobre la v0.2.0. Cada corrección tiene su prueba.
+Auditoría externa sobre la v0.1.0 (`6023557`), corregida sobre la v0.2.0. Las correcciones de comportamiento tienen su prueba. La recomposición (BUG-15) no la tiene, y el manifiesto (BUG-16, BUG-18) lo vigilan `verifyNetworkHygiene` y lint.
 
 | ID | Estado |
 |---|---|
@@ -54,7 +54,7 @@ Tres decisiones distintas de las propuestas:
 Room pasa de la versión 3 a la 4 con una `AutoMigration` que **solo añade**: 8 tablas y 3 columnas nulas en `routine_exercises` y `session_exercises`. Ninguna tabla se borra ni se reescribe. La 5 añade dos índices. Detalle en [datos.md](datos.md#migración-3--4-v020). `MigrationTest` cubre los saltos.
 
 - La copia de seguridad pasa a la versión 2 y sigue leyendo la 1.
-- D1: `0002_gym_occupancy.sql` solo crea una tabla.
+- D1: `0002_gym_occupancy.sql` y `0003_used_signatures.sql` solo crean una tabla cada una.
 - **Falta probar** la actualización de la v0.1.0 firmada a la v0.2.0 en un móvil: exige la clave de firma. Conviene exportar antes una copia.
 
 ## Rendimiento
