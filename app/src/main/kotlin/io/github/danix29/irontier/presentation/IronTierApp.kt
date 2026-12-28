@@ -31,7 +31,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -64,6 +67,8 @@ import io.github.danix29.irontier.presentation.components.ScreenPadding
 import io.github.danix29.irontier.presentation.components.label
 import io.github.danix29.irontier.presentation.exercises.CustomExercisesRoute
 import io.github.danix29.irontier.presentation.exercises.ExerciseEditorRoute
+import io.github.danix29.irontier.presentation.gym.GymRoute
+import io.github.danix29.irontier.presentation.marks.MarksRoute
 import io.github.danix29.irontier.presentation.nav.AddFriendDestination
 import io.github.danix29.irontier.presentation.nav.BodyDestination
 import io.github.danix29.irontier.presentation.nav.CheckInDestination
@@ -72,6 +77,8 @@ import io.github.danix29.irontier.presentation.nav.CircleDestination
 import io.github.danix29.irontier.presentation.nav.CustomExercisesDestination
 import io.github.danix29.irontier.presentation.nav.ExerciseEditorDestination
 import io.github.danix29.irontier.presentation.nav.FriendDestination
+import io.github.danix29.irontier.presentation.nav.GymDestination
+import io.github.danix29.irontier.presentation.nav.MarksDestination
 import io.github.danix29.irontier.presentation.nav.NutritionDestination
 import io.github.danix29.irontier.presentation.nav.OnlineDestination
 import io.github.danix29.irontier.presentation.nav.PlanCodec
@@ -125,11 +132,13 @@ class AppViewModel @Inject constructor(profiles: ProfileRepository, workouts: Wo
 @Composable
 fun IronTierApp(modifier: Modifier = Modifier, viewModel: AppViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    var asksMarks by rememberSaveable { mutableStateOf(false) }
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (val current = state) {
             AppState.Loading -> Unit
-            AppState.NeedsProfile -> ProfileRoute(onBack = null)
-            is AppState.Ready -> MainNavigation(current.session)
+            AppState.NeedsProfile -> ProfileRoute(onBack = null, onSaved = { asksMarks = true })
+            is AppState.Ready ->
+                if (asksMarks) MarksRoute(onBack = null, onContinue = { asksMarks = false }) else MainNavigation(current.session)
         }
     }
 }
@@ -196,6 +205,8 @@ private fun AppNavHost(controller: NavHostController, hasSession: Boolean, modif
         composable<SettingsDestination> {
             SettingsRoute(
                 SettingsNavigation(
+                    marks = { controller.navigate(MarksDestination) },
+                    gym = { controller.navigate(GymDestination) },
                     profile = { controller.navigate(ProfileDestination) },
                     customExercises = { controller.navigate(CustomExercisesDestination) },
                     checkIns = { controller.navigate(CheckInsDestination) },
@@ -228,6 +239,8 @@ private fun AppNavHost(controller: NavHostController, hasSession: Boolean, modif
             CustomExercisesRoute({ controller.navigate(ExerciseEditorDestination(it)) }, back)
         }
         composable<ProfileDestination> { ProfileRoute(back) }
+        composable<MarksDestination> { MarksRoute(back) }
+        composable<GymDestination> { GymRoute(back) }
         composable<CheckInsDestination> { CheckInsRoute(back) }
         composable<CircleDestination> {
             CircleRoute(

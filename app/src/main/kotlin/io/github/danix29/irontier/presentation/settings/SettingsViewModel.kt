@@ -74,6 +74,10 @@ class SettingsViewModel @Inject constructor(
         FileMessage(R.string.export_done, open(context.contentResolver.openOutputStream(uri, "wt")).use { backup.exportCsv(it) })
     }
 
+    fun exportDiary(uri: Uri) = fileOperation(R.string.export_failed) {
+        FileMessage(R.string.export_diary_done, open(context.contentResolver.openOutputStream(uri, "wt")).use { backup.exportDiaryCsv(it) })
+    }
+
     fun importBackup(uri: Uri) = fileOperation(R.string.import_failed) {
         when (val result = open(context.contentResolver.openInputStream(uri)).use { backup.import(it) }) {
             is ImportResult.Success -> {

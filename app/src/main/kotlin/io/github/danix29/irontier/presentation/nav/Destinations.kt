@@ -42,6 +42,12 @@ data object SessionDestination
 data object ProfileDestination
 
 @Serializable
+data object MarksDestination
+
+@Serializable
+data object GymDestination
+
+@Serializable
 data object CustomExercisesDestination
 
 @Serializable

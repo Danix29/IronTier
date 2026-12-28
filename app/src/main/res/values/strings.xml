@@ -485,6 +485,21 @@
     <string name="year">Año</string>
     <string name="body_weight">Peso (kg)</string>
     <string name="height">Altura (cm)</string>
+    <string name="body_fat">Grasa corporal</string>
+    <string name="body_fat_unknown">No la sé</string>
+    <string name="body_fat_known">La sé</string>
+    <string name="body_fat_tape">Con cinta</string>
+    <string name="body_fat_why">Es opcional. Con ella, las calorías y tus rangos se calculan sobre tu masa sin grasa.</string>
+    <string name="body_fat_percent">Grasa corporal (%)</string>
+    <string name="tape_how_male">Mide el cuello bajo la nuez y la cintura a la altura del ombligo, sin meter tripa.</string>
+    <string name="tape_how_female">Mide el cuello, la cintura por su parte más estrecha y la cadera por la más ancha, sin apretar.</string>
+    <string name="neck">Cuello (cm)</string>
+    <string name="waist">Cintura (cm)</string>
+    <string name="hip">Cadera (cm)</string>
+    <string name="body_fat_measured">%1$s %% de grasa</string>
+    <string name="body_fat_estimated">%1$s %% de grasa, con 3 o 4 puntos de margen</string>
+    <string name="lean_mass">Masa sin grasa: %1$s kg. FFMI: %2$s (%3$s ajustado a la altura).</string>
+    <string name="body_fat_unreliable">Es un valor extremo, así que las calorías se calculan solo con el peso.</string>
     <string name="goal">Objetivo</string>
     <string name="goal_hypertrophy">Músculo</string>
     <string name="goal_strength">Fuerza</string>
@@ -500,6 +515,51 @@
     <string name="activity_moderate">Moderada</string>
     <string name="activity_high">Alta</string>
     <string name="activity_very_high">Muy alta</string>
+
+    <!-- Marks -->
+    <string name="marks">Mis marcas</string>
+    <string name="marks_detail">Lo que ya levantabas antes de usar la app</string>
+    <string name="marks_welcome">¿Qué levantas ya?</string>
+    <string name="marks_intro">Apunta tu mejor serie de lo que sepas. Con eso, tus rangos y los pesos sugeridos salen bien desde el primer día. Puedes saltártelo y hacerlo más tarde.</string>
+    <string name="marks_note">Cuentan durante 12 semanas o hasta que las superes entrenando. No suman fatiga ni volumen.</string>
+    <string name="mark_none">Sin marca</string>
+    <string name="mark_max">1RM estimado: %1$s kg</string>
+    <string name="mark_other">Otro ejercicio</string>
+    <string name="mark_assisted">%1$s reps, −%2$s kg</string>
+    <string name="mark_weight">Peso (kg)</string>
+    <string name="mark_weight_both">Peso de las dos mancuernas (kg)</string>
+    <string name="mark_added">Lastre (kg)</string>
+    <string name="mark_assistance">Ayuda de la máquina (kg)</string>
+    <string name="mark_delete">Borrar marca</string>
+    <string name="continue_action">Continuar</string>
+
+    <!-- Gym -->
+    <string name="gyms">Gimnasio y entrenador</string>
+    <string name="gyms_detail">Máquinas, pesos, molestias y tiempo por sesión</string>
+    <string name="gym_choose">Gimnasio</string>
+    <string name="gym_new">Añadir otro gimnasio</string>
+    <string name="gym_name">Nombre</string>
+    <string name="gym_stations">Máquinas y puestos</string>
+    <string name="gym_stations_detail">Pon a cero lo que no haya. Cuantas más unidades, menos cola se espera.</string>
+    <string name="gym_loads">Pesos</string>
+    <string name="gym_bar">Barra (kg)</string>
+    <string name="gym_dumbbell_max">Mancuerna más pesada (kg)</string>
+    <string name="gym_dumbbell_step">Salto entre mancuernas (kg)</string>
+    <string name="gym_stack_step">Salto en las máquinas (kg)</string>
+    <string name="gym_plates">Discos (kg)</string>
+    <string name="gym_reset">Volver a la configuración original</string>
+    <string name="gym_reset_confirm">Deshacer</string>
+    <string name="rename">Cambiar el nombre</string>
+    <string name="gym_reset_title">¿Deshacer tus cambios?</string>
+    <string name="gym_reset_text">Vuelven las máquinas y los pesos con los que venía la app.</string>
+    <string name="gym_delete">Borrar gimnasio</string>
+    <string name="gym_delete_title">¿Borrar %1$s?</string>
+    <string name="gym_delete_text">Se borran sus máquinas y lo que se ha aprendido de su afluencia deja de usarse.</string>
+    <string name="discomfort">¿Te molesta algo?</string>
+    <string name="discomfort_detail">Se evitan los ejercicios que más cargan esa zona. Si el dolor sigue, consulta a un profesional.</string>
+    <string name="session_minutes">Tiempo por sesión</string>
+    <string name="session_minutes_free">Sin límite</string>
+    <string name="session_minutes_value">%1$d min</string>
 
     <!-- Nutrition -->
     <string name="kcal_per_day">kcal al día</string>
@@ -520,7 +580,7 @@
     <!-- Settings -->
     <string name="custom_exercises">Mis ejercicios</string>
     <string name="custom_exercises_detail">Los que has creado tú</string>
-    <string name="usual_gym">Mi gimnasio</string>
+    <string name="usual_gym">Ubicación de los check-ins</string>
     <string name="gym_saved">Guardado. Los check-ins solo valen allí.</string>
     <string name="gym_missing">Sin guardar. Puedes fijarlo en tu próximo check-in.</string>
     <string name="gym_forget">Olvidar mi gimnasio</string>
@@ -530,10 +590,12 @@
     <string name="sound">Sonido</string>
     <string name="sound_detail">No suena con el móvil en silencio.</string>
     <string name="data">Tus datos</string>
-    <string name="data_detail">La copia incluye perfil, rutinas, ejercicios, sesiones y check-ins, pero no las fotos. No va cifrada, así que guárdala en un sitio de confianza. El CSV solo lleva las series, para abrirlo en una hoja de cálculo.</string>
+    <string name="data_detail">La copia incluye perfil, marcas, gimnasios, rutinas, sesiones, comidas y check-ins, pero no las fotos. No va cifrada, así que guárdala en un sitio de confianza. Los CSV sirven para abrir tus series o tus comidas en una hoja de cálculo.</string>
     <string name="export_json">Guardar copia de seguridad</string>
     <string name="import_json">Restaurar una copia</string>
     <string name="export_csv">Exportar series a CSV</string>
+    <string name="export_diary">Exportar comidas a CSV</string>
+    <string name="export_diary_done">Archivo guardado. Alimentos: %1$d</string>
     <string name="export_done">Archivo guardado. Series: %1$d</string>
     <string name="export_failed">No se ha podido guardar el archivo. Prueba en otra carpeta.</string>
     <string name="import_title">¿Reemplazar todos tus datos?</string>

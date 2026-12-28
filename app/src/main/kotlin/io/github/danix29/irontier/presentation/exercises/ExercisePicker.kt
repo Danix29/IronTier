@@ -71,7 +71,7 @@ private fun String.normalized(): String = Normalizer.normalize(lowercase(Spanish
 @Composable
 fun ExercisePicker(
     onPick: (Exercise) -> Unit,
-    onCreate: () -> Unit,
+    onCreate: (() -> Unit)?,
     onBack: () -> Unit,
     viewModel: ExercisePickerViewModel = hiltViewModel(),
 ) {
@@ -85,7 +85,7 @@ fun ExerciseCatalogScreen(
     title: String,
     exercises: List<Exercise>,
     onPick: (Exercise) -> Unit,
-    onCreate: () -> Unit,
+    onCreate: (() -> Unit)?,
     onBack: () -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
@@ -127,6 +127,6 @@ fun ExerciseCatalogScreen(
             }
         }
         if (found.isEmpty()) item { Hint(stringResource(R.string.search_empty)) }
-        item { QuietButton(stringResource(R.string.create_exercise), onCreate, Modifier.fillMaxWidth()) }
+        if (onCreate != null) item { QuietButton(stringResource(R.string.create_exercise), onCreate, Modifier.fillMaxWidth()) }
     }
 }

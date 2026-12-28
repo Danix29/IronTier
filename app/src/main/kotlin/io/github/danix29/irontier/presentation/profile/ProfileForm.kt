@@ -1,5 +1,7 @@
 package io.github.danix29.irontier.presentation.profile
 
+import io.github.danix29.irontier.domain.body.BodyComposition
+import io.github.danix29.irontier.domain.body.BodyMeasurements
 import io.github.danix29.irontier.domain.model.ActivityLevel
 import io.github.danix29.irontier.domain.model.BiologicalSex
 import io.github.danix29.irontier.domain.model.ExperienceLevel
@@ -10,6 +12,9 @@ import io.github.danix29.irontier.presentation.components.toDecimalOrNull
 import java.time.DateTimeException
 import java.time.LocalDate
 import java.time.Period
+
+/** How the user tells their body fat. */
+enum class BodyFatInput { UNKNOWN, KNOWN, TAPE }
 
 /** Text fields keep what the user typed; [toProfile] decides whether it makes sense. */
 data class ProfileForm(
@@ -23,6 +28,11 @@ data class ProfileForm(
     val goal: TrainingGoal = TrainingGoal.HYPERTROPHY,
     val activity: ActivityLevel = ActivityLevel.MODERATE,
     val trainingDays: Int = 4,
+    val bodyFatInput: BodyFatInput = BodyFatInput.UNKNOWN,
+    val bodyFat: String = "",
+    val neck: String = "",
+    val waist: String = "",
+    val hip: String = "",
 ) {
     val birthDate: LocalDate?
         get() = try {
@@ -43,9 +53,25 @@ data class ProfileForm(
 
     val isHeightValid: Boolean get() = height.toDecimalOrNull()?.let { it in UserProfile.HEIGHT_RANGE_CM } ?: false
 
+    val isBodyFatValid: Boolean get() = bodyFat.toDecimalOrNull()?.let { it in UserProfile.BODY_FAT_RANGE } ?: false
+
+    /** Null while a measurement is missing or wrong. */
+    private val measurements: BodyMeasurements?
+        get() {
+            val neckCm = neck.toDecimalOrNull()?.takeIf { it in BodyMeasurements.NECK_RANGE_CM } ?: return null
+            val waistCm = waist.toDecimalOrNull()?.takeIf { it in BodyMeasurements.WAIST_RANGE_CM } ?: return null
+            if (sex != BiologicalSex.FEMALE) return BodyMeasurements(neckCm, waistCm)
+            return hip.toDecimalOrNull()?.takeIf { it in BodyMeasurements.HIP_RANGE_CM }?.let { BodyMeasurements(neckCm, waistCm, it) }
+        }
+
+    /** What the data written so far says about the body. */
+    fun composition(today: LocalDate): BodyComposition? = toProfile(today)?.let(BodyComposition::of)
+
     /** Null while something is missing or out of range. */
     fun toProfile(today: LocalDate): UserProfile? {
         if (sex == null || !isBirthDateValid(today) || !isWeightValid || !isHeightValid) return null
+        if (bodyFatInput == BodyFatInput.KNOWN && !isBodyFatValid) return null
+        if (bodyFatInput == BodyFatInput.TAPE && measurements == null) return null
         return UserProfile(
             sex = sex,
             birthDate = birthDate!!,
@@ -55,6 +81,8 @@ data class ProfileForm(
             goal = goal,
             activity = activity,
             trainingDaysPerWeek = trainingDays,
+            bodyFatPercent = if (bodyFatInput == BodyFatInput.KNOWN) bodyFat.toDecimalOrNull() else null,
+            measurements = if (bodyFatInput == BodyFatInput.TAPE) measurements else null,
         )
     }
 
@@ -70,6 +98,15 @@ data class ProfileForm(
             goal = profile.goal,
             activity = profile.activity,
             trainingDays = profile.trainingDaysPerWeek,
+            bodyFatInput = when {
+                profile.bodyFatPercent != null -> BodyFatInput.KNOWN
+                profile.measurements != null -> BodyFatInput.TAPE
+                else -> BodyFatInput.UNKNOWN
+            },
+            bodyFat = profile.bodyFatPercent?.let(::formatDecimal).orEmpty(),
+            neck = profile.measurements?.let { formatDecimal(it.neckCm) }.orEmpty(),
+            waist = profile.measurements?.let { formatDecimal(it.waistCm) }.orEmpty(),
+            hip = profile.measurements?.hipCm?.let(::formatDecimal).orEmpty(),
         )
     }
 }

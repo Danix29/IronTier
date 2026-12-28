@@ -3,7 +3,10 @@ package io.github.danix29.irontier.presentation.forms
 import io.github.danix29.irontier.data.CUSTOM_EXERCISE
 import io.github.danix29.irontier.data.PROFILE
 import io.github.danix29.irontier.data.routineExercise
+import io.github.danix29.irontier.domain.body.BodyFatSource
+import io.github.danix29.irontier.domain.body.BodyMeasurements
 import io.github.danix29.irontier.domain.catalog.ExerciseCatalog
+import io.github.danix29.irontier.domain.model.BiologicalSex
 import io.github.danix29.irontier.domain.model.MuscleGroup
 import io.github.danix29.irontier.domain.routine.SetTarget
 import io.github.danix29.irontier.presentation.components.formatCountdown
@@ -11,6 +14,7 @@ import io.github.danix29.irontier.presentation.components.formatDecimal
 import io.github.danix29.irontier.presentation.components.toDecimalOrNull
 import io.github.danix29.irontier.presentation.exercises.ExerciseForm
 import io.github.danix29.irontier.presentation.exercises.filterExercises
+import io.github.danix29.irontier.presentation.profile.BodyFatInput
 import io.github.danix29.irontier.presentation.profile.ProfileForm
 import io.github.danix29.irontier.presentation.routines.RoutineForm
 import io.github.danix29.irontier.presentation.routines.withMax
@@ -45,6 +49,36 @@ class FormsTest {
             valid.copy(weight = "7.5.1"),
             valid.copy(height = "1.75"),
         ).forEach { assertNull(it.toProfile(today), it.toString()) }
+    }
+
+    @Test
+    fun `body fat is optional, but what is chosen has to be complete`() {
+        val valid = ProfileForm.of(PROFILE)
+        assertNull(valid.copy(bodyFatInput = BodyFatInput.KNOWN).toProfile(today))
+        assertNull(valid.copy(bodyFatInput = BodyFatInput.KNOWN, bodyFat = "80").toProfile(today))
+        assertEquals(15.5, valid.copy(bodyFatInput = BodyFatInput.KNOWN, bodyFat = "15,5").toProfile(today)?.bodyFatPercent)
+        assertNull(valid.copy(bodyFatInput = BodyFatInput.TAPE, neck = "38").toProfile(today))
+        // What was typed in the other option does not count.
+        assertNull(valid.copy(bodyFat = "15").toProfile(today)?.bodyFatPercent)
+    }
+
+    @Test
+    fun `the tape needs the hip only for women`() {
+        val tape = ProfileForm.of(PROFILE).copy(bodyFatInput = BodyFatInput.TAPE, neck = "38", waist = "85")
+        val man = tape.copy(sex = BiologicalSex.MALE)
+        assertEquals(BodyMeasurements(38.0, 85.0), man.toProfile(today)?.measurements)
+        assertEquals(BodyFatSource.NAVY, man.composition(today)?.source)
+        val woman = tape.copy(sex = BiologicalSex.FEMALE)
+        assertNull(woman.toProfile(today))
+        assertEquals(98.0, woman.copy(hip = "98").toProfile(today)?.measurements?.hipCm)
+    }
+
+    @Test
+    fun `body composition survives the round trip`() {
+        listOf(
+            PROFILE.copy(bodyFatPercent = 15.5),
+            PROFILE.copy(sex = BiologicalSex.FEMALE, measurements = BodyMeasurements(32.0, 70.0, 98.0)),
+        ).forEach { assertEquals(it, ProfileForm.of(it).toProfile(today)) }
     }
 
     @Test

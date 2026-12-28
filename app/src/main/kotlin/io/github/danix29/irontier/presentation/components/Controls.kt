@@ -1,5 +1,6 @@
 package io.github.danix29.irontier.presentation.components
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -327,6 +328,38 @@ fun NumberDialog(
     )
 }
 
+/** Asks for a short text. */
+@Composable
+fun TextDialog(title: String, initial: String, maxLength: Int, onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
+    var field by remember { mutableStateOf(TextFieldValue(initial, TextRange(0, initial.length))) }
+    val focus = remember { FocusRequester() }
+    val confirm = {
+        if (field.text.isNotBlank()) {
+            onConfirm(field.text.trim())
+            onDismiss()
+        }
+    }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.border(1.dp, IronColors.Edge, PanelShape),
+        shape = PanelShape,
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                value = field,
+                onValueChange = { if (it.text.length <= maxLength) field = it },
+                modifier = Modifier.focusRequester(focus),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions { confirm() },
+            )
+        },
+        confirmButton = { TextButton(confirm, enabled = field.text.isNotBlank()) { Text(stringResource(R.string.accept)) } },
+        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel), color = IronColors.ChalkMuted) } },
+    )
+}
+
 /** A setting with its explanation. The whole row is the target. */
 @Composable
 fun ToggleRow(title: String, detail: String?, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
@@ -354,4 +387,30 @@ fun ToggleRow(title: String, detail: String?, checked: Boolean, onChange: (Boole
             ),
         )
     }
+}
+
+/** Digits only; whoever uses it decides whether the number makes sense. */
+@Composable
+fun NumberField(
+    value: String,
+    @StringRes label: Int,
+    onChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    maxLength: Int = 5,
+    isError: Boolean = false,
+    isDecimal: Boolean = false,
+) {
+    OutlinedTextField(
+        value,
+        { text -> if (text.length <= maxLength && text.all { it.isDigit() || (isDecimal && it in ".,") }) onChange(text) },
+        modifier,
+        label = { Text(stringResource(label), maxLines = 1) },
+        isError = isError,
+        singleLine = true,
+        shape = ButtonShape,
+        keyboardOptions = KeyboardOptions(
+            keyboardType = if (isDecimal) KeyboardType.Decimal else KeyboardType.Number,
+            imeAction = ImeAction.Next,
+        ),
+    )
 }

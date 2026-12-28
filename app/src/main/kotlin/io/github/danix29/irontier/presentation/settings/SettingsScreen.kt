@@ -54,6 +54,8 @@ import kotlinx.coroutines.launch
 
 class SettingsNavigation(
     val profile: () -> Unit = {},
+    val marks: () -> Unit = {},
+    val gym: () -> Unit = {},
     val customExercises: () -> Unit = {},
     val checkIns: () -> Unit = {},
     val online: () -> Unit = {},
@@ -69,6 +71,7 @@ fun SettingsRoute(navigation: SettingsNavigation, viewModel: SettingsViewModel =
     var toImport by remember { mutableStateOf<Uri?>(null) }
     val exportJson = rememberLauncherForActivityResult(CreateDocument("application/json")) { it?.let(viewModel::exportBackup) }
     val exportCsv = rememberLauncherForActivityResult(CreateDocument("text/csv")) { it?.let(viewModel::exportCsv) }
+    val exportDiary = rememberLauncherForActivityResult(CreateDocument("text/csv")) { it?.let(viewModel::exportDiary) }
     // File managers often do not recognize JSON, so any type can be chosen; the content is checked when reading it.
     val import = rememberLauncherForActivityResult(OpenDocument()) { toImport = it }
 
@@ -94,6 +97,7 @@ fun SettingsRoute(navigation: SettingsNavigation, viewModel: SettingsViewModel =
             onAllowExactAlarm = { openExactAlarmSettings(context) },
             onExportJson = { exportJson.launch(viewModel.fileName("json")) },
             onExportCsv = { exportCsv.launch(viewModel.fileName("csv")) },
+            onExportDiary = { exportDiary.launch(viewModel.fileName("comidas.csv")) },
             onImport = { import.launch(arrayOf("*/*")) },
         )
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(12.dp)) {
@@ -122,11 +126,14 @@ fun SettingsScreen(
     onAllowExactAlarm: () -> Unit,
     onExportJson: () -> Unit,
     onExportCsv: () -> Unit,
+    onExportDiary: () -> Unit,
     onImport: () -> Unit,
 ) {
     val settings = state.settings
     IronScreen(title = stringResource(R.string.nav_settings), isTopLevel = true) {
         item { LinkRow(stringResource(R.string.profile), stringResource(R.string.profile_detail), navigation.profile) }
+        item { LinkRow(stringResource(R.string.marks), stringResource(R.string.marks_detail), navigation.marks) }
+        item { LinkRow(stringResource(R.string.gyms), stringResource(R.string.gyms_detail), navigation.gym) }
         item {
             LinkRow(
                 stringResource(R.string.custom_exercises),
@@ -181,6 +188,7 @@ fun SettingsScreen(
                 QuietButton(stringResource(R.string.export_json), onExportJson, Modifier.fillMaxWidth())
                 QuietButton(stringResource(R.string.import_json), onImport, Modifier.fillMaxWidth())
                 QuietButton(stringResource(R.string.export_csv), onExportCsv, Modifier.fillMaxWidth())
+                QuietButton(stringResource(R.string.export_diary), onExportDiary, Modifier.fillMaxWidth())
             }
         }
     }
