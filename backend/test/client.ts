@@ -1,4 +1,5 @@
 import { createScheduledController, env, SELF } from "cloudflare:test";
+import { ml_dsa44 } from "@noble/post-quantum/ml-dsa.js";
 import worker from "../src/index";
 
 const encoder = new TextEncoder();
@@ -14,7 +15,75 @@ export interface Overrides {
   signedPath?: string;
   signedBody?: string;
   authorization?: string;
+  id?: string;
   headers?: Record<string, string>;
+}
+
+const sha256 = (bytes: Uint8Array<ArrayBuffer>): Promise<ArrayBuffer> => crypto.subtle.digest("SHA-256", bytes);
+const idOf = async (publicKey: Uint8Array<ArrayBuffer>): Promise<string> => base64url(await sha256(publicKey)).slice(0, 22);
+
+export const HYBRID = "ed25519+mldsa44";
+const HYBRID_LABEL = encoder.encode("irontier-v2");
+/** What WebCrypto wants in front of a seed: the PKCS #8 header of RFC 8410. */
+const PKCS8 = Uint8Array.fromHex("302e020100300506032b657004220420");
+
+export function join(...parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
+  const bytes = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
+  let offset = 0;
+  for (const part of parts) {
+    bytes.set(part, offset);
+    offset += part.length;
+  }
+  return bytes;
+}
+
+async function ed25519(seed: Uint8Array) {
+  const privateKey = await crypto.subtle.importKey("pkcs8", join(PKCS8, seed), "Ed25519", true, ["sign"]);
+  const { x } = (await crypto.subtle.exportKey("jwk", privateKey)) as JsonWebKey;
+  const publicKey = Uint8Array.fromBase64(x!, { alphabet: "base64url" }) as Uint8Array<ArrayBuffer>;
+  return { publicKey, sign: async (message: Uint8Array<ArrayBuffer>) => new Uint8Array(await crypto.subtle.sign("Ed25519", privateKey, message)) };
+}
+
+/** One of the two ways of signing. The algorithm travels in a header; without it, it is the first version. */
+export interface Signer {
+  id: string;
+  publicKey: string;
+  algorithm?: string;
+  label: string;
+  sign(message: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>>;
+}
+
+export async function classicSigner(root: Uint8Array): Promise<Signer> {
+  const { publicKey, sign } = await ed25519(root);
+  return { id: await idOf(publicKey), publicKey: base64url(publicKey.buffer), label: "irontier-v1", sign };
+}
+
+export async function hybridSigner(root: Uint8Array<ArrayBuffer>): Promise<Signer> {
+  const material = await crypto.subtle.importKey("raw", root, "HKDF", false, ["deriveBits"]);
+  const derive = async (info: string) =>
+    new Uint8Array(
+      await crypto.subtle.deriveBits(
+        { name: "HKDF", hash: "SHA-256", salt: encoder.encode("irontier-identity-v2"), info: encoder.encode(info) },
+        material,
+        256,
+      ),
+    );
+  const classic = await ed25519(await derive("ed25519"));
+  const lattice = ml_dsa44.keygen(await derive("ml-dsa-44"));
+  const publicKey = join(classic.publicKey, lattice.publicKey);
+  return {
+    id: await idOf(publicKey),
+    publicKey: base64url(publicKey.buffer),
+    algorithm: HYBRID,
+    label: `irontier-v2\n${HYBRID}`,
+    sign: async (message) => join(await classic.sign(message), ml_dsa44.sign(message, lattice.secretKey, { context: HYBRID_LABEL })),
+  };
+}
+
+/** What an old key signs to hand its account over to a new one. */
+export async function handOver(root: Uint8Array<ArrayBuffer>, to: { publicKey: string }) {
+  const { publicKey, sign } = await classicSigner(root);
+  return { publicKey, signature: base64url((await sign(encoder.encode(`irontier-upgrade\n${to.publicKey}`))).buffer) };
 }
 
 /** Signs requests exactly like the app does, but with WebCrypto, so both ends are tested independently. */
@@ -22,38 +91,53 @@ export class Client {
   friendCode = "";
   /** A different address each, so clients do not share the limit by IP unless a test says so. */
   ip: string = crypto.randomUUID();
+  /** Of the account: the one of the first key it had. */
+  id: string;
   private lastTime = 0;
 
-  private constructor(
-    readonly id: string,
-    readonly publicKey: string,
-    private readonly keys: CryptoKeyPair,
-  ) {}
+  constructor(readonly signer: Signer) {
+    this.id = signer.id;
+  }
 
-  static async create(): Promise<Client> {
-    const keys = (await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"])) as CryptoKeyPair;
-    const raw = (await crypto.subtle.exportKey("raw", keys.publicKey)) as ArrayBuffer;
-    const id = base64url(await crypto.subtle.digest("SHA-256", raw)).slice(0, 22);
-    return new Client(id, base64url(raw), keys);
+  get publicKey(): string {
+    return this.signer.publicKey;
+  }
+
+  static async create(root = crypto.getRandomValues(new Uint8Array(32))): Promise<Client> {
+    return new Client(await classicSigner(root));
+  }
+
+  static async hybrid(root = crypto.getRandomValues(new Uint8Array(32))): Promise<Client> {
+    return new Client(await hybridSigner(root));
   }
 
   static async registered(name = "Ana"): Promise<Client> {
-    const client = await Client.create();
-    const response = await client.register(name);
-    client.friendCode = ((await response.json()) as { friendCode: string }).friendCode;
-    return client;
+    return (await Client.create()).joined(name);
   }
 
-  register(name: string): Promise<Response> {
-    return this.send("POST", "/v1/users", { publicKey: this.publicKey, name });
+  /** Registers it and keeps what the server answers. */
+  async joined(name?: string, previous?: object): Promise<Client> {
+    const response = await this.register(name ?? (previous ? undefined : "Ana"), previous);
+    if (!response.ok) throw new Error(`registration: ${response.status} ${await response.text()}`);
+    Object.assign(this, (({ id, friendCode }) => ({ id, friendCode }))((await response.json()) as { id: string; friendCode: string }));
+    return this;
   }
 
-  async authorization(method: string, path: string, body: string | Uint8Array<ArrayBuffer>, time = this.nextTime()): Promise<string> {
+  /** The id of the account is not known yet: the one of the key identifies the request. */
+  register(name: string | undefined, previous?: object): Promise<Response> {
+    return this.send("POST", "/v1/users", { publicKey: this.publicKey, name, previous }, { id: this.signer.id });
+  }
+
+  async authorization(
+    method: string,
+    path: string,
+    body: string | Uint8Array<ArrayBuffer>,
+    time = this.nextTime(),
+    id = this.id,
+  ): Promise<string> {
     const bytes = typeof body === "string" ? encoder.encode(body) : body;
-    const digest = hex(await crypto.subtle.digest("SHA-256", bytes));
-    const message = encoder.encode(["irontier-v1", method, path, time, digest].join("\n"));
-    const signature = base64url(await crypto.subtle.sign("Ed25519", this.keys.privateKey, message));
-    return `IronTier ${this.id}.${time}.${signature}`;
+    const message = encoder.encode([this.signer.label, method, path, time, hex(await sha256(bytes))].join("\n"));
+    return `IronTier ${id}.${time}.${base64url((await this.signer.sign(message)).buffer)}`;
   }
 
   /** Two equal requests in the same millisecond would have the same signature, which counts as a repetition. */
@@ -69,10 +153,16 @@ export class Client {
       overrides.signedPath ?? path,
       overrides.signedBody ?? payload,
       overrides.time,
+      overrides.id,
     );
     return SELF.fetch(`https://api.test${path}`, {
       method,
-      headers: { authorization, "cf-connecting-ip": this.ip, ...overrides.headers },
+      headers: {
+        authorization,
+        "cf-connecting-ip": this.ip,
+        ...(this.signer.algorithm && { "x-auth-alg": this.signer.algorithm }),
+        ...overrides.headers,
+      },
       body: body === undefined ? undefined : payload,
     });
   }

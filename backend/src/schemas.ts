@@ -25,9 +25,20 @@ export const roomCode = z.string().regex(/^[2-9A-HJ-NP-Z]{6}$/);
 export const userId = z.string().regex(/^[A-Za-z0-9_-]{22}$/);
 export const sessionId = z.coerce.number().int().positive();
 
-export const registration = z.strictObject({
-  publicKey: z.string().regex(/^[A-Za-z0-9_-]{43}$/).refine((key) => fromBase64url(key) !== null),
-  name: visibleText(24),
+/** Exactly that many characters, and in the only way of writing those bytes. */
+const base64url = (length: number) => z.string().length(length).refine((text) => fromBase64url(text) !== null);
+const ed25519Key = base64url(43);
+
+export const registration = z.strictObject({ publicKey: ed25519Key, name: visibleText(24) });
+
+/**
+ * Ed25519 and ML-DSA-44 keys together. `previous` hands over the account of a key of the first version. Without a name
+ * no account is created, only found.
+ */
+export const hybridRegistration = z.strictObject({
+  publicKey: base64url(1_792),
+  name: visibleText(24).optional(),
+  previous: z.strictObject({ publicKey: ed25519Key, signature: base64url(86) }).optional(),
 });
 
 export const friendRequest = z.strictObject({ code: friendCode });

@@ -1,9 +1,10 @@
 import { Hono } from "hono";
-import { type AppEnv, authenticate, limit, limitByIp, parse, parseJson, type User, verifiedRegistration } from "./auth";
+import { type AppEnv, authenticate, limit, limitByIp, parse, parseJson, unauthorized, upgraded, type User, userIdOf, verifiedRegistration } from "./auth";
 import { randomCode } from "./codes";
 import { ApiError, notFound } from "./errors";
 import { deletePhotos, hidePhotos } from "./photos";
 import { friendRequest, settings, summary, userId } from "./schemas";
+import { isHandOver } from "./signatures";
 
 const MAX_FRIENDS = 50;
 /** Apart from the friends, so requests nobody asked for do not take their place. */
@@ -73,16 +74,29 @@ function friendOf(row: FriendRow, records: RecordRow[]) {
 export const accounts = new Hono<AppEnv>()
   .post("/users", async (c) => {
     await limit(c.env.LIMIT_SENSITIVE, `register:${c.req.header("cf-connecting-ip") ?? "unknown"}`);
-    const { id, publicKey, name } = await verifiedRegistration(c.req.raw, c.get("body"));
-    const find = c.env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(id);
-    const existing = await find.first<User>();
+    const { keyId, isHybrid, publicKey, name, previous } = await verifiedRegistration(c.req.raw, c.get("body"));
+    const db = c.env.DB;
+    const find = isHybrid
+      ? db.prepare("SELECT u.* FROM hybrid_keys k JOIN users u ON u.id = k.user_id WHERE k.key_id = ?").bind(keyId)
+      : db.prepare("SELECT * FROM users WHERE id = ?").bind(keyId);
+    let existing = await find.first<User>();
+    if (existing && !isHybrid && !existing.public_key) throw upgraded();
+    if (!existing && previous) {
+      if (!(await isHandOver(previous, publicKey))) throw unauthorized();
+      await upgrade(db, { from: previous.publicKey, keyId, publicKey });
+      existing = await find.first<User>();
+    }
     if (existing) return c.json(accountOf(existing));
+    if (name === undefined) throw unauthorized();
 
     // Two people may draw the same code; the unique index decides and the other tries again.
     for (let attempt = 0; attempt < CODE_ATTEMPTS; attempt++) {
-      await c.env.DB.prepare("INSERT OR IGNORE INTO users (id, public_key, friend_code, name, created_at) VALUES (?, ?, ?, ?, ?)")
-        .bind(id, publicKey, `IRON-${randomCode(4)}`, name, Date.now())
-        .run();
+      await db.batch([
+        db
+          .prepare("INSERT OR IGNORE INTO users (id, public_key, friend_code, name, created_at) VALUES (?, ?, ?, ?, ?)")
+          .bind(keyId, isHybrid ? "" : publicKey, `IRON-${randomCode(4)}`, name, Date.now()),
+        ...(isHybrid ? [addHybridKey(db, keyId, "", keyId, publicKey)] : []),
+      ]);
       const created = await find.first<User>();
       if (created) return c.json(accountOf(created), 201);
     }
@@ -217,6 +231,21 @@ export const accounts = new Hono<AppEnv>()
     await c.env.DB.batch([remove.bind(me, friend), remove.bind(friend, me)]);
     return c.body(null, 204);
   });
+
+/** Only if the account exists and still has the key it is expected to have. */
+const addHybridKey = (db: D1Database, id: string, currentKey: string, keyId: string, publicKey: string): D1PreparedStatement =>
+  db
+    .prepare("INSERT OR IGNORE INTO hybrid_keys SELECT id, ?3, ?4, ?5 FROM users WHERE id = ?1 AND public_key = ?2")
+    .bind(id, currentKey, keyId, publicKey, Date.now());
+
+/** The account changes key at once and for good: the old one is erased, so it cannot be used again. */
+async function upgrade(db: D1Database, { from, keyId, publicKey }: { from: string; keyId: string; publicKey: string }): Promise<void> {
+  const id = await userIdOf(from);
+  await db.batch([
+    addHybridKey(db, id, from, keyId, publicKey),
+    db.prepare("UPDATE users SET public_key = '' WHERE id = ?1 AND EXISTS (SELECT 1 FROM hybrid_keys WHERE user_id = ?1)").bind(id),
+  ]);
+}
 
 const statusOf = (db: D1Database, me: string, friend: string): Promise<FriendRow["status"] | null> =>
   db.prepare("SELECT status FROM friendships WHERE user_id = ? AND friend_id = ?").bind(me, friend).first("status");
