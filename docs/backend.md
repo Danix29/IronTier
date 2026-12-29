@@ -110,6 +110,7 @@ Sin tarjeta ni plan de pago, pasarse de una cuota hace fallar peticiones hasta m
 
 - Por minuto: 120 peticiones por IP, 60 por usuario y 10 en registro, códigos de amigo, salas y fotos. Cloudflare aplica estos límites de forma aproximada y en cada centro de datos por separado.
 - Las acciones que crear cuentas podría multiplicar se limitan además por IP: 10 por minuto para códigos de amigo, crear salas, fotos y avisos de afluencia, y 60 para entrar en una, porque un gimnasio comparte WiFi.
+- **CPU:** el plan gratuito da 10 ms por petición. Con la firma híbrida, una lectura usa entre 1 y 3 ms y un registro, hasta 7. [Mediciones](social.md#lo-que-cuesta).
 - Por usuario: 50 amistades y, aparte, 50 solicitudes recibidas, las últimas 60 sesiones y 10 fotos activas, una por sesión.
 - Cada noche, a las 4:00 UTC, un **cron** borra las firmas caducadas y suma los avisos de afluencia del día.
 - `GET /android` pregunta a GitHub como mucho cada 5 minutos por instancia. Si GitHub no contesta, vale la última respuesta.
@@ -117,7 +118,7 @@ Sin tarjeta ni plan de pago, pasarse de una cuota hace fallar peticiones hasta m
 
 ## Despliegue
 
-Cada push a `main` que cambie `/backend` o el código que compila la app web pasa los tests, aplica las migraciones, despliega y ejecuta el smoke test. Usa dos secretos de GitHub: `CLOUDFLARE_ACCOUNT_ID` y `CLOUDFLARE_API_TOKEN`, este con los permisos *Workers Scripts: Edit*, *D1: Edit* y *Workers KV Storage: Edit* y nada más. Sin el token, el flujo avisa y no despliega. Para lanzarlo a mano: `gh workflow run backend-ci.yml`. Desde el ordenador, con sesión de Wrangler:
+Cada push a `main` que cambie `/backend` o el código que compila la app web pasa los tests, aplica las migraciones, despliega y, 90 segundos después, ejecuta el smoke test. La espera es porque en el primer minuto parte de la red aún responde con la versión anterior. Usa dos secretos de GitHub: `CLOUDFLARE_ACCOUNT_ID` y `CLOUDFLARE_API_TOKEN`, este con los permisos *Workers Scripts: Edit*, *D1: Edit* y *Workers KV Storage: Edit* y nada más. Sin el token, el flujo avisa y no despliega. Para lanzarlo a mano: `gh workflow run backend-ci.yml`. Desde el ordenador, con sesión de Wrangler:
 
 ```bash
 npm run deploy
