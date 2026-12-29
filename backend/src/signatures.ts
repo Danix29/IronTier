@@ -26,6 +26,24 @@ async function verifyEd25519(publicKey: Bytes, signature: Bytes, message: Bytes)
   }
 }
 
+/**
+ * With the ML-DSA of the runtime: the one in JavaScript took up to 20 ms of CPU on Cloudflare, and the free plan gives 10.
+ * That API may still change, so the one in JavaScript steps in when the runtime cannot do it. Both accept the same.
+ */
+async function verifyMlDsa(publicKey: Bytes, signature: Bytes, message: Bytes): Promise<boolean> {
+  const algorithm = { name: "ML-DSA-44", context: HYBRID_CONTEXT };
+  try {
+    const key = await crypto.subtle.importKey("raw-public", publicKey, algorithm, false, ["verify"]);
+    return await crypto.subtle.verify(algorithm, key, signature, message);
+  } catch {
+    try {
+      return ml_dsa44.verify(signature, message, publicKey, { context: HYBRID_CONTEXT });
+    } catch {
+      return false; // Malformed.
+    }
+  }
+}
+
 /** The only one of the apps before 0.4.0, which send no header. */
 export const CLASSIC: Scheme = { label: "irontier-v1", signatureLength: 86, verify: verifyEd25519 };
 
@@ -35,9 +53,7 @@ export const HYBRID: Scheme = {
   signatureLength: 3_312,
   verify: async (publicKey, signature, message) =>
     (await verifyEd25519(publicKey.slice(0, ED25519_KEY_BYTES), signature.slice(0, ED25519_SIGNATURE_BYTES), message)) &&
-    ml_dsa44.verify(signature.subarray(ED25519_SIGNATURE_BYTES), message, publicKey.subarray(ED25519_KEY_BYTES), {
-      context: HYBRID_CONTEXT,
-    }),
+    verifyMlDsa(publicKey.slice(ED25519_KEY_BYTES), signature.slice(ED25519_SIGNATURE_BYTES), message),
 };
 
 const SCHEMES = new Map([["ed25519+mldsa44", HYBRID]]);
