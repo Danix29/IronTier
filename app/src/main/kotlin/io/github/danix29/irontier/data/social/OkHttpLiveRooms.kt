@@ -153,7 +153,7 @@ internal class OkHttpLiveRooms @Inject constructor(
         while (true) {
             isForeground.first { it }
             retryNow.tryReceive()
-            val end = connect(code, identity) { event ->
+            val end = connect(code, currentOr(identity)) { event ->
                 failures = 0
                 wasRepeated = false
                 change { current ->
@@ -186,6 +186,13 @@ internal class OkHttpLiveRooms @Inject constructor(
             val pause = RETRY_SECONDS.getOrNull(failures++)
             if (pause == null) retryNow.receive() else withTimeoutOrNull(pause.seconds) { retryNow.receive() }
         }
+    }
+
+    /** A sync may have changed the key since the user entered. The id is the same. */
+    private suspend fun currentOr(identity: Identity): Identity = try {
+        vault.identity()
+    } catch (_: SocialException) {
+        identity
     }
 
     /** @property isPaused closed on purpose, although the app may already be in sight again. */

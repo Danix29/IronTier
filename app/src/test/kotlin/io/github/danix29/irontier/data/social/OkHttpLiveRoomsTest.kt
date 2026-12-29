@@ -1,6 +1,8 @@
 package io.github.danix29.irontier.data.social
 
 import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
 import androidx.test.core.app.ApplicationProvider
 import io.github.danix29.irontier.data.dataStoreIn
 import io.github.danix29.irontier.data.social.FakeBackend.Companion.error
@@ -25,6 +27,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
@@ -48,12 +52,14 @@ class OkHttpLiveRoomsTest {
     private val steps = StepDispatcher()
     private val scope = CoroutineScope(SupervisorJob() + steps)
     private val backend = FakeBackend()
-    private val preferences = SocialPreferences(dataStoreIn(folder))
-    private val vault = IdentityVault(preferences, FakeSeedCipher())
+    private val dataStore = dataStoreIn(folder)
+    private val preferences = SocialPreferences(dataStore)
+    private val cipher = FakeSeedCipher()
+    private val vault = IdentityVault(preferences, cipher)
     private val client = OkHttpClient()
     private val rooms = OkHttpLiveRooms(client, SocialApi(client, backend.server.url("/"), CLOCK), vault, preferences, scope)
     private val key = RecoveryKey(ByteArray(32) { 7 })
-    private val me = Identity(key.seed).id
+    private val me = ClassicIdentity(key.seed).id
     private val code = RoomCode("ABC234")
     private val path = "GET /v1/rooms/ABC234/socket"
 
@@ -121,14 +127,14 @@ class OkHttpLiveRoomsTest {
     @Test
     fun `what the others do arrives as events, and unknown messages are ignored`() = runTest {
         rooms.join(code)
-        val event = scope.async(start = CoroutineStart.UNDISPATCHED) { rooms.events.await { it is LiveEvent.SetDone } }
+        val event = scope.async(start = CoroutineStart.UNDISPATCHED) { rooms.events.first { it is LiveEvent.SetDone } }
         val socket = socket()
 
         socket.send("""{"t":"dance","u":"ana"}""")
         socket.send("nonsense")
         socket.send("""{"t":"set","ex":"back_squat","w":100,"r":5,"rir":2,"pr":true,"u":"ana"}""")
 
-        assertEquals(LiveEvent.SetDone("ana", LiveSet("back_squat", 100.0, 5, 2, true)), event.await())
+        assertEquals(LiveEvent.SetDone("ana", LiveSet("back_squat", 100.0, 5, 2, true)), flow { emit(event.await()) }.await { true })
         assertEquals(1, open { it.room.members.last().sets == 1 }.room.members.last().sets)
     }
 
@@ -145,6 +151,24 @@ class OkHttpLiveRoomsTest {
 
         assertEquals(1, open { it.isConnected }.room.members.last().sets)
         assertEquals(2, backend.requests.size)
+    }
+
+    @Test
+    fun `a key that changes with somebody in a room signs the next connection`() = runTest {
+        dataStore.edit { it.remove(booleanPreferencesKey("social_hybrid")) }
+        val updated = IdentityVault(preferences, cipher)
+        val rooms = OkHttpLiveRooms(client, SocialApi(client, backend.server.url("/"), CLOCK), updated, preferences, scope)
+        rooms.join(code)
+        val first = socket()
+
+        updated.upgraded(me)
+        first.close(1001, null)
+        rooms.state.await { it is RoomState.Open && !it.isConnected }
+        rooms.reconnect()
+        rooms.state.await { it is RoomState.Open && it.isConnected }
+
+        assertEquals(listOf(null, "ed25519+mldsa44"), backend.requests.map { it.headers["X-Auth-Alg"] })
+        rooms.leave()
     }
 
     @Test

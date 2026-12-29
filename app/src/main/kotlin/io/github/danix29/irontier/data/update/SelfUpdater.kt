@@ -33,6 +33,7 @@ internal class InstalledApp(val version: AppVersion, val isUpdatable: Boolean)
 internal class SelfUpdater(
     private val app: InstalledApp,
     private val source: ReleaseSource,
+    private val key: ReleaseKey,
     private val installer: ApkInstaller,
     private val preferences: UpdatePreferences,
     private val folder: File,
@@ -50,6 +51,7 @@ internal class SelfUpdater(
     private val mutex = Mutex()
     private val apk = File(folder, "irontier.apk")
     private val details = File(folder, "irontier.json")
+    private val signature = File(folder, "irontier.json.sig")
 
     /** When the file was last handed to Android, which takes a moment to answer. */
     private var handedOver: Instant? = null
@@ -101,11 +103,12 @@ internal class SelfUpdater(
     private suspend fun look(isManual: Boolean): CheckResult {
         if (!app.isUpdatable) return CheckResult.UP_TO_DATE
         return try {
-            val release = source.latest()
+            val manifest = source.latest()
+            val release = manifest?.release
             when {
                 release == null || release.versionCode <= installed.code -> discard()
                 !isManual && release.sha256 == preferences.rejected() -> Unit
-                release != downloaded() -> download(release)
+                release != downloaded() -> download(manifest)
             }
             preferences.checked(clock.instant())
             restore()
@@ -117,8 +120,11 @@ internal class SelfUpdater(
         }
     }
 
-    private suspend fun download(release: Release) {
+    private suspend fun download(manifest: Manifest) {
         discard()
+        val release = manifest.release
+        val proof = source.signature()
+        if (!isAuthentic(manifest, proof)) throw IOException("the manifest is not signed by the author")
         mutableState.value = UpdateState.Downloading(release.version)
         withContext(Dispatchers.IO) { if (!folder.isDirectory && !folder.mkdirs()) throw IOException("no folder for the download") }
         source.download(release, apk)
@@ -126,8 +132,14 @@ internal class SelfUpdater(
             preferences.reject(release.sha256)
             throw IOException("the file is not this app")
         }
-        withContext(Dispatchers.IO) { details.writeText(release.encode()) }
+        withContext(Dispatchers.IO) {
+            signature.writeBytes(proof)
+            details.writeBytes(manifest.bytes)
+        }
     }
+
+    private suspend fun isAuthentic(manifest: Manifest, proof: ByteArray): Boolean =
+        withContext(Dispatchers.Default) { key.isAuthentic(manifest.bytes, proof) }
 
     /** The state is always what is on the disk, whatever happened before. */
     private suspend fun restore() {
@@ -137,9 +149,11 @@ internal class SelfUpdater(
         mutableState.value = UpdateState.Ready(release.version, installsAlone)
     }
 
+    /** Null also when the signature does not match, so what is installed has always just been checked. */
     private suspend fun downloaded(): Release? = withContext(Dispatchers.IO) {
         try {
-            Release.decode(details.readText()).takeIf { apk.length() == it.bytes }
+            val manifest = Manifest(details.readBytes())
+            manifest.release.takeIf { apk.length() == it.bytes && isAuthentic(manifest, signature.readBytes()) }
         } catch (_: IOException) {
             null
         } catch (_: IllegalArgumentException) {

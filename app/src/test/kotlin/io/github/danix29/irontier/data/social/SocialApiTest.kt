@@ -25,7 +25,7 @@ import org.robolectric.RobolectricTestRunner
 class SocialApiTest {
     private val backend = FakeBackend()
     private val api = SocialApi(OkHttpClient(), backend.server.url("/"), CLOCK)
-    private val identity = Identity(ByteArray(32) { it.toByte() })
+    private val identity = ClassicIdentity(ByteArray(32) { it.toByte() })
 
     @After
     fun close() = backend.server.close()
@@ -42,6 +42,28 @@ class SocialApiTest {
         val message = "irontier-v1\nPOST\n/v1/friends?x=1\n$time\n${request.body!!.sha256().hex()}".encodeToByteArray()
         val publicKey = Base64.getUrlDecoder().decode(identity.publicKey)
         assertTrue(Ed25519.verify(Base64.getUrlDecoder().decode(signature), 0, publicKey, 0, message, 0, message.size))
+    }
+
+    @Test
+    fun `a hybrid identity says how it signs and uses the id of the account`() = runTest {
+        val hybrid = HybridIdentity(ByteArray(32) { it.toByte() }, id = "a".repeat(22))
+
+        api.send(hybrid, "POST", "/v1/rooms")
+
+        val request = backend.requests.single()
+        assertEquals("ed25519+mldsa44", request.headers["X-Auth-Alg"])
+        val (id, time, signature) = request.headers["Authorization"]!!.removePrefix("IronTier ").split(".")
+        assertEquals("a".repeat(22), id)
+        assertEquals(3_312, signature.length)
+        val message = "irontier-v2\ned25519+mldsa44\nPOST\n/v1/rooms\n$time\n${Buffer().sha256().hex()}"
+        assertTrue(isSignedBy(hybrid.publicKey, signature, message))
+    }
+
+    @Test
+    fun `the first version does not name its algorithm, as always`() = runTest {
+        api.get(identity, "/v1/feed")
+
+        assertEquals(null, backend.requests.single().headers["X-Auth-Alg"])
     }
 
     @Test
@@ -88,6 +110,7 @@ class SocialApiTest {
             error(429, "too_many_requests") to SocialError.TOO_MANY_REQUESTS,
             error(404, "unknown_code") to SocialError.UNKNOWN_CODE,
             error(400, "invalid_request") to SocialError.REJECTED,
+            error(401, "identity_upgraded") to SocialError.UNAVAILABLE,
             error(500, "internal") to SocialError.UNAVAILABLE,
             json("<html>error code: 1027</html>", 429) to SocialError.UNAVAILABLE,
             json("", 302) to SocialError.UNAVAILABLE,

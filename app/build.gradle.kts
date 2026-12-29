@@ -16,6 +16,10 @@ plugins {
 val localApiUrl: String? = providers.fileContents(rootProject.layout.projectDirectory.file("local.properties")).asText.orNull
     ?.let { text -> Properties().apply { load(text.reader()) }.getProperty("irontier.apiUrl") }
 
+/** Public half of the key that signs what is published, created by scripts/release.ps1. Without it no update is accepted. */
+val releaseKey: String = providers.fileContents(layout.projectDirectory.file("release-key.pub.pem")).asText.orNull.orEmpty()
+    .lineSequence().filterNot { it.startsWith("-----") }.joinToString("") { it.trim() }
+
 android {
     namespace = "io.github.danix29.irontier"
     compileSdk {
@@ -26,9 +30,10 @@ android {
         applicationId = "io.github.danix29.irontier"
         minSdk = 26
         targetSdk = 37
-        versionCode = 4
-        versionName = "0.3.1"
+        versionCode = 5
+        versionName = "0.4.0"
         buildConfigField("String", "API_URL", "\"https://irontier-api.dani-del-nogal.workers.dev\"")
+        buildConfigField("String", "RELEASE_KEY", "\"$releaseKey\"")
     }
 
     buildTypes {
@@ -56,7 +61,7 @@ android {
     }
 
     packaging {
-        // Post-quantum parameter tables of Bouncy Castle: only its Ed25519 is used.
+        // Tables and texts of the parts of Bouncy Castle that are not used. Ed25519 and ML-DSA have theirs in the code.
         resources.excludes += listOf("org/bouncycastle/**", "META-INF/versions/9/OSGI-INF/MANIFEST.MF")
     }
 

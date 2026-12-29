@@ -78,10 +78,13 @@ describe("download link", () => {
     expect(calls).toEqual([LATEST]);
   });
 
-  it("tells the app where the details of the latest version are", async () => {
-    const response = await SELF.fetch("https://irontier.test/android/version", { redirect: "manual" });
+  it.each([
+    ["details", "version", "irontier.json"],
+    ["signature", "signature", "irontier.json.sig"],
+  ])("tells the app where the %s of the latest version is", async (_, path, file) => {
+    const response = await SELF.fetch(`https://irontier.test/android/${path}`, { redirect: "manual" });
     expect(response.status).toBe(302);
     expect(response.headers.get("cache-control")).toBe("no-store");
-    expect(response.headers.get("location")).toBe("https://github.com/Danix29/IronTier/releases/latest/download/irontier.json");
+    expect(response.headers.get("location")).toBe(`https://github.com/Danix29/IronTier/releases/latest/download/${file}`);
   });
 });

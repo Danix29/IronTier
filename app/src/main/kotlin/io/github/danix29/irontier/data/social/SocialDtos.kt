@@ -46,8 +46,16 @@ private const val MAX_SCORE = 5.0
 @Serializable
 internal data class ErrorDto(val error: String, val now: Long? = null)
 
+/** Without a [name] the server only looks for the account. [previous] is the key of the first version that had it. */
 @Serializable
-internal data class RegistrationDto(val publicKey: String, val name: String)
+internal data class RegistrationDto(
+    val publicKey: String,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val name: String? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val previous: PreviousKeyDto? = null,
+)
+
+@Serializable
+internal data class PreviousKeyDto(val publicKey: String, val signature: String)
 
 @Serializable
 internal data class AccountDto(val id: String, val friendCode: String, val name: String, val privacy: PrivacyDto) {

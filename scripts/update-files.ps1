@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Prepares the two files of a GitHub release, irontier.apk and irontier.json, from a signed APK.
+Prepares irontier.apk and irontier.json, two of the files of a GitHub release, from a signed APK.
 .DESCRIPTION
 The installed app reads irontier.json to know whether there is a newer version and whether its download is whole.
 #>
@@ -24,3 +24,5 @@ $details = [ordered]@{
 Copy-Item $Apk (Join-Path $Destination 'irontier.apk') -Force
 # Out-File would add a byte order mark, which is not valid JSON.
 [IO.File]::WriteAllText((Join-Path $Destination 'irontier.json'), $details)
+# Of another version until sign-update.ps1 signs this one.
+Remove-Item (Join-Path $Destination 'irontier.json.sig') -ErrorAction Ignore

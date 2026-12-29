@@ -1,6 +1,6 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
-import { befriend, Client, nightly, OCCUPANCY, reportNow, session, settings, summary, webp } from "./client";
+import { befriend, Client, handOver, nightly, OCCUPANCY, reportNow, session, settings, summary, webp } from "./client";
 
 /** A full table scan would eat the daily quota of the free plan as the number of users grows. */
 describe("queries", () => {
@@ -27,6 +27,10 @@ describe("queries", () => {
     await ana.send("POST", OCCUPANCY, reportNow());
     await ana.send("GET", OCCUPANCY);
     await nightly();
+    const root = crypto.getRandomValues(new Uint8Array(32));
+    await (await Client.create(root)).joined();
+    const current = await Client.hybrid(root);
+    await current.joined("Ana", await handOver(root, current));
     await ana.send("DELETE", `/v1/friends/${luis.id}`);
     await ana.send("DELETE", "/v1/me");
     vi.restoreAllMocks();

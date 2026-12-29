@@ -41,4 +41,6 @@ export const download = new Hono<AppEnv>()
   })
   .get("/android", async (c) => c.redirect((await isPublished()) ? APK : "/?pronto", 302))
   // Number, size and checksum of the latest version, with which the app decides whether to update itself.
-  .get("/android/version", (c) => c.redirect(`${LATEST}/irontier.json`, 302));
+  .get("/android/version", (c) => c.redirect(`${LATEST}/irontier.json`, 302))
+  // ML-DSA-65 signature of that file. The app installs nothing without it.
+  .get("/android/signature", (c) => c.redirect(`${LATEST}/irontier.json.sig`, 302));

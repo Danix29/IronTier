@@ -6,6 +6,7 @@ import io.github.danix29.irontier.domain.social.SocialException
 import java.security.GeneralSecurityException
 import java.time.Clock
 import java.time.ZoneOffset
+import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -16,6 +17,11 @@ import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
+import org.bouncycastle.crypto.params.MLDSAParameters
+import org.bouncycastle.crypto.params.MLDSAPublicKeyParameters
+import org.bouncycastle.crypto.params.ParametersWithContext
+import org.bouncycastle.crypto.signers.MLDSASigner
+import org.bouncycastle.math.ec.rfc8032.Ed25519
 
 internal val CLOCK: Clock = Clock.fixed(NOW, ZoneOffset.UTC)
 
@@ -74,6 +80,19 @@ internal class FakeBackend : Dispatcher() {
             FEED to { json("""{"sessions":[]}""", etag = "W/\"b\"") },
         )
     }
+}
+
+internal fun String.fromBase64Url(): ByteArray = Base64.getUrlDecoder().decode(this)
+
+/** Whether both halves of a hybrid signature are valid, as the server requires. */
+internal fun isSignedBy(publicKey: String, signature: String, message: String): Boolean {
+    val (key, bytes, content) = Triple(publicKey.fromBase64Url(), signature.fromBase64Url(), message.encodeToByteArray())
+    val lattice = MLDSASigner().apply {
+        val parameters = MLDSAPublicKeyParameters(MLDSAParameters.ml_dsa_44, key.copyOfRange(32, key.size))
+        init(false, ParametersWithContext(parameters, "irontier-v2".encodeToByteArray()))
+        update(content, 0, content.size)
+    }
+    return Ed25519.verify(bytes, 0, key, 0, content, 0, content.size) && lattice.verifySignature(bytes.copyOfRange(64, bytes.size))
 }
 
 internal suspend fun failureOf(action: suspend () -> Unit): SocialError? = try {

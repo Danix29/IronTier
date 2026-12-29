@@ -41,6 +41,13 @@ internal class SocialPreferences @Inject constructor(private val dataStore: Data
 
     suspend fun sealedSeed(): ByteArray? = preferences.first()[SEALED_SEED]
 
+    /** False for an account of the first version whose new key the server has not accepted yet. */
+    suspend fun isHybrid(): Boolean = preferences.first()[HYBRID] ?: false
+
+    suspend fun upgraded() {
+        dataStore.edit { it[HYBRID] = true }
+    }
+
     /** Whether the server does not know the current name or privacy yet. */
     suspend fun areSettingsPending(): Boolean = preferences.first()[SETTINGS_PENDING] ?: false
 
@@ -50,6 +57,7 @@ internal class SocialPreferences @Inject constructor(private val dataStore: Data
             it[NAME] = account.name
             it[CODE] = account.code.value
             it[SEALED_SEED] = sealedSeed
+            it[HYBRID] = true
             it.write(privacy)
             it.remove(SETTINGS_PENDING)
         }
@@ -58,7 +66,7 @@ internal class SocialPreferences @Inject constructor(private val dataStore: Data
     suspend fun close() {
         dataStore.edit { preferences ->
             listOf(
-                ID, NAME, CODE, SEALED_SEED, SETTINGS_PENDING, LAST_SYNC,
+                ID, NAME, CODE, SEALED_SEED, HYBRID, SETTINGS_PENDING, LAST_SYNC,
                 HIDE_BODY_WEIGHT, HIDE_LOCATION, SHARE_PHOTOS, INVISIBLE,
             ).forEach { preferences.remove(it) }
         }
@@ -115,6 +123,7 @@ internal class SocialPreferences @Inject constructor(private val dataStore: Data
         val NAME = stringPreferencesKey("social_name")
         val CODE = stringPreferencesKey("social_code")
         val SEALED_SEED = byteArrayPreferencesKey("social_seed")
+        val HYBRID = booleanPreferencesKey("social_hybrid")
         val SETTINGS_PENDING = booleanPreferencesKey("social_settings_pending")
         val LAST_SYNC = longPreferencesKey("social_last_sync")
         val HIDE_BODY_WEIGHT = booleanPreferencesKey("social_hide_body_weight")

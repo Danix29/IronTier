@@ -51,6 +51,9 @@ class SelfUpdaterTest {
     private var release: String? = manifest(3, "0.3.0")
     private var served = apk
     private var elsewhere: String? = null
+
+    /** What is published next to the manifest: the signature of whatever it says, unless a test replaces it. */
+    private var signature: (String) -> ByteArray? = { signed(it) }
     private var now: Instant = NOW
     private val clock = object : Clock() {
         override fun instant() = now
@@ -86,6 +89,9 @@ class SelfUpdaterTest {
                 return when (request.url.encodedPath) {
                     "/android/version" -> elsewhere?.let(::redirectTo) ?: redirect("/files/irontier.json")
                     "/android" -> redirect("/files/irontier.apk")
+                    "/android/signature" -> redirect("/files/irontier.json.sig")
+                    "/files/irontier.json.sig" ->
+                        signature(release!!)?.let { MockResponse.Builder().body(Buffer().write(it)).build() } ?: MockResponse(code = 404)
                     "/files/irontier.json" -> release?.let { MockResponse(body = it) } ?: MockResponse(code = 404)
                     "/files/irontier.apk" -> MockResponse.Builder().body(Buffer().write(served)).build()
                     else -> MockResponse(code = 500)
@@ -105,6 +111,7 @@ class SelfUpdaterTest {
     private fun updater(code: Int = 2, isEnabled: Boolean = true) = SelfUpdater(
         InstalledApp(AppVersion(code, "0.2.0"), isEnabled),
         ReleaseSource(OkHttpClient(), server.url("/")),
+        MlDsaReleaseKey(KEY.spki()),
         installer,
         UpdatePreferences(store),
         downloads,
@@ -200,6 +207,59 @@ class SelfUpdaterTest {
             assertEquals(UpdateState.None, updater.state.value)
             assertEquals(0, downloads.listFiles().orEmpty().size)
         }
+    }
+
+    @Test
+    fun `nothing is downloaded unless the key of the releases signed the manifest`() = runBlocking {
+        val signatures = mapOf<String, (String) -> ByteArray?>(
+            "none" to { null },
+            "empty" to { ByteArray(0) },
+            "of another key" to { signed(it, key = keyOf(9)) },
+            "of another manifest" to { signed(manifest(3, "0.2.9")) },
+            "for another purpose" to { signed(it, context = "irontier-v2") },
+            "damaged" to { text -> signed(text).also { it[2_000] = (it[2_000] + 1).toByte() } },
+            "with something behind" to { signed(it) + 0 },
+        )
+        for ((name, wrong) in signatures) {
+            signature = wrong
+            assertEquals(name, CheckResult.FAILED, updater().check())
+        }
+        assertFalse("/android" in asked)
+
+        signature = { signed(it) }
+        assertEquals("it was not rejected for good", CheckResult.READY, updater().check())
+    }
+
+    /** Whoever could write in the cache of the app could also change the manifest that says what the file must be. */
+    @Test
+    fun `the signature is checked again before installing`() = runBlocking {
+        val updater = updater().shown()
+        val other = apk.copyOf().also { it[7] = 99 }
+        File(downloads, "irontier.apk").writeBytes(other)
+        File(downloads, "irontier.json").writeText(manifest(3, "0.3.0", sha256 = other.toByteString().sha256().hex()))
+
+        updater.install()
+        settle()
+
+        assertEquals(0, installer.installed.size)
+        assertEquals(UpdateState.None, updater.state.value)
+    }
+
+    @Test
+    fun `what a version without signatures downloaded is not trusted`() = runBlocking {
+        updater().shown()
+        assertTrue(File(downloads, "irontier.json.sig").delete())
+
+        assertEquals(CheckResult.READY, updater().check())
+
+        assertEquals("downloaded again, now signed", 2, asked.count { it == "/files/irontier.apk" })
+    }
+
+    @Test
+    fun `the signature is not even asked for without a new version`() = runBlocking {
+        updater(code = 3).check()
+
+        assertEquals(listOf("/android/version", "/files/irontier.json"), asked)
     }
 
     @Test
@@ -364,5 +424,9 @@ class SelfUpdaterTest {
         assertEquals(CheckResult.UP_TO_DATE, updater.check())
         assertEquals(emptyList<String>(), asked)
         assertTrue(updater.isAutomatic.first())
+    }
+
+    private companion object {
+        val KEY = keyOf(1)
     }
 }

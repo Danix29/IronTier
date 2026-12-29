@@ -132,7 +132,7 @@ Cada uno de los **15 grupos musculares** es una gema facetada del material de su
 
 Construido sobre **Cloudflare Workers Free Tier** (D1 + KV + Durable Objects con WebSocket Hibernation). Sin cuenta no sale ningún dato tuyo; lo único que la app pide a la red es si hay una versión nueva, y se apaga en Ajustes.
 
-- **Sin contraseñas ni correo:** tu identidad es un par **Ed25519** cifrado con una clave AES-GCM guardada en el Android Keystore. Cada petición va firmada; dispones de una clave de recuperación en base32 con pantalla protegida contra capturas.
+- **Sin contraseñas ni correo:** tu identidad es un par híbrido **Ed25519 + ML-DSA-44** (FIPS 204) cifrado con una clave AES-GCM guardada en el Android Keystore. Cada petición va firmada; dispones de una clave de recuperación en base32 con pantalla protegida contra capturas.
 - **Mecánicas entre amigos:** **Círculo** de actividad, **Duelo Versus** y comparador deslizante sobre la figura anatómica, **Coronas** por fuerza relativa (nunca por kilos brutos), **Reto semanal** del punto débil, **Fantasma offline** descargado una sola vez y **Salas en directo** con WebSocket efímero y QR.
 - **Fotos efímeras bajo demanda:** nunca se descargan solas. Máximo 600 px, 60 KB en WebP sin metadatos EXIF y borrado automático a las 48 horas.
 - **Afluencia comunitaria anónima:** si marcas *Vacío / Normal / Lleno* en el check-in con modo online activo, se agrega sin tu nombre y solo se publica a partir de 3 avisos.
@@ -202,7 +202,7 @@ flowchart LR
 ```
 
 - **`:domain`** — Kotlin puro. Modelos, estándares, 100 reglas del entrenador, nutrición, afluencia, social, casos de uso e interfaces.
-- **`:app` / `data`** — Room (con esquemas versionados y migraciones), DataStore, CameraX, GPS single-shot, alarma de descanso, copias JSON/CSV y cliente Ed25519 + OkHttp.
+- **`:app` / `data`** — Room (con esquemas versionados y migraciones), DataStore, CameraX, GPS single-shot, alarma de descanso, copias JSON/CSV y cliente Ed25519 + ML-DSA-44 sobre OkHttp.
 - **`:app` / `presentation`** — Pantallas Jetpack Compose y ViewModels. Nunca importa `data`.
 - **`:app` / `di`** — Único punto que une interfaces con implementaciones vía Hilt.
 - **`:web`** — Kotlin Multiplatform (JS) + Preact + CSS + IndexedDB + Service Worker.
@@ -355,7 +355,7 @@ Para apuntar la app de debug al servidor local, añade `irontier.apiUrl=http://1
 | [`docs/interfaz.md`](docs/interfaz.md) | Sistema visual, mapa anatómico de gemas, check-in y temporizador |
 | [`docs/movimiento.md`](docs/movimiento.md) | Fondo de veta, tiza, momentos animados y sus límites |
 | [`docs/datos.md`](docs/datos.md) | Room, migraciones no destructivas, copias JSON y exportación CSV |
-| [`docs/social.md`](docs/social.md) | Identidad Ed25519, sincronización, privacidad, duelos, fantasmas y salas |
+| [`docs/social.md`](docs/social.md) | Identidad híbrida Ed25519 + ML-DSA-44, sincronización, privacidad, duelos, fantasmas y salas |
 | [`docs/backend.md`](docs/backend.md) | API del Worker de Cloudflare, límites y despliegue |
 | [`docs/web.md`](docs/web.md) | Arquitectura Kotlin Multiplatform / Preact de la app web para iPhone |
 | [`docs/audit-checklist-v0.3.md`](docs/audit-checklist-v0.3.md) | Cifras clave y lista de verificación para auditar la v0.3.0 |

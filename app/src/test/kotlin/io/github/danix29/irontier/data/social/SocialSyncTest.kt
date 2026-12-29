@@ -2,7 +2,9 @@ package io.github.danix29.irontier.data.social
 
 import android.content.Context
 import android.graphics.Bitmap
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.byteArrayPreferencesKey
+import androidx.datastore.preferences.core.edit
 import androidx.test.core.app.ApplicationProvider
 import io.github.danix29.irontier.data.FIX
 import io.github.danix29.irontier.data.NOW
@@ -19,6 +21,7 @@ import io.github.danix29.irontier.data.repository.RoomGymProfileRepository
 import io.github.danix29.irontier.data.repository.RoomWorkoutRepository
 import io.github.danix29.irontier.data.social.FakeBackend.Companion.FEED
 import io.github.danix29.irontier.data.social.FakeBackend.Companion.FRIENDS
+import io.github.danix29.irontier.data.social.FakeBackend.Companion.PRIVATE
 import io.github.danix29.irontier.data.social.FakeBackend.Companion.REGISTER
 import io.github.danix29.irontier.data.social.FakeBackend.Companion.SESSION
 import io.github.danix29.irontier.data.social.FakeBackend.Companion.SETTINGS
@@ -34,6 +37,7 @@ import io.github.danix29.irontier.domain.social.FriendCode
 import io.github.danix29.irontier.domain.social.ObserveSnapshot
 import io.github.danix29.irontier.domain.social.RecoveryKey
 import io.github.danix29.irontier.domain.social.SnapshotFactory
+import io.github.danix29.irontier.domain.social.SocialAccount
 import io.github.danix29.irontier.domain.social.SocialError
 import io.github.danix29.irontier.domain.social.SocialPrivacy
 import io.github.danix29.irontier.domain.tier.TierCalculator
@@ -55,6 +59,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import mockwebserver3.RecordedRequest
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -472,6 +477,103 @@ class SocialSyncTest {
         account.restore(RecoveryKey.parse(written)!!, "Otro")
 
         assertEquals(before, account.account.first())
+    }
+
+    private val seed = ByteArray(32) { 7 }
+
+    /** What v0.3 left on the phone: the same seed, without a word about how it signs. */
+    private suspend fun openedWithFirstVersion(): ClassicIdentity {
+        val old = ClassicIdentity(seed)
+        preferences.open(SocialAccount(old.id, "Dani", FriendCode("IRON-7K9P")), SocialPrivacy(), cipher.encrypt(seed))
+        dataStore.edit { it.remove(booleanPreferencesKey("social_hybrid")) }
+        backend.answers[REGISTER] = { json("""{"id":"${old.id}","friendCode":"IRON-7K9P","name":"Dani","privacy":$PRIVATE}""") }
+        return old
+    }
+
+    /** As after opening the app again. */
+    private fun reopened() = IdentityVault(preferences, cipher)
+
+    private fun userOf(request: RecordedRequest) = request.headers["Authorization"]!!.removePrefix("IronTier ").substringBefore('.')
+
+    @Test
+    fun `new accounts are hybrid from the start and hand nothing over`() = runTest {
+        account.join("Dani")
+
+        assertEquals("ed25519+mldsa44", backend.requests.single().headers["X-Auth-Alg"])
+        assertFalse("previous" in backend.bodyOf(REGISTER))
+        assertTrue(reopened().identity() is HybridIdentity)
+    }
+
+    @Test
+    fun `an account of the first version changes its key with the next sync and keeps its id`() = runTest {
+        val old = openedWithFirstVersion()
+
+        circle.sync()
+        circle.sync()
+
+        assertEquals("only once, and before anything else", listOf(0), backend.calls.indices.filter { backend.calls[it] == REGISTER })
+        assertTrue(backend.requests.all { it.headers["X-Auth-Alg"] == "ed25519+mldsa44" })
+        val body = backend.bodyOf(REGISTER)
+        assertTrue(body, "\"previous\":{\"publicKey\":\"${old.publicKey}\"" in body)
+        assertFalse("without a name nothing can be created", "\"name\"" in body)
+        assertEquals("the friends know this one", old.id, userOf(backend.requests.last()))
+        assertEquals("the key on paper still works", RecoveryKey(seed).text, reopened().key().text)
+        assertEquals(old.id, reopened().identity().id)
+        assertTrue(reopened().identity() is HybridIdentity)
+    }
+
+    @Test
+    fun `without connection the old key waits, and nothing is lost`() = runTest {
+        openedWithFirstVersion()
+        val answer = backend.answers.getValue(REGISTER)
+        backend.answers[REGISTER] = { error(503, "unavailable") }
+
+        assertEquals(SocialError.UNAVAILABLE, failureOf { circle.sync() })
+        assertTrue(reopened().identity() is ClassicIdentity)
+        assertEquals("nothing else leaves", listOf(REGISTER), backend.calls)
+
+        backend.answers[REGISTER] = answer
+        circle.sync()
+        assertTrue(reopened().identity() is HybridIdentity)
+    }
+
+    @Test
+    fun `a server that refuses the new key does not leave the user without friends`() = runTest {
+        val old = openedWithFirstVersion()
+        backend.answers[REGISTER] = { error(400, "invalid_request") }
+
+        circle.sync()
+
+        assertTrue(FEED in backend.calls)
+        assertEquals(old.id, userOf(backend.requests.last()))
+        assertNull(backend.requests.last().headers["X-Auth-Alg"])
+    }
+
+    @Test
+    fun `leaving works although the phone did not hear that its key was accepted`() = runTest {
+        openedWithFirstVersion()
+        backend.answers["DELETE /v1/me"] = {
+            if (it.headers["X-Auth-Alg"] == null) error(401, "identity_upgraded") else json("", 204)
+        }
+
+        account.leave()
+
+        assertNull(account.account.first())
+    }
+
+    @Test
+    fun `a key written down with the first version restores its account`() = runTest {
+        val old = ClassicIdentity(seed)
+        backend.answers[REGISTER] = { json("""{"id":"${old.id}","friendCode":"IRON-7K9P","name":"Dani","privacy":$PRIVATE}""") }
+
+        account.restore(RecoveryKey(seed), "Dani")
+        circle.sync()
+
+        val body = backend.bodyOf(REGISTER)
+        assertTrue(body, "\"previous\":{\"publicKey\":\"${old.publicKey}\"" in body)
+        assertTrue("an unknown key opens a new account, as before", "\"name\":\"Dani\"" in body)
+        assertEquals(old.id, account.account.first()?.id)
+        assertEquals(old.id, userOf(backend.requests.last()))
     }
 
     @Test
