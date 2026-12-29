@@ -16,8 +16,9 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -46,8 +47,9 @@ class NutritionViewModelTest {
         waitFor { it.isToday }
     }
 
+    /** Waits, because on its way out the screen still uses the main dispatcher, which is about to be reset. */
     @AfterEach
-    fun close() = screen.cancel()
+    fun close() = runBlocking { screen.coroutineContext.job.cancelAndJoin() }
 
     private fun waitFor(condition: (NutritionState) -> Boolean): NutritionState =
         runBlocking { withTimeout(5_000) { viewModel.state.first { it != null && condition(it) }!! } }
