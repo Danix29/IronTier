@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.EnumSource
 
 class RankUpSceneTest {
@@ -24,6 +25,15 @@ class RankUpSceneTest {
         assertTrue(scene.left < scene.right && scene.top < scene.bottom)
         assertTrue(scene.left >= 0 && scene.right <= 200 && scene.top >= 0 && scene.bottom <= 460)
         assertEquals(200f, scene.left + scene.right, 0.1f, "both halves")
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+        "LATS, false", "TRAPS, false", "TRICEPS, false", "CALVES, false", "GLUTES, false",
+        "CHEST, true", "QUADS, true", "CORE, true",
+    )
+    fun `it is seen from the side that shows more of the muscle`(muscle: MuscleGroup, isFront: Boolean) {
+        assertEquals(isFront, RankUpScene.of(muscle, Tier.UNRANKED, Tier.BRONZE).isFront)
     }
 
     @Test
