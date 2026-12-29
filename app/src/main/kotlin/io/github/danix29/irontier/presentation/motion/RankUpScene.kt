@@ -8,6 +8,7 @@ import io.github.danix29.irontier.presentation.body.GemMaterial
 import io.github.danix29.irontier.presentation.body.contours
 import io.github.danix29.irontier.presentation.body.mix
 import io.github.danix29.irontier.presentation.body.noise
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.max
@@ -93,10 +94,13 @@ internal class RankUpScene private constructor(
         fun of(muscle: MuscleGroup, from: Tier, to: Tier): RankUpScene {
             fun paths(side: List<Pair<MuscleGroup, String>>) = side.filter { it.first == muscle }.map { it.second }
             val front = paths(BodyPaths.front)
-            val paths = front.ifEmpty { paths(BodyPaths.back) }
+            val back = paths(BodyPaths.back)
+            // Some muscles show on both sides, but only as a sliver on one of them.
+            val isFront = area(front) >= area(back)
+            val paths = if (isFront) front else back
             val points = paths.flatMap(::contours).flatten()
             return RankUpScene(
-                isFront = front.isNotEmpty(),
+                isFront = isFront,
                 paths = paths,
                 old = GemMaterial.of(from),
                 new = GemMaterial.of(to),
@@ -105,6 +109,13 @@ internal class RankUpScene private constructor(
                 bottom = points.maxOf { it.y },
             )
         }
+
+        private fun area(paths: List<String>): Float = paths.flatMap(::contours).sumOf { line ->
+            abs(line.indices.sumOf { i ->
+                val next = line[(i + 1) % line.size]
+                (line[i].x * next.y - next.x * line[i].y).toDouble()
+            })
+        }.toFloat() / 2
 
         /** How far the gem trembles: more and more until it breaks, and then it calms down. */
         fun shake(time: Float): Float =
