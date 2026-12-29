@@ -9,6 +9,7 @@ import dagger.hilt.components.SingletonComponent
 import io.github.danix29.irontier.BuildConfig
 import io.github.danix29.irontier.data.update.InstallListener
 import io.github.danix29.irontier.data.update.InstalledApp
+import io.github.danix29.irontier.data.update.MlDsaReleaseKey
 import io.github.danix29.irontier.data.update.PackageApkInstaller
 import io.github.danix29.irontier.data.update.ReleaseSource
 import io.github.danix29.irontier.data.update.SelfUpdater
@@ -42,6 +43,7 @@ internal object UpdateModule {
             isUpdatable = !BuildConfig.DEBUG || !baseUrl.isHttps,
         ),
         ReleaseSource(client, baseUrl),
+        MlDsaReleaseKey(BuildConfig.RELEASE_KEY),
         installer,
         preferences,
         File(context.cacheDir, "update"),

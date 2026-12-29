@@ -34,12 +34,16 @@ internal data class Release(val versionCode: Int, val versionName: String, val b
 
     val version get() = AppVersion(versionCode, versionName)
 
-    fun encode(): String = ReleaseJson.encodeToString(serializer(), this)
-
     companion object {
         /** @throws IllegalArgumentException when it is not a release. */
         fun decode(text: String): Release = ReleaseJson.decodeFromString(serializer(), text)
     }
+}
+
+/** Exactly as published, because the signature covers its bytes. */
+internal class Manifest(val bytes: ByteArray) {
+    /** @throws IllegalArgumentException when it is not a release. */
+    val release: Release = Release.decode(bytes.decodeToString())
 }
 
 /**
@@ -53,19 +57,27 @@ internal class ReleaseSource(client: OkHttpClient, private val baseUrl: HttpUrl)
         .build()
 
     /** Null when nothing has been published. */
-    suspend fun latest(): Release? = get("android/version") { response ->
+    suspend fun latest(): Manifest? = get("android/version") { response ->
         if (response.code == 404) return@get null
         val source = response.successfulBody().source()
         if (source.request(MAX_MANIFEST_BYTES + 1)) throw IOException("the manifest is too long")
         try {
-            Release.decode(source.readUtf8())
+            Manifest(source.readByteArray())
         } catch (error: IllegalArgumentException) { // Also covers SerializationException.
             throw IOException("invalid manifest", error)
         }
     }
 
+    /** Apart from the manifest: with it inside, the versions that do not know it would find the manifest too long. */
+    suspend fun signature(): ByteArray = get("android/signature") { response ->
+        val source = response.successfulBody().source()
+        if (source.request(SIGNATURE_BYTES + 1L)) throw IOException("the signature is too long")
+        source.readByteArray()
+    }
+
     /**
-     * Leaves [target] whole or not at all. Who signed it is checked later: this only catches broken downloads.
+     * Leaves [target] whole or not at all. Who signed the APK is checked later: this only makes sure that it is the one
+     * of the manifest.
      */
     suspend fun download(release: Release, target: File) = get("android") { response ->
         val partial = File(target.path + ".part")

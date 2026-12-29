@@ -13,4 +13,6 @@ dist/
 # Signing material must never be committed
 *.jks
 *.keystore
+*.pem
+!*.pub.pem
 keystore.properties
