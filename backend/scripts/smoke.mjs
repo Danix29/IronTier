@@ -3,7 +3,8 @@
  * Creates two throwaway accounts, uses every storage and deletes them at the end.
  */
 import assert from "node:assert/strict";
-import { createHash, generateKeyPairSync, sign } from "node:crypto";
+import { createHash, createPrivateKey, createPublicKey, hkdfSync, randomBytes, sign } from "node:crypto";
+import { ml_dsa44 } from "@noble/post-quantum/ml-dsa.js";
 
 const base = (process.argv[2] ?? "http://127.0.0.1:8787").replace(/\/$/, "");
 const steps = [];
@@ -22,28 +23,55 @@ const settled = async (path, options) => {
   }
 };
 
+const sha256 = (bytes) => createHash("sha256").update(bytes).digest();
+
+function ed25519(seed) {
+  const pkcs8 = Buffer.concat([Buffer.from("302e020100300506032b657004220420", "hex"), seed]);
+  const key = createPrivateKey({ key: pkcs8, format: "der", type: "pkcs8" });
+  return { publicKey: createPublicKey(key).export({ type: "spki", format: "der" }).subarray(-32), sign: (message) => sign(null, message, key) };
+}
+
+/** Ed25519 alone, as the apps before 0.4.0. */
+const classicSigner = (root) => ({ label: "irontier-v1", headers: {}, ...ed25519(root) });
+
+/** Ed25519 and ML-DSA-44, both derived from the same root. */
+function hybridSigner(root) {
+  const derive = (algorithm) => Buffer.from(hkdfSync("sha256", root, "irontier-identity-v2", algorithm, 32));
+  const classic = ed25519(derive("ed25519"));
+  const lattice = ml_dsa44.keygen(derive("ml-dsa-44"));
+  const context = Buffer.from("irontier-v2");
+  return {
+    label: "irontier-v2\ned25519+mldsa44",
+    headers: { "x-auth-alg": "ed25519+mldsa44" },
+    publicKey: Buffer.concat([classic.publicKey, lattice.publicKey]),
+    sign: (message) => Buffer.concat([classic.sign(message), ml_dsa44.sign(message, lattice.secretKey, { context })]),
+  };
+}
+
 class Client {
-  constructor(name) {
+  constructor(name, signerOf) {
     this.name = name;
-    const { publicKey, privateKey } = generateKeyPairSync("ed25519");
-    this.privateKey = privateKey;
-    const raw = publicKey.export({ type: "spki", format: "der" }).subarray(-32);
-    this.publicKey = raw.toString("base64url");
-    this.id = createHash("sha256").update(raw).digest("base64url").slice(0, 22);
+    this.root = randomBytes(32);
+    this.use(signerOf(this.root));
+  }
+
+  use(signer) {
+    this.signer = signer;
+    this.publicKey = signer.publicKey.toString("base64url");
+    this.id = sha256(signer.publicKey).toString("base64url").slice(0, 22);
   }
 
   authorization(method, path, body) {
     const time = Date.now();
-    const digest = createHash("sha256").update(body).digest("hex");
-    const signature = sign(null, Buffer.from(["irontier-v1", method, path, time, digest].join("\n")), this.privateKey);
-    return `IronTier ${this.id}.${time}.${signature.toString("base64url")}`;
+    const message = [this.signer.label, method, path, time, sha256(body).toString("hex")].join("\n");
+    return `IronTier ${this.id}.${time}.${this.signer.sign(Buffer.from(message)).toString("base64url")}`;
   }
 
   async send(method, path, body, expected = 200, headers = {}) {
     const bytes = body === undefined ? Buffer.alloc(0) : Buffer.isBuffer(body) ? body : Buffer.from(JSON.stringify(body));
     const response = await fetch(base + path, {
       method,
-      headers: { authorization: this.authorization(method, path, bytes), ...headers },
+      headers: { authorization: this.authorization(method, path, bytes), ...this.signer.headers, ...headers },
       body: body === undefined ? undefined : bytes,
     });
     if (response.status !== expected) {
@@ -57,9 +85,30 @@ class Client {
     this.friendCode = account.friendCode;
   }
 
+  /** What the app does after updating: another key for the same account. */
+  async upgrade() {
+    const [old, id] = [this.signer, this.id];
+    this.use(hybridSigner(this.root));
+    const previous = {
+      publicKey: old.publicKey.toString("base64url"),
+      signature: old.sign(Buffer.from(`irontier-upgrade\n${this.publicKey}`)).toString("base64url"),
+    };
+    try {
+      const account = await (await this.send("POST", "/v1/users", { publicKey: this.publicKey, previous })).json();
+      assert.deepEqual([account.id, account.friendCode], [id, this.friendCode], "the account must be the same");
+    } catch (error) {
+      this.use(old); // Or the account could not be deleted at the end.
+      throw error;
+    }
+    this.id = id;
+    return old;
+  }
+
   join(code) {
     const path = `/v1/rooms/${code}/socket`;
-    const socket = new WebSocket(base.replace(/^http/, "ws") + path, { headers: { authorization: this.authorization("GET", path, "") } });
+    const socket = new WebSocket(base.replace(/^http/, "ws") + path, {
+      headers: { authorization: this.authorization("GET", path, ""), ...this.signer.headers },
+    });
     const received = [];
     const waiting = [];
     socket.onmessage = ({ data }) => {
@@ -92,7 +141,7 @@ function webp(size) {
   return bytes;
 }
 
-const [ana, luis] = [new Client("Smoke A"), new Client("Smoke B")];
+const [ana, luis] = [new Client("Smoke A", classicSigner), new Client("Smoke B", hybridSigner)];
 const now = Date.now();
 const privacy = { hideBodyWeight: true, hideLocation: true, sharePhotos: true, invisible: false };
 const summary = {
@@ -120,15 +169,28 @@ try {
     assert.equal(link.status, 302);
     const version = await settled("/android/version", { redirect: "manual" });
     assert.match(version.headers.get("location"), /irontier\.json$/);
+    const signature = await settled("/android/signature", { redirect: "manual" });
+    assert.match(signature.headers.get("location"), /irontier\.json\.sig$/);
     return link.headers.get("location").startsWith("https://github.com/") ? "APK published" : "APK not published yet";
   });
-  await step("registers with Ed25519 (D1 write)", async () => {
+  await step("registers with each kind of key (D1 write)", async () => {
     await ana.register();
     await luis.register();
   });
   await step("friend request and acceptance", async () => {
     await ana.send("POST", "/v1/friends", { code: luis.friendCode }, 201);
     await luis.send("POST", `/v1/friends/${ana.id}/accept`, undefined, 204);
+  });
+  await step("an old account changes to a hybrid key for good", async () => {
+    const old = await ana.upgrade();
+    const current = ana.signer;
+    ana.signer = old;
+    try {
+      const refusal = await ana.send("GET", "/v1/friends", undefined, 401);
+      assert.equal((await refusal.json()).error, "identity_upgraded");
+    } finally {
+      ana.signer = current;
+    }
   });
   await step("sync and authenticated read (D1)", async () => {
     await ana.send("PUT", "/v1/me", { name: ana.name, privacy }, 204);
