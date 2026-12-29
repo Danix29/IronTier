@@ -127,6 +127,11 @@ jobs:
         if: steps.token.outputs.present
         run: npm run deploy
 
+      # For about a minute, part of the network still answers with the previous version.
+      - name: Wait for the previous version to retire
+        if: steps.token.outputs.present
+        run: sleep 90
+
       - name: Smoke test against production
         if: steps.token.outputs.present
         run: npm run smoke -- https://irontier-api.dani-del-nogal.workers.dev
