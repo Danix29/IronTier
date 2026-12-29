@@ -1,6 +1,8 @@
 name = "irontier-api"
 main = "src/index.ts"
 compatibility_date = "2026-12-01"
+# ML-DSA in crypto.subtle.
+compatibility_flags = ["webcrypto_modern_algorithms"]
 workers_dev = true
 preview_urls = false
 
