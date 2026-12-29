@@ -33,7 +33,7 @@ Mapa anatómico de gemas por rango, entrenador determinista de 100 reglas, previ
 
 </div>
 
-> **Estado actual:** **v0.3.0**, con fondo vivo y movimiento, pendiente de firma. Incluye la v0.2.0, que no se publicó. La **v0.1.0** es la última versión firmada.<br />
+> **Estado actual:** **v0.3.0**, firmada y [publicada](https://github.com/Danix29/IronTier/releases/latest). Trae fondo vivo y movimiento, e incluye la v0.2.0, que no se publicó.<br />
 > Funciona **100 % sin conexión**, sin cuenta, sin anuncios y sin suscripciones. Competir con amigos es opcional y viene **apagado por defecto**.
 
 ---
