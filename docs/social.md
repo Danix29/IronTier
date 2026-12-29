@@ -67,6 +67,19 @@ Esta petición va sin nombre, y así el servidor solo puede encontrar una cuenta
 - El algoritmo forma parte del mensaje firmado y ML-DSA usa además el contexto `irontier-v2`. Quitar la cabecera o media firma no convierte una petición v2 en una v1.
 - Un algoritmo desconocido recibe `unsupported_algorithm`. Añadir otro es una entrada más en `SCHEMES`, en el servidor, y otra implementación de `Identity`, en la app.
 
+### Lo que cuesta
+
+Medido en producción el 30 de diciembre de 2026 con `GET /v1/friends`, 28 peticiones de cada tipo. El plan gratuito da 10 ms de CPU por petición:
+
+| | Mediana | p95 | Máximo |
+|---|---|---|---|
+| CPU con v1 | 1 ms | 2 ms | 2 ms |
+| CPU con v2 | 2 ms | 3 ms | 3 ms |
+| Ida y vuelta con v1 | 89 ms | 106 ms | |
+| Ida y vuelta con v2 | 92 ms | 111 ms | |
+
+ML-DSA se verifica con el WebCrypto nativo de Workers (`webcrypto_modern_algorithms`). La primera versión usaba `@noble/post-quantum`, en JavaScript: llegó a 15 ms en esa misma ruta, y a 20 ms en un nodo recién arrancado. Se conserva de respaldo, porque Cloudflare avisa de que su API puede cambiar. Si un día entra en juego, algunas peticiones podrían pasar del límite.
+
 ### Límites
 
 - **Dos móviles con la misma cuenta:** cuando uno migra, el que tenga una app anterior a la v0.4.0 pierde el modo online hasta actualizarse.
