@@ -119,7 +119,7 @@ Each of the **15 muscle groups** is rendered as a faceted gem matching its stren
 | **Gym crowd forecasting** | Embedded editable profile (*Basic-Fit Calle Hilados*, Spain) with station capacity and hourly curve—no scraping. Scores today's routine (`Optimal`, `Moderate`, `Crowded`) and suggests substitutes not sharing a busy station. |
 | **Verified check-in & Doze-safe rest** | CameraX captures straight to memory (zero gallery permission), compresses to WebP, and triggers a **single-shot GPS reading** (`getCurrentLocation()`), rejecting mock, stale (> 2 min), coarse (> 200 m), or distant (> 150 m) fixes. `AlarmRestTimer` schedules one `AlarmManager.setAlarmClock()` alarm—no foreground service or wake locks. |
 | **Nutrition & scaled recipes** | Mifflin-St Jeor / Katch-McArdle BMR, safe floors for minors or low BMI, local food catalog, favorites, `+250 / +500 / +750 ml` hydration buttons, CSV export, and *What should I eat?* dynamic gram scaling. |
-| **Optional social (off by default)** | Built on **Cloudflare Workers Free Tier** (D1 + KV + Durable Objects). Passwordless **Ed25519** keypair wrapped with Android Keystore AES-GCM, Versus duels, relative-strength crowns, weekly weak-point challenges, offline ghosts, ephemeral WebSocket rooms, and 48 h ≤ 60 KB EXIF-free WebP photos. |
+| **Optional social (off by default)** | Built on **Cloudflare Workers Free Tier** (D1 + KV + Durable Objects). Passwordless hybrid **Ed25519 + ML-DSA-44** (FIPS 204) keypair wrapped with Android Keystore AES-GCM, Versus duels, relative-strength crowns, weekly weak-point challenges, offline ghosts, ephemeral WebSocket rooms, and 48 h ≤ 60 KB EXIF-free WebP photos. |
 | **Native Android + iPhone PWA** | `:web` compiles the **exact same `:domain` and `ViewModel` code** to JavaScript via Kotlin Multiplatform + Preact. `EngineReportTest` asserts **byte-for-byte parity** between JVM and JS (~320 KB compressed, offline-first). |
 
 | Default privacy setting | Default | Effect |
@@ -175,7 +175,7 @@ flowchart LR
 ```
 
 - **`:domain`** — pure Kotlin/JVM models, strength standards, 100-rule coach, nutrition, crowd model, social rules, and repository interfaces.
-- **`:app` / `data`** — Room (versioned schemas & migrations), DataStore, CameraX, single-shot GPS, exact alarm timer, JSON/CSV backups, Ed25519 + OkHttp client.
+- **`:app` / `data`** — Room (versioned schemas & migrations), DataStore, CameraX, single-shot GPS, exact alarm timer, JSON/CSV backups, Ed25519 + ML-DSA-44 client over OkHttp.
 - **`:app` / `presentation`** — Jetpack Compose screens and ViewModels (never imports `data`).
 - **`:web`** — Kotlin Multiplatform (JS) + Preact + IndexedDB + Service Worker.
 - **`/backend`** — Cloudflare Worker (TypeScript) using D1, KV (48 h WebP photos), and Durable Objects (live rooms).
@@ -212,7 +212,7 @@ npm test
 | [`docs/interfaz.md`](docs/interfaz.md) | Visual system, gem anatomical map, check-in flow, and rest timer |
 | [`docs/movimiento.md`](docs/movimiento.md) | Live background veining, chalk effects, motion budgets, and limits |
 | [`docs/datos.md`](docs/datos.md) | Room schema, non-destructive migrations, JSON backups, and CSV export |
-| [`docs/social.md`](docs/social.md) | Ed25519 identity, sync, privacy toggles, duels, ghosts, and live rooms |
+| [`docs/social.md`](docs/social.md) | Hybrid Ed25519 + ML-DSA-44 identity, sync, privacy toggles, duels, ghosts, and live rooms |
 | [`docs/backend.md`](docs/backend.md) | Cloudflare Worker API, quotas, and deployment |
 | [`docs/web.md`](docs/web.md) | Kotlin Multiplatform / Preact architecture for the iPhone web app |
 | [`docs/audit-checklist-v0.3.md`](docs/audit-checklist-v0.3.md) | Key figures and audit checklist for v0.3.0 |

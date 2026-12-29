@@ -36,19 +36,25 @@ Solo la build de debug acepta HTTP, y solo hacia `127.0.0.1`.
 
 ## Autenticación
 
-No hay contraseñas ni proveedores externos. Cada móvil crea un par de claves **Ed25519** y firma todas las peticiones, también la apertura del WebSocket:
+No hay contraseñas ni proveedores externos. Cada móvil firma todas las peticiones, también la apertura del WebSocket. Desde la v0.4.0, con **Ed25519 y ML-DSA-44** a la vez:
 
 ```
+X-Auth-Alg: ed25519+mldsa44
 Authorization: IronTier <id>.<milisegundos>.<firma base64url>
 
-firma = Ed25519(clave privada, "irontier-v1\n" + método + "\n" + ruta y query + "\n" + milisegundos + "\n" + hex(SHA-256(cuerpo)))
-id    = base64url(SHA-256(clave pública))[0..22]
+mensaje = "irontier-v2\ned25519+mldsa44\n" + método + "\n" + ruta y query + "\n" + milisegundos + "\n" + hex(SHA-256(cuerpo))
+firma   = Ed25519(mensaje) || ML-DSA-44(mensaje, contexto = "irontier-v2")
+clave   = clave Ed25519 || clave ML-DSA-44
+id      = base64url(SHA-256(clave))[0..22]
 ```
 
+Las apps anteriores no envían `X-Auth-Alg`. Firman solo con Ed25519 un mensaje que empieza por `irontier-v1\n` y sigue con el método. El servidor las acepta mientras la cuenta no haya cambiado de clave. Por qué es híbrida, sus tamaños y cómo se migra: [social.md](social.md#identidad).
+
 - El identificador sale de la clave, así que nadie puede registrar el de otra persona. Registrar otra vez la misma clave devuelve la misma cuenta: así funciona la recuperación.
+- Una cuenta que viene de la primera versión conserva su id, que salía de la clave antigua. La nueva está en `hybrid_keys` y `users.public_key` queda vacía.
 - El servidor solo guarda la clave pública. Una copia robada de D1 no permite suplantar a nadie.
 - Se rechazan firmas con más de 2 minutos de desfase (`clock_skew`). La respuesta lleva la hora del servidor y la app se corrige sola.
-- Cada firma de escritura vale **una vez**: `used_signatures` la recuerda mientras seguiría siendo válida y una copia recibe `replayed`. Solo se acepta su escritura canónica: en base64url, 16 textos distintos darían la misma firma.
+- Cada firma de escritura vale **una vez**: `used_signatures` la recuerda mientras seguiría siendo válida y una copia recibe `replayed`. En v1 solo se acepta su escritura canónica: en base64url, 16 textos distintos darían la misma firma. En v2 se recuerda un resumen de la petición firmada, 43 caracteres en vez de 3.312, porque ML-DSA da una firma distinta cada vez.
 
 ## API
 
@@ -56,7 +62,7 @@ Los errores son `{"error": "<código>"}`. Las lecturas de JSON llevan `ETag` y r
 
 | Ruta | Qué hace |
 |---|---|
-| `POST /v1/users` | Registra la clave pública y asigna el código `IRON-XXXX`. Si ya existía, devuelve la cuenta con su privacidad |
+| `POST /v1/users` | Registra la clave pública y asigna el código `IRON-XXXX`. Si ya existía, devuelve la cuenta con su privacidad. Con `previous` cambia la clave de una cuenta v1; sin `name` no crea ninguna |
 | `PUT /v1/me` | Cambia el nombre y los ajustes de privacidad |
 | `PUT /v1/me/summary` | Sincroniza Tiers, volumen semanal, racha y récords |
 | `DELETE /v1/me` | Borra la cuenta y todo lo que compartió |
@@ -70,6 +76,7 @@ Los errores son `{"error": "<código>"}`. Las lecturas de JSON llevan `ETag` y r
 | `GET /v1/gyms/:id/occupancy`, `POST` | Afluencia media por hora, o un aviso nuevo |
 | `GET /android` | Lleva al APK de la última release de GitHub. Sin firma. Si aún no hay, vuelve a la página y lo dice |
 | `GET /android/version` | Lleva a `irontier.json`, con el que la app decide si se actualiza. Sin firma |
+| `GET /android/signature` | Lleva a `irontier.json.sig`, la firma ML-DSA-65 de ese archivo |
 | `POST /v1/rooms`, `GET /v1/rooms/:code/socket` | Crea una sala o entra en ella |
 
 ## Salas en directo
@@ -117,4 +124,4 @@ npm run deploy
 npm run smoke -- https://<worker>.workers.dev
 ```
 
-El smoke test crea dos cuentas, usa todos los servicios y las borra al terminar.
+El smoke test crea dos cuentas, una v1 que migra y otra v2, usa todos los servicios y las borra al terminar.
