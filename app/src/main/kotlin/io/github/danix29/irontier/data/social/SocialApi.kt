@@ -62,6 +62,10 @@ internal class SocialApi @Inject constructor(
     suspend fun send(identity: Identity, method: String, path: String, webp: ByteArray): ApiResponse =
         send(identity, method, path, webp.toRequestBody(WEBP), etag = null)
 
+    /** Creates the account of a key or finds the one it has. */
+    suspend fun register(key: HybridIdentity, registration: RegistrationDto): AccountDto =
+        decodeOrThrow(AccountDto.serializer(), send(key, "POST", "/v1/users", RegistrationDto.serializer(), registration).body)
+
     /** The opening of a WebSocket is a signed GET like any other. */
     suspend fun signed(
         identity: Identity,
@@ -74,12 +78,15 @@ internal class SocialApi @Inject constructor(
         val target = url.encodedPath + url.encodedQuery?.let { "?$it" }.orEmpty()
         val time = clock.millis() + clockOffsetMillis
         val digest = sha256(body?.let { okio.Buffer().also(it::writeTo).readByteArray() } ?: ByteArray(0)).toHexString()
-        val signature = identity.sign("irontier-v1\n$method\n$target\n$time\n$digest".encodeToByteArray())
+        val signature = identity.sign("${identity.label}\n$method\n$target\n$time\n$digest".encodeToByteArray())
         Request.Builder()
             .url(url)
             .method(method, body)
             .header("Authorization", "IronTier ${identity.id}.$time.${signature.toBase64Url()}")
-            .apply { if (etag != null) header("If-None-Match", etag) }
+            .apply {
+                identity.algorithm?.let { header("X-Auth-Alg", it) }
+                if (etag != null) header("If-None-Match", etag)
+            }
             .build()
     }
 
@@ -99,6 +106,8 @@ internal class SocialApi @Inject constructor(
         return SocialException(
             when (code) {
                 "unauthorized" -> SocialError.IDENTITY_LOST
+                // The next sync finds out that the new key was accepted.
+                "identity_upgraded" -> SocialError.UNAVAILABLE
                 "too_many_requests" -> SocialError.TOO_MANY_REQUESTS
                 "own_code" -> SocialError.OWN_CODE
                 "unknown_code" -> SocialError.UNKNOWN_CODE

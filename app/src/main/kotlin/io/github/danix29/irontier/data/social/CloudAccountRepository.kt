@@ -10,7 +10,9 @@ import io.github.danix29.irontier.domain.social.SocialException
 import io.github.danix29.irontier.domain.social.SocialPrivacy
 import io.github.danix29.irontier.domain.social.visibleName
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
 
 internal class CloudAccountRepository @Inject constructor(
     private val preferences: SocialPreferences,
@@ -23,27 +25,24 @@ internal class CloudAccountRepository @Inject constructor(
     override val account: Flow<SocialAccount?> = preferences.account
     override val privacy: Flow<SocialPrivacy> = preferences.privacy
 
-    override suspend fun join(name: String) = register(vault.newKey(), name)
+    override suspend fun join(name: String) = register(vault.newKey(), name, isRestored = false)
 
-    override suspend fun restore(key: RecoveryKey, name: String) = register(key, name)
+    override suspend fun restore(key: RecoveryKey, name: String) = register(key, name, isRestored = true)
 
     override suspend fun recoveryKey(): RecoveryKey = vault.key()
 
     /**
      * The server gives back the existing account when it already knows the key, and creates it with everything private
-     * otherwise. Either way it is the one who knows the privacy: sending the one of this phone would replace it.
+     * otherwise. A key written down may be of the first version, so it also proves that one is of the user. The server
+     * is always the one who knows the privacy: sending the one of this phone would replace it.
      */
-    private suspend fun register(key: RecoveryKey, name: String) {
+    private suspend fun register(key: RecoveryKey, name: String, isRestored: Boolean) {
         val visible = nameOrThrow(name)
-        val identity = Identity(key.seed)
-        val response = api.send(
-            identity,
-            "POST",
-            "/v1/users",
-            RegistrationDto.serializer(),
-            RegistrationDto(identity.publicKey, visible),
-        )
-        val account = decodeOrThrow(AccountDto.serializer(), response.body)
+        val (identity, previous) = withContext(Dispatchers.Default) {
+            val identity = HybridIdentity(key.seed)
+            identity to if (isRestored) ClassicIdentity(key.seed).handOver(identity.publicKey) else null
+        }
+        val account = api.register(identity, RegistrationDto(identity.publicKey, visible, previous))
         vault.keep(key, account.toDomain(), account.privacy.toDomain())
     }
 
@@ -66,6 +65,7 @@ internal class CloudAccountRepository @Inject constructor(
         rooms.leave()
         sender.exclusively {
             try {
+                upgradeIdentity() // The server may have accepted the new key without this phone hearing it.
                 api.send(vault.identity(), "DELETE", "/v1/me")
             } catch (error: SocialException) {
                 // Nothing left to delete with a key that is lost or that the server does not know.

@@ -44,13 +44,37 @@ internal class SocialSender @Inject constructor(
 
     suspend fun <T> exclusively(action: suspend SocialSender.() -> T): T = mutex.withLock { action() }
 
+    /** With the name and the privacy goes, once, the new key of an account of the first version. */
     suspend fun sendSettings() {
+        upgradeIdentity()
         if (!preferences.areSettingsPending()) return
         val account = preferences.account.first() ?: return
         val privacy = preferences.privacy.first()
         val settings = SettingsDto(account.name, privacy)
         api.send(vault.identity(), "PUT", "/v1/me", SettingsDto.serializer(), settings)
         preferences.settingsSent(account.name, privacy)
+    }
+
+    /**
+     * The server changes the key and keeps the account. If the answer is lost, asking again gives the same one. A refusal
+     * for any other reason leaves things as they were: the old key is still valid until the server accepts the new one.
+     */
+    suspend fun upgradeIdentity() {
+        val account = preferences.account.first() ?: return
+        if (preferences.isHybrid()) return
+        val seed = vault.key().seed
+        val (key, registration) = withContext(Dispatchers.Default) {
+            val key = HybridIdentity(seed)
+            key to RegistrationDto(key.publicKey, previous = ClassicIdentity(seed).handOver(key.publicKey))
+        }
+        try {
+            api.register(key, registration)
+        } catch (error: SocialException) {
+            if (error.error in WORTH_REPEATING) throw error
+            Log.w(TAG, "the server refused the new key: ${error.error}")
+            return
+        }
+        vault.upgraded(account.id)
     }
 
     /** Sessions first: they are what friends are waiting for. */

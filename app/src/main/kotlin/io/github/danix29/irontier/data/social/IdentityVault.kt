@@ -11,6 +11,7 @@ import java.security.SecureRandom
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 /** Creates, keeps and forgets the key pair of the user. */
@@ -22,16 +23,33 @@ internal class IdentityVault @Inject constructor(
     @Volatile
     private var current: Identity? = null
 
-    fun newKey() = RecoveryKey(ByteArray(Identity.SEED_BYTES).also(SecureRandom()::nextBytes))
+    fun newKey() = RecoveryKey(ByteArray(SEED_BYTES).also(SecureRandom()::nextBytes))
 
     /** Keeps an identity that the server has already accepted, with the privacy it has there. */
     suspend fun keep(key: RecoveryKey, account: SocialAccount, privacy: SocialPrivacy = SocialPrivacy()) {
         val sealed = withContext(Dispatchers.IO) { guarded { cipher.encrypt(key.seed) } }
         preferences.open(account, privacy, sealed)
-        current = Identity(key.seed)
+        current = identityOf(key, account.id)
     }
 
-    suspend fun identity(): Identity = current ?: Identity(key().seed).also { current = it }
+    suspend fun identity(): Identity = current ?: open().also { current = it }
+
+    private suspend fun open(): Identity {
+        val key = key()
+        val id = preferences.account.first()?.id
+        return if (id != null && preferences.isHybrid()) identityOf(key, id) else ClassicIdentity(key.seed)
+    }
+
+    /** The server has accepted the hybrid key of an account of the first version, which keeps its id. */
+    suspend fun upgraded(id: String) {
+        val identity = identityOf(key(), id)
+        preferences.upgraded()
+        current = identity
+    }
+
+    /** Deriving the keys takes a few milliseconds. */
+    private suspend fun identityOf(key: RecoveryKey, id: String) =
+        withContext(Dispatchers.Default) { HybridIdentity(key.seed, id) }
 
     suspend fun key(): RecoveryKey {
         val sealed = preferences.sealedSeed() ?: throw SocialException(SocialError.IDENTITY_LOST)
