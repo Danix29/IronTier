@@ -16,15 +16,30 @@ function Get-OpenSsl {
     throw 'OpenSSL 3.5 or later is needed to sign updates. It comes with Git for Windows: winget upgrade Git.Git'
 }
 
-<# Leaves the private key encrypted (scrypt and AES-256) in $Key and the public one in $PublicKey. #>
+<#
+Leaves the private key encrypted (scrypt and AES-256) in $Key and the public one in $PublicKey, or neither of them.
+OpenSSL only hides the password being typed when nothing is piped into it, so the key goes from one command to the next
+in a file, encrypted with a random password that is never written.
+#>
 function New-UpdateKey([string]$Key, [string]$PublicKey, [string[]]$PasswordOptions = @()) {
+    if (Test-Path $Key) { throw "$Key already exists." }
     $openssl = Get-OpenSsl
     New-Item -ItemType Directory -Force (Split-Path $Key) | Out-Null
-    # The key only reaches the disk already encrypted.
-    $plain = & $openssl genpkey -algorithm ML-DSA-65
-    if ($LASTEXITCODE -ne 0) { throw 'The key could not be created.' }
-    $plain | & $openssl pkcs8 -topk8 -scrypt -v2 aes-256-cbc -out $Key @PasswordOptions
-    if ($LASTEXITCODE -ne 0) { throw 'The key could not be saved.' }
-    $plain | & $openssl pkey -pubout -out $PublicKey
-    if ($LASTEXITCODE -ne 0) { throw 'The public key could not be saved.' }
+    $draft = "$Key.tmp"
+    $isDone = $false
+    $env:IRONTIER_DRAFT = & $openssl rand -hex 32
+    try {
+        if ("$env:IRONTIER_DRAFT".Length -ne 64) { throw 'The key could not be created.' }
+        & $openssl genpkey -quiet -algorithm ML-DSA-65 -aes-256-cbc -pass env:IRONTIER_DRAFT -out $draft
+        if ($LASTEXITCODE -ne 0) { throw 'The key could not be created.' }
+        & $openssl pkcs8 -topk8 -scrypt -v2 aes-256-cbc -in $draft -passin env:IRONTIER_DRAFT -out $Key @PasswordOptions
+        if ($LASTEXITCODE -ne 0) { throw 'The key was not saved: the two passwords must match. Run it again.' }
+        & $openssl pkey -in $draft -passin env:IRONTIER_DRAFT -pubout -out $PublicKey
+        if ($LASTEXITCODE -ne 0) { throw 'The public key could not be saved.' }
+        $isDone = $true
+    } finally {
+        Remove-Item Env:IRONTIER_DRAFT -ErrorAction Ignore
+        Remove-Item $draft -ErrorAction Ignore
+        if (-not $isDone) { Remove-Item $Key, $PublicKey -ErrorAction Ignore }
+    }
 }
