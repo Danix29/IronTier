@@ -17,11 +17,11 @@ Para la auditoría externa de eficiencia, batería, memoria y errores. Cifras de
 | Suite | Pruebas | Fallos |
 |---|---|---|
 | `:domain` | 622 | 0 |
-| `:app` (JVM y Robolectric) | 388 | 0 |
+| `:app` (JVM y Robolectric) | 396 | 0 |
 | `:web` en la JVM | 16 | 0 |
 | `/web` en WebKit | 16 | 0 |
 | `/backend` en el runtime de Workers | 145 | 0 |
-| **Total** | **1187** | **0** |
+| **Total** | **1195** | **0** |
 
 ```bash
 ./gradlew testDebugUnitTest :web:jvmTest verifyNetworkHygiene lintDebug assembleDebug assembleRelease
@@ -133,13 +133,12 @@ Medido en un Galaxy S23 Ultra a 1440 × 3088 con la build de **debug** de la v0.
 
 ## Sin verificar
 
-- Un móvil real con la v0.3.0: fluidez, memoria, inclinación y vibración.
+- En un móvil real con la v0.3.0, la memoria, la inclinación y el descanso sin el cable USB. El mapa, una serie, el aviso con la pantalla apagada y la copia de seguridad sí se han probado.
 - iPhone real: instalación, sonido, pantalla encendida y hoja de compartir. Solo se ha probado WebKit en un ordenador.
 - En un móvil: leer con otra cámara el QR de descarga y recuperar la cuenta con la clave. Restaurar una copia, la sala en segundo plano y la actualización automática se han probado en un emulador con Android 14.
 - La actualización automática con builds firmadas y en One UI.
 - Afluencia compartida con varias personas reales.
 - Las unidades por máquina, el peso máximo y los saltos de Basic-Fit Calle Hilados son **estimaciones**: el club no las publica.
-- El enlace de descarga no entrega ningún APK hasta que se publique una release en GitHub.
 
 ## Trazabilidad R001-R100
 
