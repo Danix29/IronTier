@@ -24,7 +24,7 @@ Android solo actualiza una app si la nueva versión lleva la misma firma. Si se 
 ## Instalar
 
 ```powershell
-adb install -r dist\irontier-0.3.0.apk
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r --user 0 dist\irontier-0.3.1.apk
 ```
 
 La build de debug se instala aparte, como `io.github.danix29.irontier.debug`: convive con la firmada y no comparte sus datos.
@@ -34,7 +34,7 @@ La build de debug se instala aparte, como `io.github.danix29.irontier.debug`: co
 El QR y el enlace de la app llevan a la **última release de GitHub** y buscan un archivo llamado exactamente `irontier.apk`. Hasta que exista, la página avisa de que aún no está. Publica los dos archivos juntos: sin `irontier.json`, las apps instaladas no se enteran de la versión nueva.
 
 ```powershell
-gh release create v0.3.0 dist\irontier.apk dist\irontier.json --title "IronTier 0.3.0" --generate-notes
+gh release create v0.3.1 dist\irontier.apk dist\irontier.json --title "IronTier 0.3.1" --generate-notes
 ```
 
 ## Cómo se actualiza la app
