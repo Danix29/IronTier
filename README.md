@@ -18,7 +18,7 @@ Mapa anatómico de gemas por rango, entrenador determinista de 100 reglas, previ
 <p>
   <a href="https://github.com/Danix29/IronTier/actions/workflows/android-ci.yml"><img src="https://github.com/Danix29/IronTier/actions/workflows/android-ci.yml/badge.svg" alt="Android CI" /></a>
   <a href="https://github.com/Danix29/IronTier/actions/workflows/backend-ci.yml"><img src="https://github.com/Danix29/IronTier/actions/workflows/backend-ci.yml/badge.svg" alt="Backend &amp; Web CI" /></a>
-  <img src="https://img.shields.io/badge/versión-0.3.0-45C7B4?style=flat&labelColor=161616" alt="Versión 0.3.0" />
+  <img src="https://img.shields.io/badge/versión-0.4.0-45C7B4?style=flat&labelColor=161616" alt="Versión 0.4.0" />
   <img src="https://img.shields.io/badge/Android-8%2B%20(API%2026)-55C271?style=flat&labelColor=161616" alt="Android 8+" />
   <img src="https://img.shields.io/badge/iPhone-PWA%20Offline-5CA8F0?style=flat&labelColor=161616" alt="iPhone PWA" />
   <img src="https://img.shields.io/badge/telemetría-0%20trackers-F1EDE4?style=flat&labelColor=161616" alt="0 trackers" />
@@ -37,7 +37,7 @@ Mapa anatómico de gemas por rango, entrenador determinista de 100 reglas, previ
 
 </div>
 
-> **Estado actual:** **v0.3.0**, firmada y [publicada](https://github.com/Danix29/IronTier/releases/latest). Trae fondo vivo y movimiento, e incluye la v0.2.0, que no se publicó.<br />
+> **Estado actual:** **v0.4.0**, firmada y [publicada](https://github.com/Danix29/IronTier/releases/latest). Trae identidad híbrida Ed25519 + ML-DSA-44 y actualizaciones firmadas con ML-DSA-65.<br />
 > Funciona **100 % sin conexión**, sin cuenta, sin anuncios y sin suscripciones. Competir con amigos es opcional y viene **apagado por defecto**.
 
 ---
