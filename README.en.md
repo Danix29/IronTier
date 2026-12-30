@@ -18,7 +18,7 @@ Faceted-gem anatomical muscle rank map, 100-rule deterministic coach, gym crowd 
 <p>
   <a href="https://github.com/Danix29/IronTier/actions/workflows/android-ci.yml"><img src="https://github.com/Danix29/IronTier/actions/workflows/android-ci.yml/badge.svg" alt="Android CI" /></a>
   <a href="https://github.com/Danix29/IronTier/actions/workflows/backend-ci.yml"><img src="https://github.com/Danix29/IronTier/actions/workflows/backend-ci.yml/badge.svg" alt="Backend &amp; Web CI" /></a>
-  <img src="https://img.shields.io/badge/version-0.3.0-45C7B4?style=flat&labelColor=161616" alt="Version 0.3.0" />
+  <img src="https://img.shields.io/badge/version-0.4.0-45C7B4?style=flat&labelColor=161616" alt="Version 0.4.0" />
   <img src="https://img.shields.io/badge/Android-8%2B%20(API%2026)-55C271?style=flat&labelColor=161616" alt="Android 8+" />
   <img src="https://img.shields.io/badge/iPhone-PWA%20Offline-5CA8F0?style=flat&labelColor=161616" alt="iPhone PWA" />
   <img src="https://img.shields.io/badge/telemetry-0%20trackers-F1EDE4?style=flat&labelColor=161616" alt="0 trackers" />
@@ -38,7 +38,7 @@ Faceted-gem anatomical muscle rank map, 100-rule deterministic coach, gym crowd 
 </div>
 
 > [!NOTE]
-> **Current status:** **v0.3.0**, signed and [published](https://github.com/Danix29/IronTier/releases/latest). Introduces live background veining and subtle motion, and includes everything from unpublished v0.2.0.<br />
+> **Current status:** **v0.4.0**, signed and [published](https://github.com/Danix29/IronTier/releases/latest). Introduces a hybrid Ed25519 + ML-DSA-44 identity and updates signed with ML-DSA-65.<br />
 > IronTier works **100% offline**, with no account, no ads, and no subscriptions. Social challenges are optional and **turned off by default**.
 
 ---
