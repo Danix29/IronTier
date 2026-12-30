@@ -44,6 +44,7 @@ if (-not (Test-Path $UpdateKey)) {
     throw "$publicKey is missing: bring it back from Git."
 }
 
+Write-Host "`nBuilding the app. It takes a few minutes, and then the passwords of both keys are needed."
 Push-Location $root
 try { Invoke-Tool (Join-Path $root 'gradlew.bat') @('assembleRelease', '--console=plain', '--quiet') } finally { Pop-Location }
 
